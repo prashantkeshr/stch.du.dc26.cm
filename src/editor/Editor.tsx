@@ -1,4 +1,4 @@
-import { attachFile } from '../store/editor';
+import { attachFile, importPdf } from '../store/editor';
 import { addComment } from '../model/session';
 import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
@@ -182,6 +182,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [zoomMenu, setZoomMenu] = useState<Point | null>(null);
   const filePick = useRef<HTMLInputElement>(null);
   const attachPick = useRef<HTMLInputElement>(null);
+  const pdfPick = useRef<HTMLInputElement>(null);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [workshop, setWorkshop] = useState(false);
@@ -212,8 +213,13 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     for (const [i, f] of files.entries()) {
       const here = { x: at.x + i * 24, y: at.y + i * 24 };
       // Pictures are placed; anything else is attached as a card.
-      try { await (f.type.startsWith('image/') || /\.svg$/i.test(f.name) ? insertImage(f, f.name, here) : attachFile(f, here)); }
-      catch (e) { fail(e); }
+      try {
+        if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+          const r = await importPdf(f, here, (done, total) => toast(`Importing page ${done} of ${total}…`));
+          toast(r.total > r.imported ? `Imported the first ${r.imported} of ${r.total} pages.` : `Imported ${r.imported} page${r.imported === 1 ? '' : 's'}.`);
+          fitAll();
+        } else await (f.type.startsWith('image/') || /\.svg$/i.test(f.name) ? insertImage(f, f.name, here) : attachFile(f, here));
+      } catch (e) { fail(e); }
     }
   }, []);
   const addMedia = useCallback(async (m: Media) => {
@@ -394,6 +400,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('Create', 'Import a PDF', () => pdfPick.current?.click(), undefined, 'document pages annotate');
     add('Create', 'Attach a file, audio or video', () => attachPick.current?.click(), undefined, 'embed upload media');
     add('Create', 'Add comment', comment, undefined, 'note review pin feedback');
     add('View', 'Timer and voting', () => setWorkshop(true), undefined, 'workshop countdown vote');
@@ -510,6 +517,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
+          <Item icon={FileUp} label="Import a PDF" onClick={() => pdfPick.current?.click()} />
           <Item icon={Paperclip} label="Attach a file, audio or video" onClick={() => attachPick.current?.click()} />
           <Item icon={MessageSquare} label="Add comment" onClick={comment} />
           <Item icon={Timer} label="Timer and voting" onClick={() => setWorkshop(true)} />
@@ -534,6 +542,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <input ref={drawioPick} type="file" hidden aria-label="draw.io file" accept=".drawio,.xml" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDrawio(f); e.target.value = ''; }} />
       {smart === 'text' && <TextDiagramDialog onClose={() => setSmart(null)} />}
       {smart === 'colours' && <ColourIdeasDialog onClose={() => setSmart(null)} />}
+      <input ref={pdfPick} type="file" hidden accept=".pdf" aria-label="Import a PDF file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       <input ref={attachPick} type="file" hidden aria-label="Attach a file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}

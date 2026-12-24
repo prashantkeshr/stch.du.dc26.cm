@@ -617,3 +617,27 @@ test.describe('links and attachments', () => {
     await expect.poll(() => page.locator('dialog audio').evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(0.1, 1);
   });
 });
+
+test.describe('pdf', () => {
+  test('imports pages as frames and exports selectable text', async ({ page }) => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const source = await PDFDocument.create();
+    const font = await source.embedFont(StandardFonts.Helvetica);
+    for (const words of ['First page', 'Second page']) source.addPage([300, 200]).drawText(words, { x: 30, y: 100, size: 24, font });
+    await newCanvas(page);
+    await page.getByLabel('Import a PDF file').setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await source.save()) });
+    await expect(page.getByText('Imported 2 pages.')).toBeVisible();
+    await expect(page.locator('.layer').filter({ hasText: 'report, page 2' })).toBeVisible();
+    await page.keyboard.press('t');
+    await drag(page, [60, 60], [60, 60]);
+    await page.getByLabel('Text content').fill('Findable words');
+    await page.getByLabel('Text content').press('Escape');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByLabel('Format').selectOption('pdf');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PDF' }).click()]);
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const read = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(await file.path())) }).promise;
+    const words = (await (await read.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ');
+    expect(words).toContain('Findable words');
+  });
+});

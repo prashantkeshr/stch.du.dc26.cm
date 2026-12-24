@@ -9,6 +9,7 @@ import { blobToDataUrl, getImage, loadImage } from '../storage/assets';
 import { db } from '../storage/db';
 import { fontFaceCss } from '../storage/fonts';
 import { useEditor } from '../store/editor';
+import { pdfText, textLines } from './pdfText';
 import { toSvg } from './svg';
 
 export type Scope = 'page' | 'selection' | `frame:${string}`;
@@ -67,21 +68,28 @@ export async function exportSvg(t: Target, background: string | null): Promise<B
 
 export interface Options { format: Format; scale: number; transparent: boolean; paper?: Paper }
 
-/** One PDF page per target. Pages are high-resolution images, not editable vectors. */
+/** One PDF page per target: a high-resolution picture with the words laid invisibly on top. */
 export async function exportPdf(targets: Target[], scale: number, transparent: boolean, paper?: Paper): Promise<Blob> {
-  const { PDFDocument } = await import('pdf-lib');
+  const { PDFDocument, StandardFonts } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
   for (const t of targets) {
     const canvas = await renderCanvas(t, scale, transparent ? null : t.page.background ?? '#ffffff');
     const png = await pdf.embedPng(new Uint8Array(await (await toBlob(canvas, 'image/png')).arrayBuffer()));
+    let out, k, left, top;
     if (paper) {
       const at = fitOnPaper(t.box, paper, 36);
-      pdf.addPage(at.page).drawImage(png, { x: at.x, y: at.y, width: at.w, height: at.h });
+      out = pdf.addPage(at.page);
+      out.drawImage(png, { x: at.x, y: at.y, width: at.w, height: at.h });
+      [k, left, top] = [at.w / t.box.width, at.x, at.y + at.h];
     } else {
       // CSS px -> PDF points
       const w = t.box.width * 0.75, h = t.box.height * 0.75;
-      pdf.addPage([w, h]).drawImage(png, { x: 0, y: 0, width: w, height: h });
+      out = pdf.addPage([w, h]);
+      out.drawImage(png, { x: 0, y: 0, width: w, height: h });
+      [k, left, top] = [0.75, 0, h];
     }
+    pdfText(out, font, textLines(t.page, t.ids, measurer), (x, y) => [left + (x - t.box.x) * k, top - (y - t.box.y) * k], k);
   }
   return new Blob([(await pdf.save()) as BlobPart], { type: 'application/pdf' });
 }

@@ -11,6 +11,7 @@ import { applyAutoLayout } from '../model/autolayout';
 import { tableObject } from '../model/table';
 import { attachmentObject } from '../model/links';
 import { storeAsset } from '../storage/assets';
+import { pageObjects, readPdf } from '../storage/pdfImport';
 import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
@@ -409,4 +410,13 @@ export async function attachFile(file: File, at: { x: number; y: number }) {
   s().commit((p) => cmd.addObj(p, card));
   s().setTool('select');
   s().select([card.id]);
+}
+
+export async function importPdf(file: File, at: { x: number; y: number }, progress: (done: number, total: number) => void) {
+  const { pages, assets, total } = await readPdf(file, progress);
+  const made = pageObjects(file.name.replace(/\.pdf$/i, '').slice(0, 80), pages, { x: Math.round(at.x - pages[0].width / 2), y: Math.round(at.y - pages[0].height / 2) });
+  s().commitDoc((d) => ({ ...d, assets: { ...d.assets, ...Object.fromEntries(assets.map((a) => [a.id, a])) } }));
+  s().commit((p) => made.reduce((page, o) => cmd.addObj(page, o.children ? { ...o, children: [] } : o), p));
+  s().setTool('select');
+  return { imported: pages.length, total };
 }
