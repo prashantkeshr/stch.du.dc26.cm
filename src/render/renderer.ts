@@ -1,7 +1,10 @@
-import { center, intersects, pathPoints, rad, shapeVertices } from '../model/geometry';
+import { connectorPath, headShape, midpoint } from '../model/connect';
+import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
+import { strokeOutline } from '../model/stroke';
+import { vectorPath } from '../model/vector';
 import { boundsOf } from '../model/tree';
-import type { Box, Obj, Page } from '../model/types';
-import { cssFont, layoutText } from './text';
+import type { Box, Obj, Page, TextStyle } from '../model/types';
+import { cssFont, LABEL_INK, labelBox, layoutText, textHeight } from './text';
 
 export interface RenderEnv {
   image(assetId: string): CanvasImageSource | null;
@@ -48,25 +51,83 @@ export function arrowHead(o: Obj): { x: number; y: number }[] {
     .reduce<{ x: number; y: number }[]>((out, q, i) => (i ? [...out, q] : [q, b]), []);
 }
 
+export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number, y0: number, width: number, color: string) {
+  ctx.font = cssFont(t);
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${t.letterSpacing}px`;
+  const measure = (s: string) => ctx.measureText(s).width;
+  const lh = t.size * t.lineHeight;
+  layoutText(t, width, measure).forEach((line, i) => {
+    const w = measure(line);
+    const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + (width - w) / 2 : x0 + width - w;
+    const y = y0 + lh * i + lh / 2;
+    ctx.fillText(line, x, y);
+    if (t.underline) ctx.fillRect(x, y + t.size * 0.45, w, Math.max(1, t.size / 16));
+  });
+}
+
+/** Text written inside a shape, centred vertically. */
+function drawLabel(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
+  const t = o.text;
+  if (!t?.content || env.hidden === o.id) return;
+  ctx.shadowColor = 'transparent';
+  const b = labelBox(o);
+  const h = textHeight(t, b.width);
+  drawText(ctx, t, b.x, b.y + Math.max(0, (b.height - h) / 2), b.width, t.color ?? LABEL_INK);
+}
+
+function drawConnector(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
+  const s = o.stroke;
+  if (!s || !o.conn) return;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = s.width;
+  ctx.setLineDash(dash(s.dash, s.width));
+  ctx.stroke(new Path2D(connectorPath(o)));
+  ctx.setLineDash([]);
+  const p = pathPoints(o);
+  for (const [kind, tip, from] of [[o.conn.startHead, p[0], p[1]], [o.conn.endHead, p[p.length - 1], p[p.length - 2]]] as const) {
+    const head = tip && from ? headShape(tip, from, kind, s.width) : null;
+    if (!head) continue;
+    const path = new Path2D(head.d);
+    if (head.paint !== 'none') { ctx.fillStyle = head.paint === 'ink' ? s.color : '#ffffff'; ctx.fill(path); }
+    ctx.stroke(path);
+  }
+  if (o.text?.content && env.hidden !== o.id) {
+    const t = { ...o.text, align: 'center' as const };
+    ctx.font = cssFont(t);
+    const lines = t.content.split('\n');
+    const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 10;
+    const h = lines.length * t.size * t.lineHeight;
+    const m = midpoint(o);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(m.x - w / 2, m.y - h / 2, w, h);
+    drawText(ctx, t, m.x - w / 2, m.y - h / 2, w, t.color ?? LABEL_INK);
+  }
+}
+
 function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   if (o.type === 'text') {
-    const t = o.text!;
-    if (env.hidden === o.id) return;
-    ctx.font = cssFont(t);
-    ctx.fillStyle = o.fill ?? '#000';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${t.letterSpacing}px`;
-    const measure = (s: string) => ctx.measureText(s).width;
-    const lh = t.size * t.lineHeight;
-    layoutText(t, o.width, measure).forEach((line, i) => {
-      const w = measure(line);
-      const x = t.align === 'left' ? o.x : t.align === 'center' ? o.x + (o.width - w) / 2 : o.x + o.width - w;
-      const y = o.y + lh * i + lh / 2;
-      ctx.fillText(line, x, y);
-      if (t.underline) ctx.fillRect(x, y + t.size * 0.45, w, Math.max(1, t.size / 16));
-    });
+    if (env.hidden !== o.id) drawText(ctx, o.text!, o.x, o.y, o.width, o.fill ?? '#000');
     return;
+  }
+  if (o.type === 'connector') return drawConnector(ctx, o, env);
+  if (o.type === 'vector') {
+    const path = new Path2D(vectorPath(o));
+    if (o.fill) { ctx.fillStyle = o.fill; ctx.fill(path, 'evenodd'); }
+    if (o.stroke && o.stroke.width > 0) {
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = o.stroke.color;
+      ctx.lineWidth = o.stroke.width;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.setLineDash(dash(o.stroke.dash, o.stroke.width));
+      ctx.stroke(path);
+    }
+    return drawLabel(ctx, o, env);
   }
   if (o.type === 'image') {
     const img = o.assetId ? env.image(o.assetId) : null;
@@ -86,6 +147,14 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   const s = o.stroke;
   if (o.type === 'line' || o.type === 'arrow' || o.type === 'path') {
     if (!s) return;
+    const outlinePts = o.type === 'path' ? strokeOutline(pressurePoints(o), s.width, o.brush) : null;
+    if (outlinePts) {
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      outlinePts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.fill();
+      return;
+    }
     if (o.highlight) ctx.globalCompositeOperation = 'multiply';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -112,6 +181,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     ctx.setLineDash(dash(s.dash, s.width));
     ctx.stroke();
   }
+  drawLabel(ctx, o, env);
 }
 
 export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, env: RenderEnv) {
@@ -155,7 +225,8 @@ export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, e
     }
     for (const c of o.children ?? []) drawObj(ctx, page, c, env);
   } else if (o.type === 'rect' || o.type === 'ellipse' || o.type === 'polygon' || o.type === 'star' ||
-    o.type === 'line' || o.type === 'arrow' || o.type === 'path' || o.type === 'text' || o.type === 'image') {
+    o.type === 'line' || o.type === 'arrow' || o.type === 'path' || o.type === 'text' || o.type === 'image' ||
+    o.type === 'connector' || o.type === 'vector') {
     drawShape(ctx, o, env);
   } else {
     ctx.strokeStyle = '#d0782a';

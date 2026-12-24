@@ -153,3 +153,57 @@ test('a 5,000 object project opens and pans quickly', async ({ page }) => {
   console.log(`average frame while panning 5,000 objects: ${frameMs.toFixed(1)} ms`);
   expect(frameMs).toBeLessThan(100);
 });
+
+async function stroke(page: Page, corners: [number, number][]) {
+  const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.move(box.x + corners[0][0], box.y + corners[0][1]);
+  await page.mouse.down();
+  for (const [x, y] of corners.slice(1)) await page.mouse.move(box.x + x, box.y + y, { steps: 14 });
+  await page.mouse.up();
+}
+
+test('release 2: brushes, shape correction, sticky notes and attached connectors', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('p');
+  await page.getByLabel('Stabiliser').fill('0');
+  await stroke(page, [[100, 100], [260, 100], [260, 200], [100, 200], [100, 101]]);
+  await page.getByRole('button', { name: 'Make it a rectangle' }).click();
+  await expect(page.getByRole('button', { name: 'Rectangle', exact: true }).last()).toBeVisible();
+  await expect(page.locator('.layer', { hasText: 'Rectangle' })).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.layer', { hasText: 'Stroke' })).toHaveCount(1);
+  await page.keyboard.press('Control+Shift+z');
+
+  await page.keyboard.press('p');
+  await page.getByLabel('Brush').selectOption('calligraphy');
+  await page.getByLabel('Shape assist').selectOption('off');
+  await stroke(page, [[100, 300], [200, 360], [300, 300]]);
+  await expect(objects(page)).toHaveCount(2);
+
+  await page.keyboard.press('n');
+  await drag(page, [420, 100], [580, 240]);
+  await page.getByLabel('Text content').fill('Remember this');
+  await page.keyboard.press('Escape');
+  await expect(objects(page)).toHaveCount(3);
+
+  await page.keyboard.press('c');
+  await drag(page, [180, 150], [500, 170]);
+  await expect(page.locator('.layer', { hasText: 'Connector' })).toHaveCount(1);
+  const before = await width(page).inputValue();
+  await page.getByRole('button', { name: 'Sticky note', exact: true }).last().click();
+  await page.getByRole('textbox', { name: 'X', exact: true }).fill('900');
+  await page.keyboard.press('Enter');
+  await page.locator('.layer .name', { hasText: 'Connector' }).click();
+  expect(Number(await width(page).inputValue())).toBeGreaterThan(Number(before) + 100);
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Format').selectOption('svg');
+  await page.getByLabel('Area').selectOption('page');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export SVG' }).click()]);
+  const svg = readFileSync(await file.path(), 'utf8');
+  expect(svg).toContain('Remember this');
+  expect(svg).toContain('<polygon');
+  await saved(page);
+  await page.reload();
+  await expect(objects(page)).toHaveCount(4);
+});

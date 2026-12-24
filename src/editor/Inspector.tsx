@@ -9,7 +9,11 @@ import type { Obj, TextStyle } from '../model/types';
 import { textHeight } from '../render/text';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
-import { IconButton, NumberField } from '../ui/controls';
+import { IconButton, NumberField, toast } from '../ui/controls';
+import { HEADS } from '../model/connect';
+import { BRUSHES } from '../model/stroke';
+import { applyShape, recognizeStroke } from '../store/editor';
+import type { Conn, Head } from '../model/types';
 import { PAPER } from './Canvas';
 
 const SWATCHES = ['#1c1d21', '#ffffff', '#2f4fe0', '#1fa6dd', '#1f9d6b', '#e0a526', '#d64545', '#8b5cf6', '#dfe4fb', '#fdf0c2'];
@@ -68,7 +72,7 @@ export function Inspector() {
       ? cmd.move(p, roots, to.x - box.x, to.y - box.y) : cmd.scaleTo(p, roots, box, to));
   };
   const own = sel.length === 1 && first.type !== 'group' ? first : box;
-  const linear = all(['line', 'arrow', 'path']);
+  const linear = all(['line', 'arrow', 'path', 'connector']);
   const hasPaint = !sel.some((o) => o.type === 'group');
 
   return (
@@ -101,6 +105,17 @@ export function Inspector() {
       </section>
 
       {all(['text']) && <TextPanel sel={sel} />}
+      {sel.every((o) => o.text && o.type !== 'text') && <TextPanel sel={sel} label />}
+      {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
+      {sel.length === 1 && first.type === 'path' && !first.highlight && (
+        <section>
+          <button type="button" className="btn" onClick={() => {
+            const found = recognizeStroke(first.id);
+            if (found) applyShape(found);
+            else toast('This stroke does not look like a supported shape.');
+          }}>Convert to shape</button>
+        </section>
+      )}
 
       {all(['image']) && <ImagePanel o={first} ids={ids} />}
 
@@ -146,12 +161,12 @@ export function Inspector() {
   );
 }
 
-function TextPanel({ sel }: { sel: Obj[] }) {
+function TextPanel({ sel, label }: { sel: Obj[]; label?: boolean }) {
   const t = sel[0].text!;
   const ids = sel.map((o) => o.id);
   const set = (p: Partial<TextStyle>) => commit(ids, (o) => {
     const text = { ...o.text!, ...p };
-    return { text, height: textHeight(text, o.width) };
+    return label ? { text } : { text, height: textHeight(text, o.width) };
   });
   return (
     <section>
@@ -190,6 +205,35 @@ function TextPanel({ sel }: { sel: Obj[] }) {
           <option value="number">Numbered</option>
         </select>
       </label>
+      {label && <ColorRow label="Text colour" value={t.color ?? '#1c1d21'} allowNone={false} onChange={(c) => c && set({ color: c })} />}
+    </section>
+  );
+}
+
+function ConnectorPanel({ o, ids }: { o: Obj; ids: string[] }) {
+  const set = (p: Partial<Conn>) => commit(ids, (x) => ({ conn: { ...x.conn!, ...p } }));
+  const head = (label: string, key: 'startHead' | 'endHead') => (
+    <label className="field">
+      <span>{label}</span>
+      <select value={o.conn![key]} onChange={(e) => set({ [key]: e.target.value as Head })}>
+        {HEADS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <section>
+      <h3>Connector</h3>
+      <label className="field">
+        <span>Route</span>
+        <select value={o.conn!.route} onChange={(e) => set({ route: e.target.value as Conn['route'] })}>
+          <option value="straight">Straight</option>
+          <option value="elbow">Right angle</option>
+          <option value="curved">Curved</option>
+        </select>
+      </label>
+      {head('Start', 'startHead')}
+      {head('End', 'endHead')}
+      <p className="hint">Drag an end onto a shape to attach it. Double-click the line to label it.</p>
     </section>
   );
 }
@@ -221,6 +265,24 @@ function PenPanel() {
     <div className="panel-scroll">
       <section>
         <h3>{tool === 'pencil' ? 'Pencil' : 'Highlighter'}</h3>
+        {tool === 'pencil' && (
+          <>
+            <label className="field">
+              <span>Brush</span>
+              <select value={pen.brush} onChange={(e) => set({ brush: e.target.value as typeof pen.brush })}>
+                {BRUSHES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Shapes</span>
+              <select aria-label="Shape assist" value={pen.assist} onChange={(e) => set({ assist: e.target.value as typeof pen.assist })}>
+                <option value="off">Leave as drawn</option>
+                <option value="suggest">Suggest a shape</option>
+                <option value="auto">Correct automatically</option>
+              </select>
+            </label>
+          </>
+        )}
         {tool === 'pencil' && <ColorRow label="Ink" value={pen.color} allowNone={false} onChange={(c) => c && set({ color: c })} />}
         <label className="slider">
           <span>Width {pen.width}</span>

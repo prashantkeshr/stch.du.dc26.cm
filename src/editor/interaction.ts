@@ -1,10 +1,11 @@
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
-import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, rotate, simplify } from '../model/geometry';
+import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
 import { createObj, textStyle } from '../model/factory';
 import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
-import type { Box, Obj, Page, Point } from '../model/types';
+import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
 import * as cmd from '../store/commands';
-import { useEditor, type Tool } from '../store/editor';
+import { applyShape, recognizeStroke, useEditor, type Tool } from '../store/editor';
+import { anchor, bindable, connectorEnds, SIDES } from '../model/connect';
 
 export const GRID = 20;
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate' | 'start' | 'end';
@@ -16,8 +17,8 @@ const UNIT: Record<string, Point> = {
 
 export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
 /** Transient visuals drawn on the overlay canvas. */
-export const overlay: { guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; draw: () => void } = {
-  guides: [], marquee: null, lasso: [], hover: null, draw: () => {},
+export const overlay: { guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; draw: () => void } = {
+  guides: [], marquee: null, lasso: [], hover: null, anchors: null, draw: () => {},
 };
 
 export interface Frame {
@@ -34,6 +35,10 @@ export function selectionFrame(page: Page, ids: string[], zoom: number): Frame |
   const single = sel.length === 1 && page.objects[sel[0]].type !== 'group' ? page.objects[sel[0]] : null;
   const box: Box = single ?? selectionBounds(page, sel)!;
   const rotation = single?.rotation ?? 0;
+  if (single?.type === 'connector') {
+    const [a, b] = connectorEnds(single);
+    return { box, rotation, single, handles: [{ id: 'start', p: a }, { id: 'end', p: b }] };
+  }
   if (single && (single.type === 'line' || single.type === 'arrow') && single.points?.length === 2) {
     const c = center(single);
     const [a, b] = single.points.map(([u, v]) => rotate({ x: single.x + u * single.width, y: single.y + v * single.height }, c, rotation));
@@ -111,7 +116,7 @@ function adoptByFrames(page: Page, ids: string[]): Page {
   return next;
 }
 
-export interface Ptr { screen: Point; world: Point; shift: boolean; alt: boolean; pressure: number; button: number }
+export interface Ptr { screen: Point; world: Point; shift: boolean; alt: boolean; pressure: number; button: number; stylus?: boolean }
 export interface Drag { move(p: Ptr): void; up(p: Ptr): void; cursor?: string }
 
 const s = () => useEditor.getState();
@@ -181,6 +186,18 @@ function handleDrag(handle: Handle, start: Ptr): Drag {
     };
   }
 
+  if ((handle === 'start' || handle === 'end') && single?.conn) {
+    const key = handle === 'start' ? 'a' : 'b';
+    return {
+      up: () => { overlay.anchors = null; done(); },
+      move: (p) => {
+        const end = connEnd(page, p.world, single.conn![key === 'a' ? 'b' : 'a'].id);
+        overlay.anchors = end.id ?? null;
+        s().preview(() => cmd.patch(page, [single.id], (o) => ({ conn: { ...o.conn!, [key]: end } })));
+      },
+    };
+  }
+
   if ((handle === 'start' || handle === 'end') && single) {
     const fixed = frame.handles.find((h) => h.id !== handle)!.p;
     return {
@@ -233,11 +250,54 @@ function handleDrag(handle: Handle, start: Ptr): Drag {
   };
 }
 
-/** Box and normalised end points for a straight line from a to b. */
-export function lineGeometry(a: Point, b: Point): Partial<Obj> {
-  const box = boxFromPoints([a, b]);
-  const u = (p: Point) => [box.width ? (p.x - box.x) / box.width : 0, box.height ? (p.y - box.y) / box.height : 0];
-  return { ...box, rotation: 0, points: [u(a), u(b)] };
+/** Topmost shape a connector can attach to. */
+export function bindTarget(page: Page, p: Point, not?: string): string | null {
+  const tol = 6 / s().view.zoom;
+  const walk = (ids: string[]): string | null => {
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const o = page.objects[ids[i]];
+      if (!o?.visible || o.id === not) continue;
+      const inner = o.children ? walk(o.children) : null;
+      if (inner) return inner;
+      // A connector attaches anywhere over a shape's box, filled or not.
+      if (bindable(o) && hitObj({ ...o, fill: '#000' }, p, tol)) return o.id;
+    }
+    return null;
+  };
+  return walk(page.order);
+}
+
+/** A connector end at p: attached to the shape there, to a particular side if p is close to one. */
+function connEnd(page: Page, p: Point, not?: string): ConnEnd {
+  const id = bindTarget(page, p, not);
+  if (!id) return { x: p.x, y: p.y };
+  const near = SIDES.find((side) => {
+    const a = anchor(page.objects[id], side).p;
+    return Math.hypot(a.x - p.x, a.y - p.y) * s().view.zoom <= 10;
+  });
+  return { x: p.x, y: p.y, id, side: near ?? 'auto' };
+}
+
+function connectDrag(start: Ptr): Drag {
+  s().begin();
+  const page = s().page();
+  const a = connEnd(page, start.world);
+  const base = createObj('connector', { name: `Connector ${Object.values(page.objects).filter((o) => o.conn).length + 1}` });
+  let made = false;
+  return {
+    move: (p) => {
+      if (!made && Math.hypot(p.screen.x - start.screen.x, p.screen.y - start.screen.y) < 4) return;
+      made = true;
+      const b = connEnd(page, p.world, a.id);
+      overlay.anchors = b.id ?? null;
+      s().preview(() => cmd.addObj(page, { ...base, conn: { ...base.conn!, a, b } }));
+    },
+    up: () => {
+      overlay.anchors = null;
+      s().end();
+      if (made) { s().setTool('select'); s().select([base.id]); }
+    },
+  };
 }
 
 function createDrag(tool: Tool, start: Ptr): Drag {
@@ -245,9 +305,12 @@ function createDrag(tool: Tool, start: Ptr): Drag {
   const page = s().page();
   const linear = tool === 'line' || tool === 'arrow';
   const parentId = tool === 'frame' ? null : frameAt(page, start.world);
-  const nth = Object.values(page.objects).filter((o) => o.type === tool).length + 1;
-  const base = createObj(tool as Obj['type'], { parentId });
+  const sticky = tool === 'sticky';
+  const type = sticky ? 'rect' : (tool as Obj['type']);
+  const nth = Object.values(page.objects).filter((o) => o.type === type).length + 1;
+  const base = createObj(type, { parentId });
   base.name = `${base.name} ${nth}`;
+  if (sticky) Object.assign(base, { name: 'Sticky note', fill: '#fdeb9c', stroke: null, shadow: true, text: textStyle({ size: 18 }) });
   const origin = { ...start.world };
   if (s().prefs.snap) {
     const sn = snapBox(page, { ...origin, width: 0, height: 0 }, new Set(), s().view.zoom);
@@ -283,13 +346,14 @@ function createDrag(tool: Tool, start: Ptr): Drag {
       overlay.guides = [];
       if (!made) {
         // A click drops a default-sized shape.
-        const [w, h] = tool === 'frame' ? [390, 844] : linear ? [120, 0] : [120, 120];
+        const [w, h] = tool === 'frame' ? [390, 844] : linear ? [120, 0] : sticky ? [180, 180] : [120, 120];
         made = build({ x: origin.x + w, y: origin.y + h }, false, false);
         s().preview(() => cmd.addObj(page, made!));
       }
       s().end();
       s().select([made.id]);
       s().setTool('select');
+      if (sticky) useEditor.setState({ editing: made });
     },
   };
 }
@@ -299,10 +363,13 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   const page = s().page();
   const { pen, view } = s();
   const marker = tool === 'highlighter';
+  const brush = marker ? 'pen' : pen.brush;
   const base = createObj('path', {
     name: marker ? 'Highlight' : 'Stroke',
+    brush: brush === 'pen' ? undefined : brush,
+    opacity: brush === 'marker' ? 0.75 : 1,
     parentId: frameAt(page, start.world),
-    stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : pen.width, dash: 'solid' },
+    stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
     highlight: marker || undefined,
   });
   const pts: number[][] = [[start.world.x, start.world.y, start.pressure]];
@@ -320,14 +387,27 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
     move: (p) => {
       // Stabiliser: the ink trails the pointer by the smoothing amount.
       const k = 1 - pen.smoothing * 0.75;
+      const prev = last;
       last = { x: last.x + (p.world.x - last.x) * k, y: last.y + (p.world.y - last.y) * k };
-      pts.push([last.x, last.y, p.pressure]);
+      // Without a stylus, the brush thins as the pointer speeds up.
+      let pressure = p.pressure;
+      if (brush === 'brush' && !p.stylus) {
+        const speed = Math.hypot(last.x - prev.x, last.y - prev.y) * view.zoom;
+        pressure = (pts[pts.length - 1][2] * 2 + Math.max(0.15, Math.min(0.85, 0.85 - speed / 40))) / 3;
+      }
+      pts.push([last.x, last.y, pressure]);
       show(pts);
     },
     up: (p) => {
-      pts.push([p.world.x, p.world.y, p.pressure]);
-      show(simplify(pts, 0.4 / view.zoom));
+      pts.push([p.world.x, p.world.y, pts[pts.length - 1][2]]);
+      // Variable-width brushes need their samples; uniform ones can be thinned.
+      show(brush === 'brush' || brush === 'calligraphy' ? pts : simplify(pts, 0.4 / view.zoom));
       s().end();
+      if (marker || pen.assist === 'off') return;
+      const found = recognizeStroke(base.id);
+      if (!found) return;
+      // Auto converts as a second step, so one Undo returns the hand-drawn stroke.
+      if (pen.assist === 'auto') { applyShape(found); s().select([]); } else useEditor.setState({ suggestion: found });
     },
   };
 }
@@ -397,6 +477,7 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   if (p.button !== 0) return null;
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
   if (tool === 'eraser') return eraseDrag(p);
+  if (tool === 'connector') return connectDrag(p);
   if (tool === 'text') {
     useEditor.setState({ editing: textDraft(p.world), tool: 'select', selection: [] });
     return null;
@@ -436,4 +517,12 @@ export function doubleClick(world: Point) {
     const inner = hitTest(page, world, 4 / view.zoom, hit);
     if (inner) s().select([inner]);
   } else if (o.type === 'text') useEditor.setState({ editing: o, selection: [hit] });
+  else editLabel(o);
+}
+
+/** Opens the on-canvas editor for the text inside a shape or on a connector. */
+export function editLabel(o: Obj) {
+  if (o.locked || !(bindable(o) || o.type === 'connector') || o.type === 'image' || o.type === 'text') return;
+  const text = o.text ?? textStyle({ size: o.type === 'connector' ? 13 : 15, align: 'center' });
+  useEditor.setState({ editing: { ...o, text }, selection: [o.id] });
 }

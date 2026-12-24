@@ -200,3 +200,7 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 }
 @media (pointer: coarse) { .layer .flag { opacity: 0.6; } .layer { height: 36px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
+
+.suggest { position: absolute; z-index: 5; display: flex; gap: 6px; white-space: nowrap; }
+.panel-scroll .field > span { min-width: 42px; }
+.panel-scroll .grid-2 .field > span { min-width: 14px; }

@@ -45,3 +45,10 @@ export function measurer(t: TextStyle): Measure {
 
 export const textHeight = (t: TextStyle, width: number, measure: Measure = measurer(t)) =>
   Math.ceil(layoutText(t, width, measure).length * t.size * t.lineHeight);
+
+/** Where a shape's label is laid out, inside the shape's own box. */
+export const labelBox = (o: { x: number; y: number; width: number; height: number }) => {
+  const px = Math.min(12, o.width / 8), py = Math.min(8, o.height / 8);
+  return { x: o.x + px, y: o.y + py, width: Math.max(8, o.width - px * 2), height: Math.max(8, o.height - py * 2) };
+};
+export const LABEL_INK = '#1c1d21';

@@ -98,14 +98,14 @@ export const pathPoints = (o: Obj): Point[] =>
 export function hitObj(o: Obj, p: Point, tol: number): boolean {
   const q = rotate(p, center(o), -o.rotation);
   const half = tol + (o.stroke?.width ?? 0) / 2;
-  if (o.type === 'line' || o.type === 'arrow' || o.type === 'path') {
+  if (o.type === 'line' || o.type === 'arrow' || o.type === 'path' || o.type === 'connector') {
     const pts = pathPoints(o);
     if (pts.length === 1) return Math.hypot(q.x - pts[0].x, q.y - pts[0].y) <= half;
     return pts.some((a, i) => i > 0 && segmentDistance(q, pts[i - 1], a) <= half);
   }
   const grown = { x: o.x - tol, y: o.y - tol, width: o.width + tol * 2, height: o.height + tol * 2 };
   if (!contains(grown, q)) return false;
-  if (o.type === 'text' || o.type === 'image' || o.type === 'frame' || o.type === 'group') return true;
+  if (o.type === 'text' || o.type === 'image' || o.type === 'frame' || o.type === 'group' || o.type === 'vector' || o.text) return true;
   let outline: Point[];
   if (o.type === 'ellipse') {
     const c = center(o);
@@ -132,3 +132,12 @@ export function simplify(pts: number[][], eps: number): number[][] {
   if (max <= eps) return [pts[0], pts[pts.length - 1]];
   return [...simplify(pts.slice(0, at + 1), eps).slice(0, -1), ...simplify(pts.slice(at), eps)];
 }
+
+/** Box and normalised end points for a straight line from a to b. */
+export function lineGeometry(a: Point, b: Point): { x: number; y: number; width: number; height: number; rotation: number; points: number[][] } {
+  const box = boxFromPoints([a, b]);
+  const u = (p: Point) => [box.width ? (p.x - box.x) / box.width : 0, box.height ? (p.y - box.y) / box.height : 0];
+  return { ...box, rotation: 0, points: [u(a), u(b)] };
+}
+
+export const pressurePoints = (o: Obj) => (o.points ?? []).map(([u, v, p]) => ({ x: o.x + u * o.width, y: o.y + v * o.height, p: p ?? 0.5 }));

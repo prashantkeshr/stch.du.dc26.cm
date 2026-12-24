@@ -2,7 +2,7 @@
 import { createDoc, createObj, textStyle } from '../model/factory';
 import type { Doc, Obj, TextStyle } from '../model/types';
 import { addObj } from '../store/commands';
-import { lineGeometry } from '../editor/interaction';
+import { lineGeometry } from '../model/geometry';
 
 type Add = Obj | [Obj, string];
 function build(name: string, items: Add[]): Doc {

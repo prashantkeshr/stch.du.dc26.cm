@@ -3,11 +3,12 @@ import { center, corners } from '../model/geometry';
 import { boundsOf, hitTest } from '../model/tree';
 import type { Point } from '../model/types';
 import { drawPage } from '../render/renderer';
-import { cssFont, textHeight } from '../render/text';
+import { cssFont, LABEL_INK, labelBox, textHeight } from '../render/text';
+import { anchor, midpoint, SIDES } from '../model/connect';
 import { getImage, onImageReady } from '../storage/assets';
 import * as cmd from '../store/commands';
-import { useEditor } from '../store/editor';
-import { doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
+import { applyShape, useEditor } from '../store/editor';
+import { bindTarget, doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
 
 export const RULER = 20;
 export const PAPER = '#fbfbfa';
@@ -77,6 +78,17 @@ function paintOverlay(canvas: HTMLCanvasElement) {
   }
   if (selection.length > 1)
     for (const id of selection) if (page.objects[id]) poly(corners(page.objects[id].type === 'group' ? boundsOf(page, id) : page.objects[id], page.objects[id].type === 'group' ? 0 : page.objects[id].rotation));
+  const target = overlay.anchors ? page.objects[overlay.anchors] : undefined;
+  if (target) {
+    ctx.fillStyle = '#fff';
+    for (const side of SIDES) {
+      const p = sc(anchor(target, side).p);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
   const frame = !editing && (tool === 'select' || tool === 'lasso') ? selectionFrame(page, selection, k) : null;
   if (frame) {
     const locked = selection.some((i) => page.objects[i]?.locked);
@@ -229,7 +241,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
     const ptr = (e: PointerEvent): Ptr => ({
       screen: local(e), world: world(local(e)), shift: e.shiftKey, alt: e.altKey, button: e.button,
-      pressure: e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5,
+      pressure: e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5, stylus: e.pointerType === 'pen',
     });
     const zoomAt = (p: Point, zoom: number) => {
       const w = world(p);
@@ -238,8 +250,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       useEditor.getState().setView({ x: w.x - p.x / z, y: w.y - p.y / z });
     };
 
+    // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
+    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea');
     const down = (e: PointerEvent) => {
-      if (e.button === 2) return;
+      if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
       (document.activeElement as HTMLElement | null)?.blur?.();
       e.preventDefault();
@@ -274,6 +288,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         return;
       }
       const s = useEditor.getState();
+      if (s.tool === 'connector') {
+        const id = bindTarget(s.page(), world(local(e)));
+        if (id !== overlay.anchors) { overlay.anchors = id; request(false); }
+      }
       if (s.tool === 'select') {
         const hit = hitTest(s.page(), world(local(e)), 4 / s.view.zoom, s.entered);
         if (hit !== overlay.hover) { overlay.hover = hit; request(false); }
@@ -297,6 +315,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       }
     };
     const dbl = (e: MouseEvent) => {
+      if (onControl(e)) return;
       if (useEditor.getState().tool === 'select') doubleClick(world(local(e)));
     };
     const menu = (e: MouseEvent) => {
@@ -351,6 +370,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       <canvas ref={scene} />
       <canvas ref={over} />
       <TextEditor />
+      <ShapeSuggestion />
     </div>
   );
 }
@@ -368,20 +388,34 @@ function TextArea() {
   latest.current = value;
   const finished = useRef(false);
   const t = obj.text!;
-  const height = Math.max(t.size * t.lineHeight, textHeight({ ...t, content: value }, obj.width));
+  // Text objects edit in place; labels are edited in the middle of their shape or connector.
+  const label = obj.type !== 'text';
+  const inner = obj.type === 'connector'
+    ? { x: midpoint(obj).x - 80, y: midpoint(obj).y, width: 160, height: 0 }
+    : label ? labelBox(obj) : obj;
+  const width = inner.width;
+  const height = Math.max(t.size * t.lineHeight, textHeight({ ...t, content: value }, width));
+  const top = !label ? inner.y : obj.type === 'connector' ? inner.y - height / 2 : inner.y + Math.max(0, (inner.height - height) / 2);
 
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
     const s = useEditor.getState();
     const content = latest.current.replace(/\s+$/, '');
-    const next = { ...obj, height: textHeight({ ...t, content }, obj.width), text: { ...t, content } };
     const exists = !!s.page().objects[obj.id];
     useEditor.setState({ editing: null });
-    if (!content) { if (exists) s.commit((p) => cmd.remove(p, [obj.id])); return; }
-    if (exists) {
-      if (content !== t.content) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text: next.text, height: next.height })));
-    } else s.commit((p) => cmd.addObj(p, next));
+    if (label) {
+      // A shape grows to fit its label (a sticky note never clips); emptying it removes the label only.
+      const text = content ? { ...t, content } : undefined;
+      const grow = obj.type === 'connector' || !content ? obj.height : Math.max(obj.height, textHeight({ ...t, content }, labelBox(obj).width) + 24);
+      if (!exists) return;
+      if (content !== (s.page().objects[obj.id].text?.content ?? '')) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text, height: grow })));
+    } else {
+      const next = { ...obj, height: textHeight({ ...t, content }, obj.width), text: { ...t, content } };
+      if (!content) { if (exists) s.commit((p) => cmd.remove(p, [obj.id])); return; }
+      if (!exists) s.commit((p) => cmd.addObj(p, next));
+      else if (content !== t.content) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text: next.text, height: next.height })));
+    }
     s.select([obj.id]);
   };
 
@@ -401,18 +435,32 @@ function TextArea() {
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) e.currentTarget.blur();
       }}
       style={{
-        left: (obj.x - view.x) * view.zoom,
-        top: (obj.y - view.y) * view.zoom,
-        width: obj.width,
+        left: (inner.x - view.x) * view.zoom,
+        top: (top - view.y) * view.zoom,
+        width,
         height,
         font: cssFont(t),
         lineHeight: t.lineHeight,
         letterSpacing: t.letterSpacing,
         textAlign: t.align,
-        color: obj.fill ?? '#000',
-        transform: `scale(${view.zoom}) translate(${obj.width / 2}px, ${height / 2}px) rotate(${obj.rotation}deg) translate(${-obj.width / 2}px, ${-height / 2}px)`,
+        color: label ? t.color ?? LABEL_INK : obj.fill ?? '#000',
+        transform: `scale(${view.zoom}) translate(${width / 2}px, ${height / 2}px) rotate(${obj.rotation}deg) translate(${-width / 2}px, ${-height / 2}px)`,
       }}
     />
+  );
+}
+
+function ShapeSuggestion() {
+  const sug = useEditor((s) => s.suggestion);
+  const view = useEditor((s) => s.view);
+  if (!sug) return null;
+  const b = sug.obj;
+  return (
+    <div className="suggest" style={{ left: (b.x - view.x) * view.zoom, top: (b.y + b.height - view.y) * view.zoom + 10 }}
+      onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <button type="button" className="btn primary" onClick={() => applyShape(sug)}>Make it a {sug.name}</button>
+      <button type="button" className="btn" onClick={() => useEditor.setState({ suggestion: null })}>Keep drawing</button>
+    </div>
   );
 }
 

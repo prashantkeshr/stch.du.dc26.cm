@@ -2,7 +2,7 @@ export const SCHEMA = 1;
 
 export type ObjType =
   | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
-  | 'path' | 'text' | 'image' | 'frame' | 'group';
+  | 'path' | 'text' | 'image' | 'frame' | 'group' | 'connector' | 'vector';
 
 export interface Stroke {
   color: string;
@@ -21,7 +21,18 @@ export interface TextStyle {
   lineHeight: number;
   letterSpacing: number;
   list: 'none' | 'bullet' | 'number';
+  /** label colour inside shapes; text objects use their fill */
+  color?: string;
 }
+
+export type Side = 'auto' | 't' | 'r' | 'b' | 'l';
+export interface ConnEnd { x: number; y: number; id?: string; side?: Side }
+export type Head = 'none' | 'arrow' | 'triangle' | 'triangle-filled' | 'diamond' | 'diamond-filled' | 'circle' | 'one' | 'many';
+export interface Conn { a: ConnEnd; b: ConnEnd; route: 'straight' | 'elbow' | 'curved'; startHead: Head; endHead: Head }
+
+/** Anchor point and optional Bézier handles, all normalised to the object's box. */
+export interface PathNode { u: number; v: number; in?: [number, number]; out?: [number, number] }
+export interface SubPath { nodes: PathNode[]; closed: boolean }
 
 export interface Obj {
   id: string;
@@ -46,6 +57,10 @@ export interface Obj {
   points?: number[][];
   /** path only: highlighter strokes blend with multiply */
   highlight?: boolean;
+  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker';
+  conn?: Conn;
+  /** vector only */
+  paths?: SubPath[];
   text?: TextStyle;
   assetId?: string;
   flipX?: boolean;

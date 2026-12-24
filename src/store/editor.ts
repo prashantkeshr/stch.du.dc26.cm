@@ -1,16 +1,22 @@
 import { create } from 'zustand';
 import { createDoc, createPage } from '../model/factory';
 import { topLevel, withDescendants } from '../model/tree';
+import type { Brush } from '../model/stroke';
 import type { Doc, Obj, Page } from '../model/types';
+import { reroute } from '../model/connect';
+import { recognize, shapeFrom, SHAPE_NAMES } from '../model/recognize';
+import { pathPoints } from '../model/geometry';
 import * as cmd from './commands';
 
 export type Tool =
   | 'select' | 'lasso' | 'pan' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
-  | 'text' | 'pencil' | 'highlighter' | 'eraser';
+  | 'text' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser';
 
 export interface View { x: number; y: number; zoom: number }
 export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean }
-export interface Pen { color: string; width: number; smoothing: number }
+export interface Pen { color: string; width: number; smoothing: number; brush: Brush; assist: 'off' | 'suggest' | 'auto' }
+/** A recognised shape waiting for the user to accept it. */
+export interface Suggestion { id: string; obj: Obj; name: string }
 
 const HISTORY = 200;
 /** One undo step: the document and what was selected at that moment. */
@@ -35,6 +41,7 @@ interface State {
   pen: Pen;
   /** draft of the text object open in the on-canvas editor */
   editing: Obj | null;
+  suggestion: Suggestion | null;
   open(doc: Doc): void;
   page(): Page;
   commit(fn: (page: Page) => Page): void;
@@ -57,8 +64,9 @@ const onPage = (doc: Doc, fn: (p: Page) => Page): Doc => {
   let changed = false;
   const pages = doc.pages.map((p) => {
     if (p.id !== doc.activePageId) return p;
-    const n = fn(p);
+    let n = fn(p);
     changed = n !== p;
+    if (changed) n = reroute(n);
     return n;
   });
   return changed ? { ...doc, pages, updatedAt: Date.now() } : doc;
@@ -80,8 +88,9 @@ export const useEditor = create<State>((set, get) => ({
   view: { x: 0, y: 0, zoom: 1 },
   size: { width: 1, height: 1 },
   prefs: load<Prefs>('dsketch:prefs', { grid: true, snap: true, rulers: true, minimap: true }),
-  pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5 }),
+  pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5, brush: 'pen', assist: 'suggest' }),
   editing: null,
+  suggestion: null,
 
   open: (doc) => set({ doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, tool: 'select' }),
   page: () => activePage(get().doc),
@@ -91,10 +100,10 @@ export const useEditor = create<State>((set, get) => ({
     const { doc, past, selection } = get();
     const next = fn(doc);
     if (next === doc) return;
-    set({ doc: next, past: push(past, doc, selection), future: [], selection: keep(next, selection) });
+    set({ doc: next, past: push(past, doc, selection), future: [], selection: keep(next, selection), suggestion: null });
   },
 
-  begin: () => set({ base: get().doc, baseSelection: get().selection }),
+  begin: () => set({ base: get().doc, baseSelection: get().selection, suggestion: null }),
   preview: (fn) => {
     const { base } = get();
     if (base) set({ doc: onPage(base, fn) });
@@ -113,12 +122,12 @@ export const useEditor = create<State>((set, get) => ({
     get().end();
     const { past, doc, future, selection } = get();
     const step = past[past.length - 1];
-    if (step) set({ doc: step.doc, past: past.slice(0, -1), future: [{ doc, selection }, ...future], selection: keep(step.doc, step.selection), editing: null });
+    if (step) set({ doc: step.doc, past: past.slice(0, -1), future: [{ doc, selection }, ...future], selection: keep(step.doc, step.selection), editing: null, suggestion: null });
   },
   redo: () => {
     const { past, doc, future, selection } = get();
     const [step, ...rest] = future;
-    if (step) set({ doc: step.doc, past: push(past, doc, selection), future: rest, selection: keep(step.doc, step.selection), editing: null });
+    if (step) set({ doc: step.doc, past: push(past, doc, selection), future: rest, selection: keep(step.doc, step.selection), editing: null, suggestion: null });
   },
 
   select: (selection) => set({ selection }),
@@ -212,4 +221,18 @@ export function deletePage(id: string) {
     return { ...d, pages, activePageId: d.activePageId === id ? pages[Math.max(0, i - 1)].id : d.activePageId };
   });
   s().select([]);
+}
+
+/** The shape a freehand stroke looks like, ready to replace it. */
+export function recognizeStroke(id: string): Suggestion | null {
+  const o = s().page().objects[id];
+  if (!o || o.type !== 'path' || o.highlight) return null;
+  const found = recognize(pathPoints(o));
+  return found ? { id, obj: shapeFrom(found, o), name: SHAPE_NAMES[found.kind] } : null;
+}
+
+/** Swaps the stroke for the shape as its own undo step, so Undo brings the drawing back. */
+export function applyShape(sug: Suggestion) {
+  s().commit((p) => (p.objects[sug.id] ? { ...p, objects: { ...p.objects, [sug.id]: sug.obj } } : p));
+  s().select([sug.id]);
 }

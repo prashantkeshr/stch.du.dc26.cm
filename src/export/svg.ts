@@ -1,7 +1,10 @@
-import { center, pathPoints, shapeVertices } from '../model/geometry';
+import { connectorPath, headShape, midpoint } from '../model/connect';
+import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
+import { strokeOutline } from '../model/stroke';
+import { vectorPath } from '../model/vector';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
-import { layoutText, type Measure } from '../render/text';
+import { LABEL_INK, labelBox, layoutText, textHeight, type Measure } from '../render/text';
 import type { TextStyle } from '../model/types';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -31,6 +34,23 @@ export function toSvg(page: Page, opt: SvgOptions): string {
     (o.radius ? ` rx="${n(Math.min(o.radius, o.width / 2, o.height / 2))}"` : '');
   const points = (p: { x: number; y: number }[]) => p.map((q) => `${n(q.x)},${n(q.y)}`).join(' ');
 
+  const textSvg = (t: TextStyle, x0: number, y0: number, width: number, color: string) => {
+    const lh = t.size * t.lineHeight;
+    const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + width / 2 : x0 + width;
+    const anchor = t.align === 'left' ? 'start' : t.align === 'center' ? 'middle' : 'end';
+    const spans = layoutText(t, width, opt.measure(t))
+      .map((l, i) => `<tspan x="${n(x)}" y="${n(y0 + lh * i + lh / 2)}">${esc(l)}</tspan>`).join('');
+    return `<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"` +
+      `${t.italic ? ' font-style="italic"' : ''}${t.underline ? ' text-decoration="underline"' : ''}` +
+      `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" fill="${esc(color)}">${spans}</text>`;
+  };
+  const label = (o: Obj) => {
+    if (!o.text?.content || o.type === 'text' || o.type === 'connector') return '';
+    const b = labelBox(o);
+    const h = textHeight(o.text, b.width, opt.measure(o.text));
+    return textSvg(o.text, b.x, b.y + Math.max(0, (b.height - h) / 2), b.width, o.text.color ?? LABEL_INK);
+  };
+
   const shape = (o: Obj): string => {
     switch (o.type) {
       case 'rect':
@@ -48,6 +68,8 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       case 'path': {
         const p = pathPoints(o);
         if (!p.length) return '';
+        const filled = o.type === 'path' && o.stroke ? strokeOutline(pressurePoints(o), o.stroke.width, o.brush) : null;
+        if (filled) return `<polygon points="${points(filled)}" fill="${esc(o.stroke!.color)}"/>`;
         let d = `M${n(p[0].x)} ${n(p[0].y)}`;
         for (let i = 1; i < p.length - 1; i++)
           d += `Q${n(p[i].x)} ${n(p[i].y)} ${n((p[i].x + p[i + 1].x) / 2)} ${n((p[i].y + p[i + 1].y) / 2)}`;
@@ -67,17 +89,30 @@ export function toSvg(page: Page, opt: SvgOptions): string {
         const img = `<image x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(o.height)}" preserveAspectRatio="none" href="${esc(href)}"${flip}/>`;
         return clip ? `<g${clip}>${img}</g>` : img;
       }
-      case 'text': {
-        const t = o.text!;
-        const measure = opt.measure(t);
-        const lh = t.size * t.lineHeight;
-        const x = t.align === 'left' ? o.x : t.align === 'center' ? o.x + o.width / 2 : o.x + o.width;
-        const anchor = t.align === 'left' ? 'start' : t.align === 'center' ? 'middle' : 'end';
-        const spans = layoutText(t, o.width, measure)
-          .map((l, i) => `<tspan x="${n(x)}" y="${n(o.y + lh * i + lh / 2)}">${esc(l)}</tspan>`).join('');
-        return `<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"` +
-          `${t.italic ? ' font-style="italic"' : ''}${t.underline ? ' text-decoration="underline"' : ''}` +
-          `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" fill="${esc(o.fill ?? '#000')}">${spans}</text>`;
+      case 'text':
+        return textSvg(o.text!, o.x, o.y, o.width, o.fill ?? '#000');
+      case 'vector':
+        return `<path d="${vectorPath(o)}" fill-rule="evenodd"${paint(o, true)}/>`;
+      case 'connector': {
+        const s = o.stroke;
+        if (!s || !o.conn) return '';
+        const p = pathPoints(o);
+        const solid = { ...o, stroke: { ...s, dash: 'solid' as const } };
+        const heads = ([[o.conn.startHead, p[0], p[1]], [o.conn.endHead, p[p.length - 1], p[p.length - 2]]] as const).map(([kind, tip, from]) => {
+          const head = tip && from ? headShape(tip, from, kind, s.width) : null;
+          if (!head) return '';
+          const fill = head.paint === 'ink' ? esc(s.color) : head.paint === 'paper' ? '#ffffff' : 'none';
+          return `<path d="${head.d}"${paint(solid, false).replace('fill="none"', `fill="${fill}"`)}/>`;
+        }).join('');
+        let text = '';
+        if (o.text?.content) {
+          const t = { ...o.text, align: 'center' as const };
+          const m = midpoint(o), lines = t.content.split('\n');
+          const w = Math.max(...lines.map(opt.measure(t))) + 10, h = lines.length * t.size * t.lineHeight;
+          text = `<rect x="${n(m.x - w / 2)}" y="${n(m.y - h / 2)}" width="${n(w)}" height="${n(h)}" fill="#ffffff"/>` +
+            textSvg(t, m.x - w / 2, m.y - h / 2, w, t.color ?? LABEL_INK);
+        }
+        return `<path d="${connectorPath(o)}"${paint(o, false)}/>${heads}${text}`;
       }
       default:
         return '';
@@ -100,7 +135,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       defs.push(`<clipPath id="f-${esc(o.id)}"><rect ${rectAttrs(o)}${turn}/></clipPath>`);
       return `<g${alpha}><g${turn}${filter}>${shape(o)}</g><g clip-path="url(#f-${esc(o.id)})">${(o.children ?? []).map(node).join('')}</g></g>`;
     }
-    return `<g${alpha}${turn}${filter}>${shape(o)}</g>`;
+    return `<g${alpha}${turn}${filter}>${shape(o)}${label(o)}</g>`;
   };
 
   const { box } = opt;

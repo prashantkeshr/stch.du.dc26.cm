@@ -31,11 +31,11 @@ export const textStyle = (over: Partial<TextStyle> = {}): TextStyle => ({
 
 const NAMES: Record<ObjType, string> = {
   rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', line: 'Line', arrow: 'Arrow',
-  path: 'Stroke', text: 'Text', image: 'Image', frame: 'Frame', group: 'Group',
+  path: 'Stroke', text: 'Text', image: 'Image', frame: 'Frame', group: 'Group', connector: 'Connector', vector: 'Path',
 };
 
 export function createObj(type: ObjType, over: Partial<Obj> = {}): Obj {
-  const linear = type === 'line' || type === 'arrow' || type === 'path';
+  const linear = type === 'line' || type === 'arrow' || type === 'path' || type === 'connector';
   const o: Obj = {
     id: uid(),
     type,
@@ -51,13 +51,16 @@ export function createObj(type: ObjType, over: Partial<Obj> = {}): Obj {
     opacity: 1,
     fill: linear || type === 'group' || type === 'image' ? null : type === 'text' ? '#1c1d21' : type === 'frame' ? '#ffffff' : '#dfe4fb',
     stroke: linear ? { color: '#1c1d21', width: 2, dash: 'solid' }
-      : type === 'rect' || type === 'ellipse' || type === 'polygon' || type === 'star'
+      : type === 'rect' || type === 'ellipse' || type === 'polygon' || type === 'star' || type === 'vector'
         ? { color: '#2f4fe0', width: 1.5, dash: 'solid' } : null,
   };
   if (type === 'polygon') o.sides = 3;
   if (type === 'star') o.sides = 5;
   if (type === 'line' || type === 'arrow') o.points = [[0, 0], [1, 1]];
   if (type === 'text') o.text = textStyle();
+  if (type === 'vector') o.paths = [];
+  if (type === 'connector')
+    o.conn = { a: { x: 0, y: 0 }, b: { x: 100, y: 100 }, route: 'elbow', startHead: 'none', endHead: 'arrow' };
   if (type === 'group' || type === 'frame') o.children = [];
   return { ...o, ...over };
 }

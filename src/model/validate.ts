@@ -1,7 +1,7 @@
 import { createObj, textStyle, uid } from './factory';
-import { SCHEMA, type AssetMeta, type Doc, type Obj, type ObjType, type Page } from './types';
+import { SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
-const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group'];
+const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
 
 type Raw = Record<string, unknown>;
 const isObj = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -13,6 +13,37 @@ export const safeColor = (v: unknown, d: string | null): string | null =>
   v === null ? null
     : typeof v === 'string' && /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/-]+\)|transparent)$/i.test(v) ? v : d;
 const oneOf = <T extends string>(v: unknown, list: T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
+
+const HEADS: Head[] = ['none', 'arrow', 'triangle', 'triangle-filled', 'diamond', 'diamond-filled', 'circle', 'one', 'many'];
+
+function cleanConn(raw: unknown): Conn {
+  const c: Raw = isObj(raw) ? raw : {};
+  const end = (v: unknown): ConnEnd => {
+    const e: Raw = isObj(v) ? v : {};
+    return {
+      x: num(e.x, 0), y: num(e.y, 0),
+      ...(typeof e.id === 'string' ? { id: e.id, side: oneOf<Side>(e.side, ['auto', 't', 'r', 'b', 'l'], 'auto') } : {}),
+    };
+  };
+  return {
+    a: end(c.a), b: end(c.b),
+    route: oneOf<Conn['route']>(c.route, ['straight', 'elbow', 'curved'], 'straight'),
+    startHead: oneOf<Head>(c.startHead, HEADS, 'none'),
+    endHead: oneOf<Head>(c.endHead, HEADS, 'none'),
+  };
+}
+
+function cleanPaths(raw: unknown): SubPath[] {
+  const handle = (v: unknown): [number, number] | undefined => (Array.isArray(v) ? [num(v[0], 0), num(v[1], 0)] : undefined);
+  return (Array.isArray(raw) ? raw : []).slice(0, 500).filter(isObj).map((p) => ({
+    closed: p.closed === true,
+    nodes: (Array.isArray(p.nodes) ? p.nodes : []).slice(0, 5000).filter(isObj).map((n) => ({
+      u: num(n.u, 0), v: num(n.v, 0),
+      ...(handle(n.in) ? { in: handle(n.in) } : {}),
+      ...(handle(n.out) ? { out: handle(n.out) } : {}),
+    })),
+  }));
+}
 
 function cleanObj(raw: Raw, id: string): Obj {
   // Unknown types keep every original field so a newer file survives a round trip.
@@ -50,7 +81,10 @@ function cleanObj(raw: Raw, id: string): Obj {
     o.points = raw.points.slice(0, 20000).filter(Array.isArray).map((p: unknown[]) =>
       [num(p[0], 0), num(p[1], 0), num(p[2], 0.5, 0, 1)]);
   if (raw.highlight === true) o.highlight = true;
-  if (type === 'text') {
+  if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker'], 'pen');
+  if (type === 'connector') o.conn = cleanConn(raw.conn);
+  if (type === 'vector') o.paths = cleanPaths(raw.paths);
+  if (type === 'text' || isObj(raw.text)) {
     const t: Raw = isObj(raw.text) ? raw.text : {};
     o.text = textStyle({
       content: str(t.content, '', 100000),
@@ -63,6 +97,7 @@ function cleanObj(raw: Raw, id: string): Obj {
       lineHeight: num(t.lineHeight, 1.3, 0.5, 5),
       letterSpacing: num(t.letterSpacing, 0, -20, 200),
       list: oneOf<'none' | 'bullet' | 'number'>(t.list, ['none', 'bullet', 'number'], 'none'),
+      color: safeColor(t.color, null) ?? undefined,
     });
   }
   if (typeof raw.assetId === 'string') o.assetId = raw.assetId;

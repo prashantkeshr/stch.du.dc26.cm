@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, ChevronDown, ChevronRight, Circle, Eye, EyeOff, Frame, Group, Image as ImageIcon, Lock, LockOpen,
-  Minus, PenLine, Plus, Search, Square, Star, Triangle, Type, X, type LucideIcon,
+  Minus, PenLine, Plus, Spline, PenTool, Search, Square, Star, Triangle, Type, X, type LucideIcon,
 } from 'lucide-react';
 import { pageBounds } from '../model/tree';
 import type { ObjType } from '../model/types';
@@ -15,7 +15,7 @@ import { IconButton } from '../ui/controls';
 
 const ICONS: Record<ObjType, LucideIcon> = {
   rect: Square, ellipse: Circle, polygon: Triangle, star: Star, line: Minus, arrow: ArrowUpRight,
-  path: PenLine, text: Type, image: ImageIcon, frame: Frame, group: Group,
+  path: PenLine, text: Type, image: ImageIcon, frame: Frame, group: Group, connector: Spline, vector: PenTool,
 };
 
 export function Layers() {

@@ -2,7 +2,7 @@
 import { center, rotate, union } from '../model/geometry';
 import { createObj, uid } from '../model/factory';
 import { boundsOf, childrenOf, selectionBounds, topLevel, withDescendants } from '../model/tree';
-import type { Box, Obj, Page, Point } from '../model/types';
+import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
 
 export function patch(page: Page, ids: string[], fn: (o: Obj) => Partial<Obj>): Page {
   const objects = { ...page.objects };
@@ -33,7 +33,16 @@ export function remove(page: Page, ids: string[]): Page {
 }
 
 export function move(page: Page, ids: string[], dx: number, dy: number): Page {
-  return patch(page, withDescendants(page, ids).map((o) => o.id), (o) => ({ x: o.x + dx, y: o.y + dy }));
+  return patch(page, withDescendants(page, ids).map((o) => o.id), (o) => shifted(o, dx, dy));
+}
+
+/** New position, including a connector's loose ends. */
+function shifted(o: Obj, dx: number, dy: number): Partial<Obj> {
+  const c = o.conn;
+  return {
+    x: o.x + dx, y: o.y + dy,
+    ...(c ? { conn: { ...c, a: { ...c.a, x: c.a.x + dx, y: c.a.y + dy }, b: { ...c.b, x: c.b.x + dx, y: c.b.y + dy } } } : {}),
+  };
 }
 
 /** Scales the selection from box `from` to box `to`. Single rotated objects are resized by the caller. */
@@ -47,6 +56,10 @@ export function scaleTo(page: Page, ids: string[], from: Box, to: Box): Page {
     const cx = to.x + (c.x - from.x) * sx;
     const cy = to.y + (c.y - from.y) * sy;
     const next: Partial<Obj> = { x: cx - width / 2, y: cy - height / 2, width, height };
+    if (o.conn) {
+      const map = (e: typeof o.conn.a) => ({ ...e, x: to.x + (e.x - from.x) * sx, y: to.y + (e.y - from.y) * sy });
+      next.conn = { ...o.conn, a: map(o.conn.a), b: map(o.conn.b) };
+    }
     if (o.text && sx !== 1 && sy !== 1) next.text = { ...o.text, size: Math.max(1, o.text.size * Math.abs(sy)) };
     return next;
   });
@@ -62,9 +75,15 @@ export function rotateBy(page: Page, ids: string[], deg: number, around: Point):
 /** Copies of the objects and their descendants with fresh ids, ready to insert. */
 export function cloneObjects(objs: Obj[], roots: string[], dx = 0, dy = 0): { objects: Obj[]; roots: string[] } {
   const ids = new Map(objs.map((o) => [o.id, uid()]));
+  const end = (e: ConnEnd): ConnEnd => {
+    const { id, side, ...at } = e;
+    // Copies attach to copies; an end whose shape was not copied is left loose.
+    return { ...at, x: e.x + dx, y: e.y + dy, ...(id && ids.has(id) ? { id: ids.get(id)!, side } : {}) };
+  };
   return {
     objects: objs.map((o) => ({
       ...o,
+      ...(o.conn ? { conn: { ...o.conn, a: end(o.conn.a), b: end(o.conn.b) } } : {}),
       id: ids.get(o.id)!,
       parentId: o.parentId && ids.has(o.parentId) ? ids.get(o.parentId)! : null,
       children: o.children?.filter((c) => ids.has(c)).map((c) => ids.get(c)!),
@@ -82,17 +101,18 @@ export function insert(page: Page, objects: Obj[], roots: string[]): Page {
 }
 
 export function duplicate(page: Page, ids: string[], offset = 16): { page: Page; ids: string[] } {
-  let next = page;
-  const made: string[] = [];
-  for (const id of topLevel(page, ids)) {
-    const c = cloneObjects(withDescendants(page, [id]), [id], offset, offset);
-    const parentId = page.objects[id].parentId;
-    const map = { ...next.objects };
-    for (const o of c.objects) map[o.id] = o.id === c.roots[0] ? { ...o, parentId } : o;
-    next = setChildren({ ...next, objects: map }, parentId, [...childrenOf(next, parentId), c.roots[0]]);
-    made.push(c.roots[0]);
-  }
-  return { page: next, ids: made };
+  const roots = topLevel(page, ids);
+  // Clone everything in one pass so connectors can be rebound between the copies.
+  const c = cloneObjects(withDescendants(page, roots), roots, offset, offset);
+  const map = { ...page.objects };
+  for (const o of c.objects) map[o.id] = o;
+  let next: Page = { ...page, objects: map };
+  c.roots.forEach((id, i) => {
+    const parentId = page.objects[roots[i]].parentId;
+    next = patch(next, [id], () => ({ parentId }));
+    next = setChildren(next, parentId, [...childrenOf(next, parentId), id]);
+  });
+  return { page: next, ids: c.roots };
 }
 
 export function group(page: Page, ids: string[]): { page: Page; id: string | null } {
