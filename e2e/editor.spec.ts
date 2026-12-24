@@ -286,3 +286,15 @@ test('release 4: pen, node editing, gradients, booleans and components', async (
   await page.reload();
   await expect(page.locator('.layer', { hasText: 'Component' }).first()).toBeVisible();
 });
+
+test('the editor carries the brand, which leads back to all projects', async ({ page }) => {
+  await newCanvas(page);
+  const brand = page.locator('.topbar').getByRole('button', { name: /Dhurta Sketch/ });
+  await expect(brand).toContainText('Dhurta Sketch');
+  await expect(brand.locator('img')).toHaveAttribute('src', /icon\.svg$/);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(brand.locator('img')).toBeVisible();
+  await expect(brand.locator('span')).toBeHidden();
+  await brand.click();
+  await expect(page.getByRole('heading', { name: 'Start something' })).toBeVisible();
+});

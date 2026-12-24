@@ -42,6 +42,9 @@ input:not([type]), input[type='text'], select {
 /* editor */
 .editor { display: grid; height: 100dvh; overflow: hidden; grid-template: 'top top top top' 45px 'tools dock stage inspect' minmax(0, 1fr) / 45px auto minmax(0, 1fr) auto; }
 .topbar { grid-area: top; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.brand { display: flex; flex: none; align-items: center; gap: 8px; height: 32px; margin-right: 4px; padding: 0 10px 0 4px; border: 0; border-right: 1px solid var(--line); background: none; color: inherit; font: inherit; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; }
+.brand:hover span { color: var(--ink); }
+.brand img { display: block; }
 .topbar .group { display: flex; align-items: center; gap: 2px; }
 .topbar .title { border-color: transparent; background: transparent; font-weight: 600; width: 220px; flex: 0 1 auto; }
 .topbar .title:hover, .topbar .title:focus { border-color: var(--line); background: var(--raise); }
@@ -189,6 +192,8 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
   .icon-btn { width: 36px; height: 36px; }
   .topbar .icon-btn { width: 32px; }
   .topbar .title { width: 0; flex: 1; }
+  .brand { padding: 0 6px 0 0; margin: 0; }
+  .brand span { display: none; }
   .topbar .spacer, .topbar .divider, .topbar .btn span { display: none; }
   .dock, .inspector { left: 0; right: 0; width: auto; top: 45%; bottom: 49px; border: 0; border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; }
   .page-tabs { left: 8px; bottom: 8px; }

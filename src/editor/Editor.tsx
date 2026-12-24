@@ -5,7 +5,7 @@ import { parentOf } from './interaction';
 import { editLabel } from './interaction';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
+  ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
@@ -295,7 +295,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   return (
     <div className="editor">
       <header className="topbar">
-        <IconButton icon={ArrowLeft} label="All projects" onClick={async () => { await flush(true); onExit(); }} />
+        <button type="button" className="brand" aria-label="Dhurta Sketch: all projects" title="All projects" onClick={async () => { await flush(true); onExit(); }}>
+          <img src="./icon.svg" alt="" width={24} height={24} />
+          <span>Dhurta Sketch</span>
+        </button>
         <IconButton icon={MenuIcon} label="Main menu" onClick={(e) => setMainMenu(below(e))} />
         <input
           className="title"
