@@ -12,6 +12,8 @@ import { tableObject } from '../model/table';
 import { attachmentObject } from '../model/links';
 import { storeAsset } from '../storage/assets';
 import { pageObjects, readPdf } from '../storage/pdfImport';
+import { parseSvg, svgShapes } from '../export/svgImport';
+import { selectionBounds } from '../model/tree';
 import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
@@ -419,4 +421,29 @@ export async function importPdf(file: File, at: { x: number; y: number }, progre
   s().commit((p) => made.reduce((page, o) => cmd.addObj(page, o.children ? { ...o, children: [] } : o), p));
   s().setTool('select');
   return { imported: pages.length, total };
+}
+
+/** Places the shapes of an SVG as one group centred on a point, or over the picture it replaces. */
+export function insertSvgShapes(source: string, at: { x: number; y: number }, replace?: Obj) {
+  let shapes = svgShapes(parseSvg(source));
+  if (!shapes.length) throw new Error('That SVG has no shapes that can be edited.');
+  let probe = createPage();
+  for (const o of shapes) probe = cmd.addObj(probe, o);
+  const b = selectionBounds(probe, probe.order)!;
+  const sx = replace ? replace.width / b.width : 1, sy = replace ? replace.height / b.height : 1;
+  const x = replace ? replace.x : Math.round(at.x - b.width / 2), y = replace ? replace.y : Math.round(at.y - b.height / 2);
+  shapes = shapes.map((o) => ({ ...o, x: x + (o.x - b.x) * sx, y: y + (o.y - b.y) * sy, width: o.width * sx, height: o.height * sy }));
+  let id = shapes[0].id;
+  s().commit((p) => {
+    let next = replace ? cmd.remove(p, [replace.id]) : p;
+    for (const o of shapes) next = cmd.addObj(next, o);
+    if (shapes.length > 1) {
+      const grouped = cmd.group(next, shapes.map((o) => o.id));
+      next = grouped.page;
+      id = grouped.id!;
+    }
+    return next;
+  });
+  s().setTool('select');
+  s().select([id]);
 }

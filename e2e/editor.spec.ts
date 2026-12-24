@@ -641,3 +641,16 @@ test.describe('pdf', () => {
     expect(words).toContain('Findable words');
   });
 });
+
+test.describe('imports', () => {
+  test('brings an SVG in as editable shapes and an Excalidraw file onto a new page', async ({ page }) => {
+    await newCanvas(page);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><rect width="40" height="40" fill="red"/><path d="M50 0 a20 20 0 1 1 -1 0z" fill="#0af"/></svg>';
+    await page.getByLabel('Import an SVG as shapes').setInputFiles({ name: 'two.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+    await expect(page.locator('.layer').filter({ hasText: 'Group' })).toBeVisible();
+    const file = JSON.stringify({ type: 'excalidraw', elements: [{ type: 'ellipse', x: 0, y: 0, width: 80, height: 50, strokeColor: '#1e1e1e', backgroundColor: 'transparent' }] });
+    await page.locator('input[accept*=".excalidrawlib"]').setInputFiles({ name: 'board.excalidraw', mimeType: 'application/json', buffer: Buffer.from(file) });
+    await expect(page.getByRole('tab', { name: 'board' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.layer').filter({ hasText: 'Ellipse' })).toBeVisible();
+  });
+});

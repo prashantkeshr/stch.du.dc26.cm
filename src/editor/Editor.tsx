@@ -1,4 +1,5 @@
-import { attachFile, importPdf } from '../store/editor';
+import { fromExcalidraw } from '../export/excalidraw';
+import { attachFile, importPdf, insertSvgShapes } from '../store/editor';
 import { addComment } from '../model/session';
 import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
@@ -183,6 +184,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const filePick = useRef<HTMLInputElement>(null);
   const attachPick = useRef<HTMLInputElement>(null);
   const pdfPick = useRef<HTMLInputElement>(null);
+  const svgPick = useRef<HTMLInputElement>(null);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [workshop, setWorkshop] = useState(false);
@@ -196,7 +198,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   /** An imported diagram arrives on its own page, so nothing already drawn is disturbed. */
   const importDrawio = async (file: File) => {
     try {
-      const page = { ...fromDrawio(await file.text()), name: file.name.replace(/\.(drawio|xml)$/i, '').slice(0, 120) };
+      const read = /\.excalidraw(lib)?$/i.test(file.name) ? fromExcalidraw : fromDrawio;
+      const page = { ...read(await file.text()), name: file.name.replace(/\.(drawio|xml|excalidraw|excalidrawlib)$/i, '').slice(0, 120) };
       useEditor.getState().commitDoc((d) => ({ ...d, pages: [...d.pages, page], activePageId: page.id }));
       useEditor.getState().select([]);
       requestAnimationFrame(() => fitAll());
@@ -407,7 +410,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Create', 'Insert table', () => insertTable(undefined, viewCenter()), undefined, 'grid rows columns spreadsheet');
     add('Create', 'Diagram from text', () => setSmart('text'), undefined, 'flowchart mind map outline generate');
     add('Create', 'Colour ideas', () => setSmart('colours'), undefined, 'palette suggest harmony');
-    add('File', 'Import draw.io diagram', () => drawioPick.current?.click(), undefined, 'diagrams.net xml');
+    add('File', 'Import draw.io or Excalidraw', () => drawioPick.current?.click(), undefined, 'diagrams.net xml library shapes');
+    add('File', 'Import SVG as editable shapes', () => svgPick.current?.click(), undefined, 'vector icon paths');
     add('View', 'Present frames', present, undefined, 'slideshow presentation prototype play');
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
@@ -517,6 +521,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
+          <Item icon={FileUp} label="Import SVG as shapes" onClick={() => svgPick.current?.click()} />
           <Item icon={FileUp} label="Import a PDF" onClick={() => pdfPick.current?.click()} />
           <Item icon={Paperclip} label="Attach a file, audio or video" onClick={() => attachPick.current?.click()} />
           <Item icon={MessageSquare} label="Add comment" onClick={comment} />
@@ -524,7 +529,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Table} label="Insert table" onClick={() => insertTable(undefined, viewCenter())} />
           <Item icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
           <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
-          <Item icon={FileUp} label="Import draw.io diagram" onClick={() => drawioPick.current?.click()} />
+          <Item icon={FileUp} label="Import draw.io or Excalidraw" onClick={() => drawioPick.current?.click()} />
           <Item icon={FileDown} label="Export page for draw.io" onClick={() => download(new Blob([toDrawio(useEditor.getState().page())], { type: 'application/xml' }), `${name}.drawio`)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
@@ -539,10 +544,15 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         </Menu>
       )}
       {context && <ContextMenu at={context} onClose={() => setContext(null)} onCopy={clipboardCopy} onExport={() => setDialog('export')} />}
-      <input ref={drawioPick} type="file" hidden aria-label="draw.io file" accept=".drawio,.xml" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDrawio(f); e.target.value = ''; }} />
+      <input ref={drawioPick} type="file" hidden aria-label="draw.io file" accept=".drawio,.xml,.excalidraw,.excalidrawlib" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDrawio(f); e.target.value = ''; }} />
       {smart === 'text' && <TextDiagramDialog onClose={() => setSmart(null)} />}
       {smart === 'colours' && <ColourIdeasDialog onClose={() => setSmart(null)} />}
       <input ref={pdfPick} type="file" hidden accept=".pdf" aria-label="Import a PDF file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
+      <input ref={svgPick} type="file" hidden accept=".svg" aria-label="Import an SVG as shapes" onChange={async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        try { if (file) insertSvgShapes(await file.text(), viewCenter()); } catch (err) { fail(err); }
+      }} />
       <input ref={attachPick} type="file" hidden aria-label="Attach a file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}

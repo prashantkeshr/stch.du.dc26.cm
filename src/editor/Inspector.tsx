@@ -1,3 +1,5 @@
+import { insertSvgShapes } from '../store/editor';
+import { db } from '../storage/db';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, AlignLeft, AlignCenter, AlignRight,
@@ -334,6 +336,14 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   return (
     <section>
       <h3>Image</h3>
+      {asset?.mime === 'image/svg+xml' && (
+        <button type="button" className="btn" onClick={async () => {
+          try {
+            const row = await db.assets.get(o.assetId!);
+            if (row) insertSvgShapes(await row.blob.text(), { x: o.x, y: o.y }, o);
+          } catch (e) { fail(e); }
+        }}>Convert to editable shapes</button>
+      )}
       <div className="btn-row">
         <IconButton icon={FlipHorizontal2} label="Flip horizontally" active={o.flipX} onClick={() => commit(ids, (x) => ({ flipX: !x.flipX }))} />
         <IconButton icon={FlipVertical2} label="Flip vertically" active={o.flipY} onClick={() => commit(ids, (x) => ({ flipY: !x.flipY }))} />
