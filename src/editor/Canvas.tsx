@@ -25,7 +25,7 @@ import { bindTarget, parentOf, doubleClick, GRID, overlay, pointerDown, selectio
 
 export const RULER = 20;
 export const PAPER = '#fbfbfa';
-const INK = '#2f4fe0';
+const INK = '#c0164a';
 const GUIDE = '#1fa6dd';
 
 const niceStep = (zoom: number) => [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((v) => v * zoom >= 56) ?? 10000;
@@ -187,7 +187,7 @@ function paintOverlay(canvas: HTMLCanvasElement) {
   }
   if (overlay.marquee) {
     const a = sc(overlay.marquee);
-    ctx.fillStyle = 'rgba(47,79,224,.08)';
+    ctx.fillStyle = 'rgba(192,22,74,.08)';
     ctx.fillRect(a.x, a.y, overlay.marquee.width * k, overlay.marquee.height * k);
     ctx.strokeRect(a.x, a.y, overlay.marquee.width * k, overlay.marquee.height * k);
   }
@@ -219,7 +219,7 @@ function paintRulers(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(0, 0, RULER, size.height);
   const frame = selectionFrame(useEditor.getState().page(), selection, k);
   if (frame) {
-    ctx.fillStyle = 'rgba(47,79,224,.22)';
+    ctx.fillStyle = 'rgba(192,22,74,.22)';
     ctx.fillRect((frame.box.x - view.x) * k, 0, frame.box.width * k, RULER);
     ctx.fillRect(0, (frame.box.y - view.y) * k, RULER, frame.box.height * k);
   }

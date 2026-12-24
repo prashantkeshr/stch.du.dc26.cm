@@ -1,5 +1,9 @@
 # Dhurta Sketch
 
+<img src="public/icons/icon-192.png" alt="Dhurta Sketch emblem" width="96">
+
+One canvas. Every creative possibility.
+
 A local-first creative canvas: drawing, shapes, text, images and layouts in one document. No account, no
 server. Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

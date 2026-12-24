@@ -422,7 +422,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     <div className="editor">
       <header className="topbar">
         <button type="button" className="brand" aria-label="Dhurta Sketch: all projects" title="All projects" onClick={async () => { await flush(true); onExit(); }}>
-          <img src="./icon.svg" alt="" width={24} height={24} />
+          <img src="./logo.png" alt="" width={28} height={28} />
           <span>Dhurta Sketch</span>
         </button>
         <IconButton icon={MenuIcon} label="Main menu" onClick={(e) => setMainMenu(below(e))} />

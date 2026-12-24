@@ -16,7 +16,8 @@ function release(): Plugin {
       { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
     ],
     generateBundle(_o, bundle) {
-      const files = ['./', 'index.html', 'theme.js', 'icon.svg', 'manifest.webmanifest',
+      const files = ['./', 'index.html', 'theme.js', 'manifest.webmanifest', 'favicon.ico', 'logo.png',
+        'icons/favicon-32.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
         ...Object.keys(bundle).filter((f) => f !== 'index.html')];
       const version = Date.now().toString(36);
       const sw = readFileSync('scripts/sw.template.js', 'utf8')

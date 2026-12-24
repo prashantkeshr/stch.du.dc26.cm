@@ -65,7 +65,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     ctx.clearRect(0, 0, c.width, c.height);
     if (!mask.current) return;
     const tint = ctx.createImageData(c.width, c.height);
-    mask.current.forEach((v, i) => { if (v) tint.data.set([47, 79, 224, 90], i * 4); });
+    mask.current.forEach((v, i) => { if (v) tint.data.set([192, 22, 74, 90], i * 4); });
     ctx.putImageData(tint, 0, 0);
   };
   const remember = () => {
@@ -109,7 +109,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
       s.path.push(p);
       const ctx = over.current!.getContext('2d')!;
       ctx.clearRect(0, 0, over.current!.width, over.current!.height);
-      ctx.strokeStyle = '#2f4fe0';
+      ctx.strokeStyle = '#c0164a';
       ctx.lineWidth = over.current!.width / over.current!.getBoundingClientRect().width;
       if (tool === 'rect') ctx.strokeRect(s.start.x, s.start.y, p.x - s.start.x, p.y - s.start.y);
       else { ctx.beginPath(); s.path.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); }

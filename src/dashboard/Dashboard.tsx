@@ -69,8 +69,11 @@ export function Dashboard({ onOpen, theme, setTheme }: {
   return (
     <div className="dashboard">
       <header className="dash-head">
-        <img src="./icon.svg" alt="" width={28} height={28} />
-        <h1>Dhurta Sketch</h1>
+        <img src="./logo.png" alt="" width={44} height={44} />
+        <div className="wordmark">
+          <h1>Dhurta <span>Sketch</span></h1>
+          <p>One canvas. Every creative possibility.</p>
+        </div>
         <span className="spacer" />
         <IconButton icon={Keyboard} label="Keyboard shortcuts" onClick={() => setKeys(true)} />
         <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`}

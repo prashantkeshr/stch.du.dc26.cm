@@ -258,7 +258,7 @@ export function Minimap() {
       ctx.setTransform(k, 0, 0, k, -ox * k, -oy * k);
       drawPage(ctx, page, { image: getImage });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.strokeStyle = '#2f4fe0';
+      ctx.strokeStyle = '#c0164a';
       ctx.lineWidth = 2;
       ctx.strokeRect((port.x - ox) * k, (port.y - oy) * k, port.width * k, port.height * k);
     };

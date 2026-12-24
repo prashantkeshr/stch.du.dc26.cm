@@ -1,12 +1,13 @@
 :root {
   --bg: #f4f4f2; --panel: #fcfcfb; --raise: #ffffff; --line: #e0e0dc; --hover: #ecece9;
-  --text: #1c1d21; --muted: #666a78; --ink: #2f4fe0; --ink-soft: #e7ebfd; --on-ink: #ffffff; --danger: #c23333;
+  --text: #1c1d21; --muted: #666a78; --ink: #c0164a; --ink-soft: #fbe7ed; --on-ink: #ffffff; --danger: #b42318;
+  --brand-rose: #d51f4e; --brand-gold: #e8a21c;
   --ui: 'Instrument Sans Variable', system-ui, sans-serif;
   color-scheme: light;
 }
 :root[data-theme='dark'] {
   --bg: #17181b; --panel: #1f2024; --raise: #27282d; --line: #33353c; --hover: #2c2e34;
-  --text: #ececf0; --muted: #9b9eac; --ink: #8098ff; --ink-soft: #2a3157; --on-ink: #101430; --danger: #ff7a7a;
+  --text: #ececf0; --muted: #9b9eac; --ink: #ff7593; --ink-soft: #47202c; --on-ink: #2b0711; --brand-rose: #ff5f7f; --brand-gold: #ffc94a; --danger: #ff7a7a;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -323,3 +324,9 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .workshop .row { display: flex; flex-wrap: wrap; }
 .workshop .clock { margin-right: 4px; }
 .floatbar .font-picker select { width: 132px; }
+
+/* The two-colour name from the logo: the only place the gold-to-rose sweep is used. */
+.wordmark h1 { font-size: 19px; letter-spacing: -0.02em; line-height: 1.2; }
+.wordmark h1 span { background: linear-gradient(90deg, var(--brand-gold), var(--brand-rose)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wordmark p { margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) { .wordmark p { display: none; } .wordmark h1 { font-size: 16px; } }
