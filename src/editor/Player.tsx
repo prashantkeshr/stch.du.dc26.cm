@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize, X } from 'lucide-react';
 import { renderCanvas, target } from '../export/exporter';
+import { DURATION, entrance, STAGGER } from '../model/motion';
 import { slides } from '../model/slides';
 import { withDescendants } from '../model/tree';
 import { useEditor } from '../store/editor';
@@ -48,11 +49,28 @@ export function Player({ onClose }: { onClose: () => void }) {
   }, []);
 
   const scale = Math.min((size.w - 32) / frame.width, (size.h - 88) / frame.height);
+  const shown = useRef('');
   useEffect(() => {
     let live = true;
     const t = target(page, `frame:${current}`, [])!;
-    renderCanvas(t, Math.max(0.1, scale * devicePixelRatio), null).then((canvas) => {
-      if (live) holder.current?.replaceChildren(canvas);
+    const k = Math.max(0.1, scale * devicePixelRatio);
+    const moving = matchMedia('(prefers-reduced-motion: reduce)').matches ? []
+      : (page.objects[current].children ?? []).filter((i) => page.objects[i].visible && page.objects[i].anim);
+    // Animated objects are drawn on their own layers, above everything that stays still.
+    const still = { ...page, objects: { ...page.objects } };
+    for (const i of moving) still.objects[i] = { ...still.objects[i], visible: false };
+    Promise.all([renderCanvas({ ...t, page: still }, k, null), ...moving.map((i) => renderCanvas({ ...t, ids: [i] }, k, null))]).then((layers) => {
+      if (!live || !holder.current) return;
+      holder.current.replaceChildren(...layers);
+      // A resize redraws the same slide; only arriving on it plays the motion.
+      if (shown.current === current) return;
+      shown.current = current;
+      const run = (el: Element, name: Parameters<typeof entrance>[0], delay: number) => {
+        const frames = entrance(name);
+        if (frames && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate(frames, { duration: DURATION, delay, easing: 'ease-out', fill: 'backwards' });
+      };
+      run(holder.current, page.objects[current].transition, 0);
+      moving.forEach((i, n) => run(layers[n + 1], page.objects[i].anim, STAGGER * (n + 1)));
     }, fail);
     return () => { live = false; };
   }, [page, current, scale]);
@@ -63,7 +81,7 @@ export function Player({ onClose }: { onClose: () => void }) {
     <dialog ref={dialog} className="player" aria-label="Presentation" onClose={onClose}>
       <div className="player-stage" tabIndex={-1} autoFocus>
         <div className="player-frame" style={{ width: frame.width * scale, height: frame.height * scale }}>
-          <div ref={holder} />
+          <div ref={holder} className="slide-layers" />
           {spots.map((o) => (
             <button key={o.id} type="button" className="hotspot" aria-label={o.text?.content || o.name}
               style={{ left: (o.x - frame.x) * scale, top: (o.y - frame.y) * scale, width: o.width * scale, height: o.height * scale }}

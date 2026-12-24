@@ -1,6 +1,7 @@
 // Frames as one self-contained HTML file: boxes and text as CSS, other shapes as inline SVG, links as anchors.
 import { withDescendants } from '../model/tree';
 import type { Obj, Page } from '../model/types';
+import { DURATION, keyframeCss, STAGGER } from '../model/motion';
 import { esc } from './svg';
 
 const n = (v: number) => +v.toFixed(2);
@@ -17,8 +18,11 @@ const simple = (o: Obj) => CSS_SHAPES.includes(o.type) && !o.shape && !o.curve &
 export function toHtml(page: Page, frameIds: string[], svg: (o: Obj) => string): string {
   const frames = frameIds.map((id) => page.objects[id]).filter(Boolean);
   const sections = frames.map((f) => {
+    let step = 0;
     const parts = withDescendants(page, [f.id]).slice(1).filter((o) => o.visible && o.type !== 'group').map((o) => {
       let inner = '', style = box(o, f);
+      // Entrances follow one another in layer order.
+      if (o.anim) style += `;animation:m-${o.anim} ${DURATION}ms ease-out ${(STAGGER * ++step) / 1000}s both`;
       if (!simple(o)) inner = svg(o);
       else {
         if (o.type !== 'text') {
@@ -38,7 +42,8 @@ export function toHtml(page: Page, frameIds: string[], svg: (o: Obj) => string):
       if (target) return `<a href="#f-${esc(target)}" style="${esc(style)}">${inner}</a>`;
       return o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" style="${esc(style)}">${inner}</a>` : `<div style="${esc(style)}">${inner}</div>`;
     }).join('\n');
-    const bg = `width:${n(f.width)}px;height:${n(f.height)}px;background:${f.fill ?? 'transparent'}`;
+    const bg = `width:${n(f.width)}px;height:${n(f.height)}px;background:${f.fill ?? 'transparent'}` +
+      (f.transition ? `;animation:m-${f.transition} ${DURATION}ms ease-out both` : '');
     return `<section id="f-${esc(f.id)}" aria-label="${esc(f.name)}" style="${esc(bg)}">\n${parts}\n</section>`;
   }).join('\n');
   const prototype = frames.some((f) => withDescendants(page, [f.id]).some((o) => o.link));
@@ -53,6 +58,8 @@ body{margin:0;padding:24px;background:#e9e9ee;display:flex;flex-direction:column
 section{position:relative;overflow:hidden;flex:none}
 section>*{position:absolute;box-sizing:border-box;white-space:pre-wrap;text-decoration:none;color:inherit}
 section svg{display:block;overflow:visible;width:100%;height:100%}
+${keyframeCss()}
+@media (prefers-reduced-motion:reduce){section,section>*{animation:none!important}}
 ${prototype ? 'section{display:none}section:target,body:not(:has(section:target))>section:first-of-type{display:block}' : ''}
 </style>
 </head>

@@ -89,4 +89,88 @@ export const TEMPLATES: Template[] = [
       ]);
     },
   },
+  {
+    id: 'kanban', title: 'Kanban board', category: 'Planning',
+    make: () => build('Kanban board', ['To do', 'Doing', 'Done'].flatMap((name, i) => {
+      const f = { ...frame(name, i * 300, 0, 280, 520), fill: '#eef0f4' };
+      return [f, [label(name, i * 300 + 20, 18, 240, { size: 20, weight: 700 }), f.id] as Add,
+        ...[0, 1, 2].slice(0, 3 - i).map((k) => [box(i * 300 + 20, 70 + k * 100, 240, 84, { radius: 10, fill: '#ffffff', shadow: true, text: textStyle({ content: `Task ${k + 1}`, size: 15 }) }), f.id] as Add)];
+    })),
+  },
+  {
+    id: 'retro', title: 'Team retrospective', category: 'Planning',
+    make: () => build('Retrospective', [['Went well', '#dcf5e6'], ['To improve', '#fde0d8'], ['Ideas', '#fdf0c2']].flatMap(([name, colour], i) => [
+      label(name, i * 340, 0, 300, { size: 28, weight: 700 }),
+      ...[0, 1, 2].map((k) => box(i * 340, 60 + k * 170, 160, 150, { fill: colour, shadow: true, text: textStyle({ content: 'Write here', size: 15, font: 'Caveat Variable' }) })),
+    ])),
+  },
+  {
+    id: 'week', title: 'Weekly planner', category: 'Planning',
+    make: () => build('Weekly planner', ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].flatMap((day, i) => [
+      box(i * 220, 0, 210, 48, { fill: '#2f4fe0', radius: 8 }),
+      label(day, i * 220, 13, 210, { size: 17, weight: 700, align: 'center' }, '#ffffff'),
+      box(i * 220, 58, 210, 440, { fill: '#ffffff', radius: 8, stroke: { color: '#d4d6de', width: 1, dash: 'solid' } }),
+    ])),
+  },
+  {
+    id: 'swot', title: 'SWOT analysis', category: 'Business',
+    make: () => build('SWOT analysis', [['Strengths', '#dcf5e6'], ['Weaknesses', '#fde0d8'], ['Opportunities', '#dfe4fb'], ['Threats', '#fdf0c2']].flatMap(([name, colour], i) => [
+      box((i % 2) * 370, Math.floor(i / 2) * 270, 360, 260, { fill: colour, radius: 14 }),
+      label(name, (i % 2) * 370 + 24, Math.floor(i / 2) * 270 + 22, 300, { size: 26, weight: 700 }),
+      label('First point\nSecond point', (i % 2) * 370 + 24, Math.floor(i / 2) * 270 + 80, 310, { size: 17, lineHeight: 1.7, list: 'bullet' }),
+    ])),
+  },
+  {
+    id: 'roadmap', title: 'Project roadmap', category: 'Business',
+    make: () => build('Project roadmap', [
+      box(0, 100, 1000, 6, { fill: '#c9cede', radius: 3 }),
+      ...['Research', 'Design', 'Build', 'Test', 'Launch'].flatMap((name, i) => [
+        createObj('ellipse', { x: 40 + i * 220, y: 88, width: 30, height: 30, fill: '#2f4fe0', stroke: null }),
+        label(name, i * 220, 138, 110, { size: 18, weight: 700, align: 'center' }),
+        label(`Month ${i + 1}`, i * 220, 40, 110, { size: 14, align: 'center' }, '#5b5f70'),
+      ]),
+    ]),
+  },
+  {
+    id: 'card', title: 'Business card', category: 'Graphic',
+    make: () => {
+      const a = frame('Front', 0, 0, 1050, 600), b = frame('Back', 1110, 0, 1050, 600);
+      b.fill = '#1c2450';
+      return build('Business card', [
+        a, b,
+        [box(70, 70, 120, 12, { fill: '#2f4fe0' }), a.id],
+        [label('Your Name', 70, 330, 800, { size: 72, weight: 700, font: 'Source Serif 4 Variable' }), a.id],
+        [label('Role\nname@example.com', 70, 440, 700, { size: 32, lineHeight: 1.5 }, '#5b5f70'), a.id],
+        [label('Company', 1110, 250, 1050, { size: 90, weight: 800, align: 'center', font: 'Space Grotesk Variable' }, '#ffffff'), b.id],
+      ]);
+    },
+  },
+  {
+    id: 'resume', title: 'One-page resume', category: 'Document',
+    make: () => {
+      const f = frame('Resume', 0, 0, 794, 1123);
+      const inF = (o: Obj): Add => [o, f.id];
+      const section = (name: string, y: number, body: string) => [
+        inF(label(name, 64, y, 660, { size: 22, weight: 700 }, '#2f4fe0')),
+        inF(box(64, y + 36, 666, 2, { fill: '#d4d6de' })),
+        inF(label(body, 64, y + 52, 666, { size: 15, lineHeight: 1.6 })),
+      ];
+      return build('Resume', [
+        f,
+        inF(label('Your Name', 64, 60, 660, { size: 48, weight: 700, font: 'Source Serif 4 Variable' })),
+        inF(label('Role you want · city · name@example.com', 64, 130, 660, { size: 16 }, '#5b5f70')),
+        ...section('Profile', 190, 'Two or three lines about what you do well and what you are looking for.'),
+        ...section('Experience', 320, 'Job title, Company (2023 to now)\nWhat you did and what changed because of it.\n\nJob title, Company (2020 to 2023)\nWhat you did and what changed because of it.'),
+        ...section('Education', 580, 'Course, School (2016 to 2020)'),
+        ...section('Skills', 700, 'Skill one, skill two, skill three'),
+      ]);
+    },
+  },
+  {
+    id: 'story', title: 'Storyboard', category: 'Planning',
+    make: () => build('Storyboard', [0, 1, 2, 3, 4, 5].flatMap((i) => [
+      box((i % 3) * 340, Math.floor(i / 3) * 280, 320, 190, { fill: '#ffffff', stroke: { color: '#3a3d46', width: 2, dash: 'solid' }, rough: true }),
+      label(`Scene ${i + 1}: what happens`, (i % 3) * 340, Math.floor(i / 3) * 280 + 202, 320, { size: 17, font: 'Caveat Variable' }),
+    ])),
+  },
 ];

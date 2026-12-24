@@ -19,6 +19,7 @@ import { SWATCHES } from './Overlays';
 import { AutoLayoutPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
+import { ENTRANCES, TRANSITIONS } from '../model/motion';
 import { safeUrl } from '../model/links';
 import { parseRows, resizeTable, tableObject } from '../model/table';
 import { BLENDS } from '../model/types';
@@ -196,6 +197,8 @@ export function Inspector() {
       {sel.length === 1 && !first.conn && <LinkPanel o={first} />}
       {sel.length === 1 && page.objects[first.parentId ?? '']?.type === 'frame' && !page.objects[first.parentId!].layout && <PinPanel o={first} />}
       {sel.every((o) => o.text && !o.table) && <TypeStyles sel={sel} />}
+      {sel.length === 1 && first.type === 'frame' && <MotionPanel o={first} field="transition" label="Slide transition" choices={TRANSITIONS} />}
+      {sel.every((o) => page.objects[o.parentId ?? '']?.type === 'frame') && <MotionPanel o={first} ids={ids} field="anim" label="Entrance on slide" choices={ENTRANCES} />}
       {hasPaint && !linear && !all(['image']) && <StylesPanel sel={sel} />}
       <EffectsPanel o={first} ids={ids} />
       {sel.length === 2 && sel.some((o) => o.type === 'text') && (
@@ -598,6 +601,20 @@ function TablePanel({ o }: { o: Obj }) {
           commit([o.id], (x) => ({ table: { ...next.table!, header: x.table!.header }, width: (x.width / x.table!.cells[0].length) * next.table!.cells[0].length, height: (x.height / x.table!.cells.length) * next.table!.cells.length }));
         }} />
       <p className="hint">Double-click a cell to type in it.</p>
+    </section>
+  );
+}
+
+function MotionPanel({ o, ids = [o.id], field, label, choices }: { o: Obj; ids?: string[]; field: 'transition' | 'anim'; label: string; choices: readonly string[] }) {
+  return (
+    <section>
+      <label className="field">
+        <span>{label}</span>
+        <select aria-label={label} value={o[field] ?? ''} onChange={(e) => commit(ids, () => ({ [field]: e.target.value || undefined }))}>
+          <option value="">None</option>
+          {choices.map((c) => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}
+        </select>
+      </label>
     </section>
   );
 }

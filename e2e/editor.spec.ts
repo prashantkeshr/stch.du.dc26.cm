@@ -680,3 +680,18 @@ test.describe('design system', () => {
     await expect(page.getByRole('button', { name: 'Use Text style 1' })).toHaveText('Applied');
   });
 });
+
+test.describe('motion', () => {
+  test('sets a transition and an entrance and presents them', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('f');
+    await drag(page, [100, 100], [500, 400]);
+    await page.getByLabel('Slide transition').selectOption('zoom');
+    await page.keyboard.press('r');
+    await drag(page, [150, 150], [260, 220]);
+    await page.getByLabel('Entrance on slide').selectOption('rise');
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    await page.getByRole('menuitem', { name: /Present/ }).click();
+    await expect(page.locator('.slide-layers canvas')).toHaveCount(2);
+  });
+});

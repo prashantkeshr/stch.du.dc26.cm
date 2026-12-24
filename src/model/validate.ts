@@ -4,6 +4,7 @@ import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
 import { ADJUSTMENTS } from './image';
 import { MAX_COLS, MAX_ROWS } from './table';
+import { ENTRANCES, TRANSITIONS } from './motion';
 import { safeUrl } from './links';
 import { BLENDS, SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
@@ -138,6 +139,8 @@ function cleanObj(raw: Raw, id: string): Obj {
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
   if (raw.rough === true) o.rough = true;
+  if (TRANSITIONS.includes(raw.transition as never)) o.transition = raw.transition as Obj['transition'];
+  if (ENTRANCES.includes(raw.anim as never)) o.anim = raw.anim as Obj['anim'];
   if (typeof raw.typeToken === 'string') o.typeToken = raw.typeToken.slice(0, 80);
   if (isObj(raw.pin)) {
     const PINS = ['start', 'end', 'both', 'center', 'scale'] as const;

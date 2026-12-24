@@ -99,6 +99,10 @@ export interface Obj {
   flipY?: boolean;
   /** frame only */
   layout?: AutoLayout;
+  /** frame: how this slide comes in */
+  transition?: 'fade' | 'slide' | 'zoom';
+  /** how the object appears on its slide */
+  anim?: 'fade' | 'rise' | 'pop';
   /** text style the wording follows */
   typeToken?: string;
   /** frame children: what stays put when the frame is resized */
