@@ -45,7 +45,11 @@ export type Blend = (typeof BLENDS)[number];
 export interface Adjust { brightness?: number; contrast?: number; saturation?: number; hue?: number; grayscale?: number; sepia?: number; invert?: number }
 export interface Crop { x: number; y: number; w: number; h: number }
 
-export interface AutoLayout { direction: 'row' | 'column'; gap: number; padding: number; align: 'start' | 'center' | 'end'; hug: boolean }
+export interface AutoLayout { direction: 'row' | 'column'; gap: number; padding: number; align: 'start' | 'center' | 'end'; hug: boolean; gapToken?: string; paddingToken?: string }
+export type Pin = 'start' | 'end' | 'both' | 'center' | 'scale';
+export interface TypeValues { font: string; size: number; weight: number; italic: boolean; lineHeight: number; letterSpacing: number }
+export interface TextToken extends TypeValues { id: string; name: string }
+export interface SpaceToken { id: string; name: string; value: number }
 export interface Token { id: string; name: string; color: string }
 
 export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
@@ -95,6 +99,12 @@ export interface Obj {
   flipY?: boolean;
   /** frame only */
   layout?: AutoLayout;
+  /** text style the wording follows */
+  typeToken?: string;
+  /** frame children: what stays put when the frame is resized */
+  pin?: { x: Pin; y: Pin };
+  /** main components that can be swapped for one another share a set name */
+  variant?: { set: string; name: string };
   /** colour style the fill follows */
   fillToken?: string;
   /** prototype: frame shown when this is clicked */
@@ -156,6 +166,8 @@ export interface Doc {
   activePageId: string;
   assets: Record<string, AssetMeta>;
   tokens?: Token[];
+  textStyles?: TextToken[];
+  spaces?: SpaceToken[];
 }
 
 export interface Box {

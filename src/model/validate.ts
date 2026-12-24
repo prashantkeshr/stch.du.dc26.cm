@@ -1,3 +1,4 @@
+import type { Pin } from './types';
 import { createObj, textStyle, uid } from './factory';
 import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
@@ -137,6 +138,12 @@ function cleanObj(raw: Raw, id: string): Obj {
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
   if (raw.rough === true) o.rough = true;
+  if (typeof raw.typeToken === 'string') o.typeToken = raw.typeToken.slice(0, 80);
+  if (isObj(raw.pin)) {
+    const PINS = ['start', 'end', 'both', 'center', 'scale'] as const;
+    o.pin = { x: oneOf<Pin>(raw.pin.x, [...PINS], 'start'), y: oneOf<Pin>(raw.pin.y, [...PINS], 'start') };
+  }
+  if (isObj(raw.variant)) o.variant = { set: str(raw.variant.set, '', 80), name: str(raw.variant.name, '', 80) };
   const url = safeUrl(raw.url);
   if (url) o.url = url;
   if (raw.media === 'audio' || raw.media === 'video' || raw.media === 'file') o.media = raw.media;
@@ -154,6 +161,8 @@ function cleanObj(raw: Raw, id: string): Obj {
       direction: oneOf<'row' | 'column'>(l.direction, ['row', 'column'], 'column'),
       gap: num(l.gap, 8, -1000, 1000), padding: num(l.padding, 16, 0, 1000),
       align: oneOf<'start' | 'center' | 'end'>(l.align, ['start', 'center', 'end'], 'start'), hug: l.hug === true,
+      ...(typeof l.gapToken === 'string' ? { gapToken: l.gapToken.slice(0, 80) } : {}),
+      ...(typeof l.paddingToken === 'string' ? { paddingToken: l.paddingToken.slice(0, 80) } : {}),
     };
   }
   if (isObj(raw.adjust)) {
@@ -224,6 +233,16 @@ export function validateDoc(raw: unknown): Doc {
     createdAt: num(raw.createdAt, now, 0, 1e14),
     updatedAt: num(raw.updatedAt, now, 0, 1e14),
     pages,
+    ...(Array.isArray(raw.textStyles) ? {
+      textStyles: raw.textStyles.slice(0, 200).filter(isObj).map((t) => ({
+        id: str(t.id, uid(), 80), name: str(t.name, 'Text style', 60), font: str(t.font, 'Instrument Sans Variable', 80).replace(/[^\w \-]/g, ''),
+        size: num(t.size, 16, 1, 1000), weight: num(t.weight, 400, 100, 900), italic: t.italic === true,
+        lineHeight: num(t.lineHeight, 1.35, 0.5, 4), letterSpacing: num(t.letterSpacing, 0, -20, 100),
+      })),
+    } : {}),
+    ...(Array.isArray(raw.spaces) ? {
+      spaces: raw.spaces.slice(0, 100).filter(isObj).map((t) => ({ id: str(t.id, uid(), 80), name: str(t.name, 'Spacing', 60), value: num(t.value, 8, 0, 1000) })),
+    } : {}),
     ...(Array.isArray(raw.tokens) ? {
       tokens: raw.tokens.slice(0, 200).filter(isObj).map((t) => ({ id: str(t.id, uid(), 80), name: str(t.name, 'Colour', 60), color: safeColor(t.color, null) ?? '#000000' })),
     } : {}),

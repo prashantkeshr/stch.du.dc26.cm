@@ -16,7 +16,7 @@ import { ADJUSTMENTS, FILTERS, setCrop } from '../model/image';
 import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
-import { AutoLayoutPanel, LinkPanel, StylesPanel } from './DesignPanels';
+import { AutoLayoutPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
 import { safeUrl } from '../model/links';
@@ -194,6 +194,8 @@ export function Inspector() {
       )}
       {sel.length === 1 && first.type === 'frame' && <AutoLayoutPanel o={first} />}
       {sel.length === 1 && !first.conn && <LinkPanel o={first} />}
+      {sel.length === 1 && page.objects[first.parentId ?? '']?.type === 'frame' && !page.objects[first.parentId!].layout && <PinPanel o={first} />}
+      {sel.every((o) => o.text && !o.table) && <TypeStyles sel={sel} />}
       {hasPaint && !linear && !all(['image']) && <StylesPanel sel={sel} />}
       <EffectsPanel o={first} ids={ids} />
       {sel.length === 2 && sel.some((o) => o.type === 'text') && (
@@ -446,10 +448,11 @@ function ComponentPanel({ sel }: { sel: Obj[] }) {
       <section>
         <h3>Linked copy</h3>
         <p className="hint">Follows its main component. Changes to colour or wording made here are kept.</p>
+        <VariantPanel o={first} />
         <button type="button" className="btn" onClick={() => detachInstance(first.id)}>Detach</button>
       </section>
     );
-  if (sel.length === 1 && first.component) return <section><h3>Main component</h3><p className="hint">Edits here update every linked copy. Add copies from the Diagram shapes panel.</p></section>;
+  if (sel.length === 1 && first.component) return <section><h3>Main component</h3><p className="hint">Edits here update every linked copy. Add copies from the Diagram shapes panel.</p><VariantPanel o={first} /></section>;
   if (sel.some((o) => o.sourceId || o.type === 'connector')) return null;
   return <section><button type="button" className="btn" onClick={() => { if (!makeComponent()) toast('Those objects cannot become a component.'); }}>Create component</button></section>;
 }

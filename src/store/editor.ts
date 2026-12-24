@@ -14,6 +14,7 @@ import { storeAsset } from '../storage/assets';
 import { pageObjects, readPdf } from '../storage/pdfImport';
 import { parseSvg, svgShapes } from '../export/svgImport';
 import { selectionBounds } from '../model/tree';
+import { applyPins } from '../model/pins';
 import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
@@ -91,7 +92,7 @@ const onPage = (doc: Doc, fn: (p: Page) => Page): Doc => {
     let n = fn(p);
     changed = n !== p;
     // Linked copies follow their main component; connectors then settle on the result.
-    if (changed) n = reroute(syncComponents(applyAutoLayout(reroute(n))));
+    if (changed) n = reroute(syncComponents(applyAutoLayout(reroute(applyPins(p, n)))));
     return n;
   });
   return changed ? syncDoc({ ...doc, pages, updatedAt: Date.now() }) : doc;

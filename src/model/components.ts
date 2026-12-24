@@ -126,3 +126,21 @@ export function syncDoc(doc: Doc): Doc {
   });
   return changed ? { ...doc, pages } : doc;
 }
+
+/** Points a linked copy at another main component. Parts are matched by name so changes made on the copy stay. */
+export function swapVariant(page: Page, rootId: string, masterId: string, from: Page = page): Page {
+  const root = page.objects[rootId];
+  const master = from.objects[masterId];
+  if (!root?.instanceOf || !master?.component || root.instanceOf === masterId) return page;
+  const sources = descendants(from, masterId);
+  const unused = new Set(sources.map((o) => o.id));
+  const objects = { ...page.objects };
+  for (const part of descendants(page, rootId)) {
+    const match = sources.find((s) => unused.has(s.id) && s.name === part.name && s.type === part.type);
+    if (match) unused.delete(match.id);
+    objects[part.id] = { ...part, sourceId: match?.id ?? part.id };
+  }
+  // The new design decides the position of its parts, measured from the copy's own corner.
+  objects[rootId] = { ...root, instanceOf: masterId, sourceId: masterId };
+  return syncOne({ ...page, objects }, rootId, from);
+}

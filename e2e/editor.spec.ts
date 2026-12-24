@@ -654,3 +654,29 @@ test.describe('imports', () => {
     await expect(page.locator('.layer').filter({ hasText: 'Ellipse' })).toBeVisible();
   });
 });
+
+test.describe('design system', () => {
+  test('pins a shape to the right of a frame and saves a text style', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('f');
+    await drag(page, [100, 100], [400, 350]);
+    await page.keyboard.press('r');
+    await drag(page, [140, 140], [220, 200]);
+    await page.getByLabel('Resize rule across').selectOption('end');
+    const x = () => page.locator('.inspector').getByLabel(/^X/).inputValue();
+    const before = Number(await x());
+    await page.locator('.layer').filter({ hasText: 'Frame' }).click();
+    const width = page.locator('.inspector').getByRole('textbox', { name: 'W', exact: true });
+    await width.fill(String(Number(await width.inputValue()) + 100));
+    await width.press('Enter');
+    await page.locator('.layer').filter({ hasText: 'Rectangle' }).click();
+    await expect.poll(async () => Number(await x())).toBeCloseTo(before + 100, 0);
+    await page.keyboard.press('t');
+    await drag(page, [500, 150], [500, 150]);
+    await page.getByLabel('Text content').fill('Heading');
+    await page.getByLabel('Text content').press('Escape');
+    await page.locator('.layer').filter({ hasText: /Heading|Text/ }).first().click();
+    await page.getByRole('button', { name: 'Save text look as style' }).click();
+    await expect(page.getByRole('button', { name: 'Use Text style 1' })).toHaveText('Applied');
+  });
+});
