@@ -5,6 +5,8 @@ import {
   Minus, PenLine, Plus, Spline, PenTool, Search, Square, Star, Triangle, Type, X, type LucideIcon,
 } from 'lucide-react';
 import { pageBounds } from '../model/tree';
+import { LIBRARY, type LibraryItem } from '../model/library';
+import { SHAPE_DEFS, shapePath } from '../model/shapes';
 import type { ObjType } from '../model/types';
 import { browse, CHUNKS, search, type Media, type MediaType } from '../media/senses';
 import { drawPage } from '../render/renderer';
@@ -276,4 +278,40 @@ export function Minimap() {
     });
   }, []);
   return <canvas ref={ref} className="minimap" width={360} height={240} aria-label="Minimap" onPointerDown={go} onPointerMove={go} />;
+}
+
+function Preview({ item }: { item: LibraryItem }) {
+  const k = Math.min(40 / item.w, 28 / item.h);
+  const w = item.w * k, h = item.h * k, x = (44 - w) / 2, y = (32 - h) / 2;
+  const shape = item.over?.shape;
+  const d = shape && SHAPE_DEFS[shape] ? shapePath(shape, x, y, w, h)
+    : item.type === 'polygon' ? `M22 ${y}L${x + w} 16L22 ${y + h}L${x} 16Z` : null;
+  return (
+    <svg width="44" height="32" viewBox="0 0 44 32" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden>
+      {d ? <path d={d} />
+        : item.type === 'ellipse' ? <ellipse cx="22" cy="16" rx={w / 2} ry={h / 2} />
+        : <rect x={x} y={y} width={w} height={h} rx={Math.min((item.over?.radius ?? 0) * k, h / 2)} />}
+    </svg>
+  );
+}
+
+export function LibraryPanel({ onInsert }: { onInsert: (item: LibraryItem) => void }) {
+  return (
+    <div className="panel-scroll library">
+      {LIBRARY.map((group) => (
+        <section key={group.title}>
+          <h3>{group.title}</h3>
+          <div className="lib-grid">
+            {group.items.map((item) => (
+              <button type="button" key={item.id} onClick={() => onInsert(item)} title={`Add ${item.name.toLowerCase()}`}>
+                <Preview item={item} />
+                <span>{item.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      <p className="hint">Join items with the Connector tool (C).</p>
+    </div>
+  );
 }

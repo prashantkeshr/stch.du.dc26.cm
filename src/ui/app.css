@@ -204,3 +204,9 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 .suggest { position: absolute; z-index: 5; display: flex; gap: 6px; white-space: nowrap; }
 .panel-scroll .field > span { min-width: 42px; }
 .panel-scroll .grid-2 .field > span { min-width: 14px; }
+
+.panel-scroll .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.library h3 { margin: 0 0 8px; }
+.lib-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.lib-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 11px; line-height: 1.2; text-align: center; cursor: pointer; }
+.lib-grid button:hover, .lib-grid button:focus-visible { border-color: currentColor; }

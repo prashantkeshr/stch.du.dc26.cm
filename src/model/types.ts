@@ -57,6 +57,8 @@ export interface Obj {
   points?: number[][];
   /** path only: highlighter strokes blend with multiply */
   highlight?: boolean;
+  /** diagram outline drawn inside the box instead of the plain rectangle */
+  shape?: string;
   brush?: 'pen' | 'brush' | 'calligraphy' | 'marker';
   conn?: Conn;
   /** vector only */

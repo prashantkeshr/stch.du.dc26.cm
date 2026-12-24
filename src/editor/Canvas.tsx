@@ -3,8 +3,9 @@ import { center, corners } from '../model/geometry';
 import { boundsOf, hitTest } from '../model/tree';
 import type { Point } from '../model/types';
 import { drawPage } from '../render/renderer';
-import { cssFont, LABEL_INK, labelBox, textHeight } from '../render/text';
+import { cssFont, LABEL_INK, labelBlocks, textHeight } from '../render/text';
 import { anchor, midpoint, SIDES } from '../model/connect';
+import { SHAPE_DEFS } from '../model/shapes';
 import { getImage, onImageReady } from '../storage/assets';
 import * as cmd from '../store/commands';
 import { applyShape, useEditor } from '../store/editor';
@@ -392,10 +393,10 @@ function TextArea() {
   const label = obj.type !== 'text';
   const inner = obj.type === 'connector'
     ? { x: midpoint(obj).x - 80, y: midpoint(obj).y, width: 160, height: 0 }
-    : label ? labelBox(obj) : obj;
+    : label ? labelBlocks(obj).blocks[0] : obj;
   const width = inner.width;
   const height = Math.max(t.size * t.lineHeight, textHeight({ ...t, content: value }, width));
-  const top = !label ? inner.y : obj.type === 'connector' ? inner.y - height / 2 : inner.y + Math.max(0, (inner.height - height) / 2);
+  const top = obj.type === 'connector' ? inner.y - height / 2 : inner.y;
 
   const finish = () => {
     if (finished.current) return;
@@ -407,7 +408,7 @@ function TextArea() {
     if (label) {
       // A shape grows to fit its label (a sticky note never clips); emptying it removes the label only.
       const text = content ? { ...t, content } : undefined;
-      const grow = obj.type === 'connector' || !content ? obj.height : Math.max(obj.height, textHeight({ ...t, content }, labelBox(obj).width) + 24);
+      const grow = obj.type === 'connector' || !content ? obj.height : obj.shape && SHAPE_DEFS[obj.shape]?.label === 'below' ? obj.height : Math.max(obj.height, labelBlocks({ ...obj, text: { ...t, content } }).height);
       if (!exists) return;
       if (content !== (s.page().objects[obj.id].text?.content ?? '')) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text, height: grow })));
     } else {

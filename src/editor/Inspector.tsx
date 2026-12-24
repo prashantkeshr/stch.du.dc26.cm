@@ -12,7 +12,8 @@ import { useEditor } from '../store/editor';
 import { IconButton, NumberField, toast } from '../ui/controls';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
-import { applyShape, recognizeStroke } from '../store/editor';
+import { applyShape, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
+import { isMind } from '../model/mind';
 import type { Conn, Head } from '../model/types';
 import { PAPER } from './Canvas';
 
@@ -106,6 +107,18 @@ export function Inspector() {
 
       {all(['text']) && <TextPanel sel={sel} />}
       {sel.every((o) => o.text && o.type !== 'text') && <TextPanel sel={sel} label />}
+      {sel.length === 1 && isMind(first) && (
+        <section>
+          <h3>Mind map</h3>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => growMind(first.id, 'child')}>Add child</button>
+            <button type="button" className="btn" onClick={() => growMind(first.id, 'sibling')}>Add sibling</button>
+            <button type="button" className="btn" onClick={() => tidyMind(first.id)}>Tidy</button>
+          </div>
+          <p className="hint">Tab adds a child, Enter a sibling.</p>
+        </section>
+      )}
+      {sel.filter((o) => !o.conn).length > 1 && <LayoutSection />}
       {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
       {sel.length === 1 && first.type === 'path' && !first.highlight && (
         <section>
@@ -297,6 +310,19 @@ function PenPanel() {
   );
 }
 
+function LayoutSection() {
+  const run = (dir: 'down' | 'right') => { if (!autoLayout(dir)) toast('Connect or select at least two shapes first.'); };
+  return (
+    <section>
+      <h3>Auto layout</h3>
+      <div className="row">
+        <button type="button" className="btn" onClick={() => run('down')}>Top to bottom</button>
+        <button type="button" className="btn" onClick={() => run('right')}>Left to right</button>
+      </div>
+    </section>
+  );
+}
+
 function PagePanel() {
   const page = useEditor((s) => s.page());
   const prefs = useEditor((s) => s.prefs);
@@ -310,6 +336,7 @@ function PagePanel() {
           onChange={(c) => useEditor.getState().commit((p) => ({ ...p, background: c }))} />
         <p className="hint">{count} {count === 1 ? 'object' : 'objects'}</p>
       </section>
+      {Object.values(page.objects).some((o) => o.conn) && <LayoutSection />}
       <section>
         <h3>Canvas</h3>
         {([['grid', 'Grid'], ['snap', 'Snap and smart guides'], ['rulers', 'Rulers'], ['minimap', 'Minimap']] as const).map(([k, label]) => (

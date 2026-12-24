@@ -3,6 +3,7 @@
 import { boxFromPoints, center, objBounds, rotate } from './geometry';
 import type { Box, ConnEnd, Head, Obj, Page, Point, Side } from './types';
 import { route } from './router';
+import { SHAPE_DEFS } from './shapes';
 
 export const HEADS: [Head, string][] = [
   ['none', 'None'], ['arrow', 'Arrow'], ['triangle', 'Triangle'], ['triangle-filled', 'Solid triangle'],
@@ -17,7 +18,10 @@ const NORMAL = { t: { x: 0, y: -1 }, r: { x: 1, y: 0 }, b: { x: 0, y: 1 }, l: { 
 export interface Anchor { p: Point; dir: Point }
 export function anchor(o: Obj, side: Exclude<Side, 'auto'>): Anchor {
   const c = center(o), n = NORMAL[side];
-  const p = rotate({ x: c.x + (n.x * o.width) / 2, y: c.y + (n.y * o.height) / 2 }, c, o.rotation);
+  // Icon shapes write their name underneath, so the bottom anchor sits below the text.
+  const label = side === 'b' && o.shape && SHAPE_DEFS[o.shape]?.label === 'below' && o.text?.content
+    ? o.text.content.split('\n').length * o.text.size * o.text.lineHeight + 6 : 0;
+  const p = rotate({ x: c.x + (n.x * o.width) / 2, y: c.y + (n.y * o.height) / 2 + label }, c, o.rotation);
   return { p, dir: rotate(n, { x: 0, y: 0 }, o.rotation) };
 }
 

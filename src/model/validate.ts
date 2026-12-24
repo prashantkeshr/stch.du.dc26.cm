@@ -1,4 +1,5 @@
 import { createObj, textStyle, uid } from './factory';
+import { SHAPE_DEFS } from './shapes';
 import { SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
 const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
@@ -81,6 +82,7 @@ function cleanObj(raw: Raw, id: string): Obj {
     o.points = raw.points.slice(0, 20000).filter(Array.isArray).map((p: unknown[]) =>
       [num(p[0], 0), num(p[1], 0), num(p[2], 0.5, 0, 1)]);
   if (raw.highlight === true) o.highlight = true;
+  if (typeof raw.shape === 'string' && Object.hasOwn(SHAPE_DEFS, raw.shape)) o.shape = raw.shape;
   if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker'], 'pen');
   if (type === 'connector') o.conn = cleanConn(raw.conn);
   if (type === 'vector') o.paths = cleanPaths(raw.paths);

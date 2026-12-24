@@ -1,9 +1,12 @@
+import { isMind } from '../model/mind';
+import { growMind, insertItem } from '../store/editor';
+import { editLabel } from './interaction';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -23,7 +26,7 @@ import {
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
 import { Canvas, fitAll, viewCenter, zoomTo } from './Canvas';
 import { Inspector } from './Inspector';
-import { Layers, MediaPanel, Minimap, PageTabs } from './Panels';
+import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
 
 const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['select', MousePointer2, 'Select', 'V'], ['lasso', Lasso, 'Lasso select', 'Q'], ['pan', Hand, 'Pan', 'H']],
@@ -152,7 +155,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const hasSel = useEditor((s) => s.selection.length > 0);
   const minimap = useEditor((s) => s.prefs.minimap);
   const { status, flush } = useAutosave(rev);
-  const [dock, setDock] = useState<'layers' | 'media' | null>(() => (innerWidth > 900 ? 'layers' : null));
+  const [dock, setDock] = useState<'layers' | 'media' | 'shapes' | null>(() => (innerWidth > 900 ? 'layers' : null));
   const [inspector, setInspector] = useState(() => innerWidth > 900);
   const [dialog, setDialog] = useState<Overlay>(null);
   const [mainMenu, setMainMenu] = useState<Point | null>(null);
@@ -209,6 +212,14 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       }
       if (e.shiftKey && e.code === 'Digit1') return run(() => fitAll());
       if (e.shiftKey && e.code === 'Digit2') return run(() => fitAll(true));
+      // Tab and Enter grow a mind map, but never steal keyboard navigation from a focused control.
+      if ((k === 'tab' || k === 'enter') && !e.shiftKey && s.selection.length === 1 && !(e.target as HTMLElement).closest?.('button:focus-visible,a') &&
+        isMind(s.page().objects[s.selection[0]])) {
+        return run(() => {
+          const id = growMind(s.selection[0], k === 'tab' ? 'child' : 'sibling');
+          if (id) editLabel(useEditor.getState().page().objects[id]);
+        });
+      }
       if (k === 'delete' || k === 'backspace') return run(deleteSelection);
       if (k === 'escape') return run(() => { useEditor.setState({ entered: null }); s.setTool('select'); s.select([]); });
       if (e.key === '?') return run(() => setDialog('keys'));
@@ -267,7 +278,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     const r = e.currentTarget.getBoundingClientRect();
     return { x: r.left, y: r.bottom + 6 };
   };
-  const toggleDock = (d: 'layers' | 'media') => setDock(dock === d ? null : d);
+  const toggleDock = (d: 'layers' | 'media' | 'shapes') => setDock(dock === d ? null : d);
+  const dockName = dock === 'layers' ? 'Layers' : dock === 'media' ? 'Senses media' : 'Diagram shapes';
 
   return (
     <div className="editor">
@@ -319,6 +331,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         ))}
         <div className="tool-group">
           <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />
+          <IconButton icon={Shapes} label="Diagram shapes" active={dock === 'shapes'} onClick={() => toggleDock('shapes')} />
           <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />
           <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
         </div>
@@ -327,9 +340,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       </nav>
 
       {dock && (
-        <aside className="dock" aria-label={dock === 'layers' ? 'Layers' : 'Senses media'}>
-          <h3>{dock === 'layers' ? 'Layers' : 'Senses media'}</h3>
-          {dock === 'layers' ? <Layers /> : <MediaPanel onInsert={addMedia} />}
+        <aside className="dock" aria-label={dockName}>
+          <h3>{dockName}</h3>
+          {dock === 'layers' ? <Layers /> : dock === 'media' ? <MediaPanel onInsert={addMedia} />
+            : <LibraryPanel onInsert={(item) => { insertItem(item, viewCenter()); if (innerWidth <= 900) setDock(null); }} />}
         </aside>
       )}
 
@@ -523,7 +537,7 @@ export const SHORTCUTS: [string, string][] = [
   ...TOOLS.flat().map(([, , label, key]): [string, string] => [label, key]),
   ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, ${mod}+ / ${mod}−, pinch`],
   ['Zoom to 100% / fit / selection', `${mod}0, Shift+1, Shift+2`], ['Undo / redo', `${mod}Z, ${mod}Shift+Z`],
-  ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'],
+  ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'], ['Mind map: child / sibling', 'Tab / Enter'],
   ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text, label a shape', 'Double-click'],
   ['Layer order', `[ ], with ${mod}for back / front`], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'],
   ['Save version', `${mod}S`], ['Export', `${mod}E`],

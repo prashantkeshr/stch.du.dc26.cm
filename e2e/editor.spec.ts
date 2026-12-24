@@ -207,3 +207,32 @@ test('release 2: brushes, shape correction, sticky notes and attached connectors
   await page.reload();
   await expect(objects(page)).toHaveCount(4);
 });
+
+test('release 3: library shapes, routed connectors, auto layout and mind maps', async ({ page }) => {
+  await newCanvas(page);
+  await page.getByRole('button', { name: 'Diagram shapes' }).click();
+  const library = page.getByRole('complementary', { name: 'Diagram shapes' });
+  await library.getByRole('button', { name: 'Database' }).first().click();
+  await library.getByRole('button', { name: 'Class', exact: true }).click();
+
+  await library.getByRole('button', { name: 'Topic' }).click();
+  await page.locator('body').press('Tab');
+  await page.getByLabel('Text content').fill('First idea');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Text content').fill('Second idea');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  await expect(page.locator('.layer', { hasText: 'Branch' })).toHaveCount(2);
+  await expect(objects(page)).toHaveCount(7);
+
+  await page.getByRole('button', { name: 'All projects' }).click();
+  await page.getByRole('button', { name: /UML class diagram/ }).click();
+  await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+  await expect(objects(page)).toHaveCount(7);
+  await page.getByRole('button', { name: 'Left to right' }).click();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await saved(page);
+  await page.reload();
+  await expect(objects(page)).toHaveCount(7);
+});

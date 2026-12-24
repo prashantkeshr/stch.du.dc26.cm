@@ -2,7 +2,7 @@
 import { createDoc, createObj, textStyle } from '../model/factory';
 import type { Doc, Obj, TextStyle } from '../model/types';
 import { addObj } from '../store/commands';
-import { lineGeometry } from '../model/geometry';
+import { DIAGRAMS } from './diagrams';
 
 type Add = Obj | [Obj, string];
 function build(name: string, items: Add[]): Doc {
@@ -22,7 +22,6 @@ const label = (content: string, x: number, y: number, width: number, t: Partial<
   const style = textStyle({ content, ...t });
   return createObj('text', { x, y, width, height: Math.ceil(style.size * style.lineHeight * content.split('\n').length), text: style, fill });
 };
-const arrow = (ax: number, ay: number, bx: number, by: number) => createObj('arrow', lineGeometry({ x: ax, y: ay }, { x: bx, y: by }));
 
 export interface Preset { id: string; title: string; note: string; category: string; w: number; h: number; make: () => Doc; tool?: 'pencil' }
 
@@ -39,22 +38,7 @@ export const PRESETS: Preset[] = [
 export interface Template { id: string; title: string; category: string; make: () => Doc }
 
 export const TEMPLATES: Template[] = [
-  {
-    id: 'flow', title: 'Decision flow', category: 'Diagram',
-    make: () => {
-      const node = (x: number, y: number, over: Partial<Obj> = {}) => box(x, y, 180, 64, { radius: 8, stroke: { color: '#2f4fe0', width: 1.5, dash: 'solid' }, fill: '#eef1fd', ...over });
-      const t = (s: string, x: number, y: number) => label(s, x, y, 180, { size: 15, weight: 500, align: 'center' });
-      return build('Decision flow', [
-        node(0, 0, { radius: 32 }), t('Request arrives', 0, 22),
-        arrow(90, 64, 90, 128),
-        createObj('polygon', { x: 0, y: 128, width: 180, height: 120, sides: 4, fill: '#fdf0c2', stroke: { color: '#e0a526', width: 1.5, dash: 'solid' } }), t('Is it valid?', 0, 178),
-        arrow(180, 188, 300, 188), label('No', 222, 164, 40, { size: 13 }),
-        node(300, 156), t('Reply with reason', 300, 178),
-        arrow(90, 248, 90, 312), label('Yes', 100, 268, 40, { size: 13 }),
-        node(0, 312, { radius: 32 }), t('Process it', 0, 334),
-      ]);
-    },
-  },
+  ...DIAGRAMS,
   {
     id: 'wire', title: 'Mobile wireframe', category: 'UI',
     make: () => {

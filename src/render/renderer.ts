@@ -2,9 +2,10 @@ import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
 import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
+import { shapePath } from '../model/shapes';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
-import { cssFont, LABEL_INK, labelBox, layoutText, textHeight } from './text';
+import { cssFont, LABEL_INK, labelBlocks, layoutText } from './text';
 
 export interface RenderEnv {
   image(assetId: string): CanvasImageSource | null;
@@ -68,14 +69,21 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
   });
 }
 
-/** Text written inside a shape, centred vertically. */
+/** Text written inside (or beside) a shape. */
 function drawLabel(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   const t = o.text;
   if (!t?.content || env.hidden === o.id) return;
   ctx.shadowColor = 'transparent';
-  const b = labelBox(o);
-  const h = textHeight(t, b.width);
-  drawText(ctx, t, b.x, b.y + Math.max(0, (b.height - h) / 2), b.width, t.color ?? LABEL_INK);
+  const { blocks, rules } = labelBlocks(o);
+  if (rules.length && o.stroke) {
+    ctx.strokeStyle = o.stroke.color;
+    ctx.lineWidth = o.stroke.width;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    for (const y of rules) { ctx.moveTo(o.x, y); ctx.lineTo(o.x + o.width, y); }
+    ctx.stroke();
+  }
+  for (const b of blocks) drawText(ctx, b.style, b.x, b.y, b.width, t.color ?? LABEL_INK);
 }
 
 function drawConnector(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
@@ -115,9 +123,9 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     return;
   }
   if (o.type === 'connector') return drawConnector(ctx, o, env);
-  if (o.type === 'vector') {
-    const path = new Path2D(vectorPath(o));
-    if (o.fill) { ctx.fillStyle = o.fill; ctx.fill(path, 'evenodd'); }
+  if (o.type === 'vector' || o.shape) {
+    const path = new Path2D(o.shape ? shapePath(o.shape, o.x, o.y, o.width, o.height) : vectorPath(o));
+    if (o.fill) { ctx.fillStyle = o.fill; ctx.fill(path, o.shape ? 'nonzero' : 'evenodd'); }
     if (o.stroke && o.stroke.width > 0) {
       ctx.shadowColor = 'transparent';
       ctx.strokeStyle = o.stroke.color;

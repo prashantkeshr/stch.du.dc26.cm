@@ -6,6 +6,10 @@ import type { Doc, Obj, Page } from '../model/types';
 import { reroute } from '../model/connect';
 import { recognize, shapeFrom, SHAPE_NAMES } from '../model/recognize';
 import { pathPoints } from '../model/geometry';
+import { layered } from '../model/layout';
+import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
+import type { LibraryItem } from '../model/library';
+import { libraryObject } from '../model/library';
 import * as cmd from './commands';
 
 export type Tool =
@@ -235,4 +239,45 @@ export function recognizeStroke(id: string): Suggestion | null {
 export function applyShape(sug: Suggestion) {
   s().commit((p) => (p.objects[sug.id] ? { ...p, objects: { ...p.objects, [sug.id]: sug.obj } } : p));
   s().select([sug.id]);
+}
+
+/** Hands the keyboard back to the canvas after a panel button was clicked. */
+const releaseFocus = () => (document.activeElement as HTMLElement | null)?.blur?.();
+
+/** Places a library item centred on a world point. */
+export function insertItem(item: LibraryItem, at: { x: number; y: number }) {
+  const n = Object.values(s().page().objects).filter((o) => o.name.startsWith(item.name)).length + 1;
+  const o = libraryObject(item, Math.round(at.x - item.w / 2), Math.round(at.y - item.h / 2));
+  o.name = `${item.name} ${n}`;
+  s().commit((p) => cmd.addObj(p, o));
+  s().setTool('select');
+  s().select([o.id]);
+  releaseFocus();
+}
+
+/** Adds a child or sibling topic to a mind map and re-tidies it, as one undo step. */
+export function growMind(from: string, as: 'child' | 'sibling'): string | null {
+  if (!isMind(s().page().objects[from])) return null;
+  let id = '';
+  s().commit((p) => {
+    const r = addMindNode(p, from, as);
+    id = r.id;
+    return layoutMind(r.page, mindRoot(r.page, from));
+  });
+  s().select([id]);
+  releaseFocus();
+  return id;
+}
+
+export const tidyMind = (from: string) => s().commit((p) => layoutMind(p, mindRoot(p, from)));
+
+/** Lays out the selected shapes, or every connected shape on the page. */
+export function autoLayout(direction: 'down' | 'right') {
+  const page = s().page();
+  let ids = s().selection.filter((i) => page.objects[i] && !page.objects[i].conn);
+  if (ids.length < 2)
+    ids = [...new Set(Object.values(page.objects).flatMap((o) => (o.conn ? [o.conn.a.id, o.conn.b.id] : [])).filter((i): i is string => !!i && !!page.objects[i]))];
+  if (ids.length < 2) return false;
+  s().commit((p) => layered(p, ids, direction));
+  return true;
 }

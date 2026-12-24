@@ -1,3 +1,4 @@
+import { SHAPE_DEFS } from '../model/shapes';
 import type { TextStyle } from '../model/types';
 
 export type Measure = (s: string) => number;
@@ -52,3 +53,32 @@ export const labelBox = (o: { x: number; y: number; width: number; height: numbe
   return { x: o.x + px, y: o.y + py, width: Math.max(8, o.width - px * 2), height: Math.max(8, o.height - py * 2) };
 };
 export const LABEL_INK = '#1c1d21';
+
+export interface LabelBlock { style: TextStyle; x: number; y: number; width: number }
+export interface Labelled { x: number; y: number; width: number; height: number; shape?: string; text?: TextStyle }
+
+/** Where each part of a shape's label goes. Class and entity boxes are split by lines reading "---". */
+export function labelBlocks(o: Labelled, measure?: Measure): { blocks: LabelBlock[]; rules: number[]; height: number } {
+  const t = o.text!;
+  const mode = (o.shape && SHAPE_DEFS[o.shape]?.label) || 'centre';
+  const inner = labelBox(o);
+  const height = (style: TextStyle, width: number) => textHeight(style, width, measure ?? measurer(style));
+  if (mode === 'below') {
+    const width = Math.max(o.width * 2, 120), x = o.x + (o.width - width) / 2;
+    return { blocks: [{ style: t, x, y: o.y + o.height + 4, width }], rules: [], height: o.height };
+  }
+  if (mode === 'compartments') {
+    const blocks: LabelBlock[] = [], rules: number[] = [];
+    let y = o.y + 6;
+    t.content.split(/\n-{3,}(?:\n|$)/).forEach((content, i) => {
+      if (i) { rules.push(y + 4); y += 10; }
+      const style: TextStyle = { ...t, content, align: i ? 'left' : 'center', weight: i ? t.weight : 700 };
+      blocks.push({ style, x: inner.x, y, width: inner.width });
+      y += height(style, inner.width);
+    });
+    return { blocks, rules, height: y - o.y + 6 };
+  }
+  const h = height(t, inner.width);
+  const y = mode === 'top' ? o.y + Math.max(2, (Math.min(40, o.height) - h) / 2) : inner.y + Math.max(0, (inner.height - h) / 2);
+  return { blocks: [{ style: t, x: inner.x, y, width: inner.width }], rules: [], height: h + 24 };
+}

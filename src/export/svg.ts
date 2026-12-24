@@ -2,9 +2,10 @@ import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
 import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
+import { shapePath } from '../model/shapes';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
-import { LABEL_INK, labelBox, layoutText, textHeight, type Measure } from '../render/text';
+import { LABEL_INK, labelBlocks, layoutText, type Measure } from '../render/text';
 import type { TextStyle } from '../model/types';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -46,12 +47,14 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   };
   const label = (o: Obj) => {
     if (!o.text?.content || o.type === 'text' || o.type === 'connector') return '';
-    const b = labelBox(o);
-    const h = textHeight(o.text, b.width, opt.measure(o.text));
-    return textSvg(o.text, b.x, b.y + Math.max(0, (b.height - h) / 2), b.width, o.text.color ?? LABEL_INK);
+    const { blocks, rules } = labelBlocks(o, opt.measure(o.text));
+    const ink = o.text.color ?? LABEL_INK;
+    const lines = o.stroke ? rules.map((y) => `<line x1="${n(o.x)}" y1="${n(y)}" x2="${n(o.x + o.width)}" y2="${n(y)}" stroke="${esc(o.stroke!.color)}" stroke-width="${o.stroke!.width}"/>`).join('') : '';
+    return lines + blocks.map((b) => textSvg(b.style, b.x, b.y, b.width, ink)).join('');
   };
 
   const shape = (o: Obj): string => {
+    if (o.shape) return `<path d="${shapePath(o.shape, o.x, o.y, o.width, o.height)}"${paint(o, true)}/>`;
     switch (o.type) {
       case 'rect':
       case 'frame':
