@@ -6,6 +6,7 @@ import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
 import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong, outlineOf } from '../model/textpath';
+import { detail, readable } from './detail';
 import { roughPath } from '../model/rough';
 import { cellBoxes } from '../model/table';
 import { boundsOf } from '../model/tree';
@@ -18,6 +19,8 @@ export interface RenderEnv {
   hidden?: string | null;
   /** world rectangle being drawn; objects outside are skipped */
   clip?: Box | null;
+  /** editor canvas only: allows fine detail to be skipped when zoomed far out */
+  zoom?: number;
 }
 
 const dash = (kind: string, w: number) => (kind === 'dashed' ? [w * 4, w * 3] : kind === 'dotted' ? [0.01, w * 2.5] : []);
@@ -102,7 +105,7 @@ function drawCurved(ctx: CanvasRenderingContext2D, o: Obj) {
 /** Text written inside (or beside) a shape. */
 function drawLabel(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   const t = o.text;
-  if (!t?.content || env.hidden === o.id) return;
+  if (!t?.content || env.hidden === o.id || !readable(t.size, env.zoom)) return;
   ctx.shadowColor = 'transparent';
   const { blocks, rules } = labelBlocks(o);
   if (rules.length && o.stroke) {
@@ -164,11 +167,17 @@ function fillOf(ctx: CanvasRenderingContext2D, o: Obj): string | CanvasGradient 
 }
 
 /** The wobbly outline of a hand-drawn object, or null if it has a plain one. */
-function sketched(o: Obj): Path2D | null {
-  if (!o.rough || o.shape || !o.stroke?.width) return null;
-  const line = outlineOf({ ...o, rotation: 0 });
-  return line ? new Path2D(roughPath(line, o.id)) : null;
+function sketched(o: Obj, zoom: number | undefined): Path2D | null {
+  if (!o.rough || o.shape || !o.stroke?.width || !detail(o, zoom)) return null;
+  // Objects never change in place, so the outline is worked out once per version.
+  let path = wobbles.get(o);
+  if (path === undefined) {
+    const line = outlineOf({ ...o, rotation: 0 });
+    wobbles.set(o, (path = line ? new Path2D(roughPath(line, o.id)) : null));
+  }
+  return path;
 }
+const wobbles = new WeakMap<Obj, Path2D | null>();
 
 /** Grid lines, header shading and the words of a table. */
 function drawTable(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
@@ -250,7 +259,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
       ctx.fill();
       return;
     }
-    const wobbly = o.type !== 'path' ? sketched(o) : null;
+    const wobbly = o.type !== 'path' ? sketched(o, env.zoom) : null;
     if (o.highlight) ctx.globalCompositeOperation = 'multiply';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -279,7 +288,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     ctx.lineWidth = s.width;
     ctx.lineCap = 'round';
     ctx.setLineDash(dash(s.dash, s.width));
-    const wobbly = sketched(o);
+    const wobbly = sketched(o, env.zoom);
     if (wobbly) ctx.stroke(wobbly);
     else ctx.stroke();
   }

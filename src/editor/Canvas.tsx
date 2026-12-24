@@ -51,6 +51,7 @@ function paintScene(canvas: HTMLCanvasElement) {
   drawPage(ctx, page, {
     image: getImage,
     hidden: editing?.id,
+    zoom: k,
     clip: { x: view.x, y: view.y, width: size.width / k, height: size.height / k },
   });
   // Frame names sit above each artboard at a constant screen size.
