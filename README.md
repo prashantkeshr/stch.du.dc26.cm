@@ -66,17 +66,25 @@ the Pixabay Content License; the creator's name is kept with each image.
 - Export PNG, JPEG, WebP, SVG, PDF (page, selection, frame, all pages, all frames)
 - Light, dark and system themes; installable, works offline after the first visit
 
-**Planned** (in roadmap order)
-- R2 remainder: more brush types, partial eraser, recognising other polygons
-- R3 remainder: draw.io XML import and export, hand-placed connector bends, tree and radial layouts
-- R4 remainder: blur, masks, text on path, components shared across pages
-- R5: crop, adjustments, filters, blend modes, background removal, retouching
-- R6: auto layout, design tokens, prototype links and player, HTML/CSS export
-- R7: presentation mode, print options
-- R8: text-to-diagram, layout and colour suggestions, optional AI providers
-- R9: PDF import, plugins, spatial index and Web Workers for very large documents
+- Ease of use: selection toolbar, quick-add connected shapes, command search (Ctrl+K), first-run tips,
+  drag from the shape library with search and favourites, equal-spacing guides, recent colours and screen
+  colour picker, copy and paste style, custom tool keys, back up and restore all projects
+- Partial eraser, tapered ink, pentagon and hexagon recognition, hand-placed connector bends, tree and radial
+  layouts, blur, blend modes, shape masks, text on a path, component copies across pages
+- Pictures: filters, adjustments, crop, plain-background removal
+- Interface design: frame auto layout, colour styles, click-through prototype links, export frames as one HTML file
+- Presentation mode with timer; PDF export to A3, A4, Letter or Legal
+- Diagram from text (arrows or indented outline) and colour ideas, both worked out in the browser
+- draw.io import (first page, uncompressed files) and export
 
-**Unsupported for now**: real-time collaboration, cloud sync, accounts, editable vectors from raster media.
+**Planned**
+- PDF import
+- Retouching tools (clone, heal) and smarter background removal
+- Design tokens for type and spacing
+- Plugins, spatial index and Web Workers for very large documents
+
+**Unsupported for now**: real-time collaboration, cloud sync, accounts, AI services that need a server or an
+API key, editable vectors from raster media.
 
 ## Known limitations
 - PDF pages are images, so their text is not selectable.
@@ -89,6 +97,10 @@ the Pixabay Content License; the creator's name is kept with each image.
 - Pressure brushes simulate pressure from speed when no stylus is used.
 - Resizing a multi-selection that contains rotated objects is approximate when stretched unevenly.
 - Pasting between projects does not carry images.
-- Shortcuts cannot be customised yet.
+- Only the single-letter tool shortcuts can be changed.
+- Picture adjustments and blur rely on canvas filters, which Safari may not apply.
+- Background removal only clears an even colour that reaches the edges.
+- The HTML export approximates text wrapping and needs the same fonts on the viewing computer.
+- draw.io import keeps words and basic styles; special draw.io shapes arrive as rectangles.
 - Tested in Edge/Chromium. Firefox, Safari, real touch devices and stylus are not yet verified.
 - The canvas itself is not readable by screen readers; the layers panel is the text view of the document.

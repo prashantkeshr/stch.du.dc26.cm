@@ -75,3 +75,12 @@ exporters see ordinary objects.
   operations and is precached for offline use.
 
 Later engines (image filters, prototype player) add object fields and modules; they do not add canvases.
+
+## 12. Page passes and floating controls
+
+After every edit the store runs, in order: connector routing, frame auto layout, linked-copy sync, routing
+again, then a cross-page sync for copies whose main component is on another page. Each pass returns the same
+object when nothing changed, so undo history only records real edits.
+
+Controls drawn over the canvas (selection toolbar, quick-add, tips) must be listed in `onControl` in
+`Canvas.tsx`, or the canvas's native pointer listeners take their clicks.
