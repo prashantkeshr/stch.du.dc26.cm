@@ -1,5 +1,8 @@
 import { boundsOf, selectionBounds, topLevel, withDescendants } from '../model/tree';
-import type { Box, Doc, Page } from '../model/types';
+import { slides } from '../model/slides';
+import type { Box, Doc, Obj, Page } from '../model/types';
+import { toHtml } from './html';
+import { fitOnPaper, type Paper } from './paper';
 import { drawObj } from '../render/renderer';
 import { measurer } from '../render/text';
 import { blobToDataUrl, getImage, loadImage } from '../storage/assets';
@@ -59,18 +62,23 @@ export async function exportSvg(t: Target, background: string | null): Promise<B
   return new Blob([toSvg(t.page, { box: t.box, ids: t.ids, background, images, measure: measurer })], { type: 'image/svg+xml' });
 }
 
-export interface Options { format: Format; scale: number; transparent: boolean }
+export interface Options { format: Format; scale: number; transparent: boolean; paper?: Paper }
 
 /** One PDF page per target. Pages are high-resolution images, not editable vectors. */
-export async function exportPdf(targets: Target[], scale: number, transparent: boolean): Promise<Blob> {
+export async function exportPdf(targets: Target[], scale: number, transparent: boolean, paper?: Paper): Promise<Blob> {
   const { PDFDocument } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
   for (const t of targets) {
     const canvas = await renderCanvas(t, scale, transparent ? null : t.page.background ?? '#ffffff');
     const png = await pdf.embedPng(new Uint8Array(await (await toBlob(canvas, 'image/png')).arrayBuffer()));
-    // CSS px -> PDF points
-    const w = t.box.width * 0.75, h = t.box.height * 0.75;
-    pdf.addPage([w, h]).drawImage(png, { x: 0, y: 0, width: w, height: h });
+    if (paper) {
+      const at = fitOnPaper(t.box, paper, 36);
+      pdf.addPage(at.page).drawImage(png, { x: at.x, y: at.y, width: at.w, height: at.h });
+    } else {
+      // CSS px -> PDF points
+      const w = t.box.width * 0.75, h = t.box.height * 0.75;
+      pdf.addPage([w, h]).drawImage(png, { x: 0, y: 0, width: w, height: h });
+    }
   }
   return new Blob([(await pdf.save()) as BlobPart], { type: 'application/pdf' });
 }
@@ -79,7 +87,7 @@ export async function exportImage(t: Target, opt: Options): Promise<Blob> {
   const solid = t.page.background ?? '#ffffff';
   const background = opt.transparent && opt.format !== 'jpeg' ? null : solid;
   if (opt.format === 'svg') return exportSvg(t, background);
-  if (opt.format === 'pdf') return exportPdf([t], opt.scale, opt.transparent);
+  if (opt.format === 'pdf') return exportPdf([t], opt.scale, opt.transparent, opt.paper);
   return toBlob(await renderCanvas(t, opt.scale, background), `image/${opt.format}`, 0.92);
 }
 
@@ -88,6 +96,19 @@ export function pdfTargets(doc: Doc, mode: 'pages' | 'frames', page: Page): Targ
     ? doc.pages.map((p) => target(p, 'page', []))
     : page.order.filter((i) => page.objects[i]?.type === 'frame').map((i) => target(page, `frame:${i}`, []));
   return list.filter((t): t is Target => !!t);
+}
+
+/** Every frame on the page as one self-contained web page. */
+export async function exportHtml(page: Page): Promise<Blob> {
+  const images: Record<string, string> = {};
+  for (const id of assetIds({ page, ids: page.order, box: { x: 0, y: 0, width: 0, height: 0 }, name: '' })) {
+    const row = await db.assets.get(id);
+    if (row) images[id] = await blobToDataUrl(row.blob);
+  }
+  await document.fonts.ready;
+  const svg = (o: Obj) => toSvg({ ...page, objects: { ...page.objects, [o.id]: { ...o, rotation: 0, opacity: 1, parentId: null } } },
+    { box: { x: o.x, y: o.y, width: Math.max(1, o.width), height: Math.max(1, o.height) }, ids: [o.id], background: null, images, measure: measurer });
+  return new Blob([toHtml(page, slides(page), svg)], { type: 'text/html' });
 }
 
 export function download(blob: Blob, filename: string) {

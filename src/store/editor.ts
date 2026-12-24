@@ -7,6 +7,7 @@ import { reroute } from '../model/connect';
 import { recognize, shapeFrom, SHAPE_NAMES } from '../model/recognize';
 import { pathPoints } from '../model/geometry';
 import { layered, radial, tree } from '../model/layout';
+import { applyAutoLayout } from '../model/autolayout';
 import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
@@ -79,7 +80,7 @@ const onPage = (doc: Doc, fn: (p: Page) => Page): Doc => {
     let n = fn(p);
     changed = n !== p;
     // Linked copies follow their main component; connectors then settle on the result.
-    if (changed) n = reroute(syncComponents(reroute(n)));
+    if (changed) n = reroute(syncComponents(applyAutoLayout(reroute(n))));
     return n;
   });
   return changed ? syncDoc({ ...doc, pages, updatedAt: Date.now() }) : doc;

@@ -40,6 +40,9 @@ export type Blend = (typeof BLENDS)[number];
 export interface Adjust { brightness?: number; contrast?: number; saturation?: number; hue?: number; grayscale?: number; sepia?: number; invert?: number }
 export interface Crop { x: number; y: number; w: number; h: number }
 
+export interface AutoLayout { direction: 'row' | 'column'; gap: number; padding: number; align: 'start' | 'center' | 'end'; hug: boolean }
+export interface Token { id: string; name: string; color: string }
+
 export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
 
 export interface Obj {
@@ -85,6 +88,12 @@ export interface Obj {
   assetId?: string;
   flipX?: boolean;
   flipY?: boolean;
+  /** frame only */
+  layout?: AutoLayout;
+  /** colour style the fill follows */
+  fillToken?: string;
+  /** prototype: frame shown when this is clicked */
+  link?: string;
   /** image only */
   adjust?: Adjust;
   /** image only: visible part, as fractions of the original */
@@ -128,6 +137,7 @@ export interface Doc {
   pages: Page[];
   activePageId: string;
   assets: Record<string, AssetMeta>;
+  tokens?: Token[];
 }
 
 export interface Box {

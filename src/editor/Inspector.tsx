@@ -14,6 +14,7 @@ import { ADJUSTMENTS, FILTERS, setCrop } from '../model/image';
 import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
+import { AutoLayoutPanel, LinkPanel, StylesPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
 import { BLENDS } from '../model/types';
@@ -167,6 +168,9 @@ export function Inspector() {
       )}
       <ComponentPanel sel={sel} />
       {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
+      {sel.length === 1 && first.type === 'frame' && <AutoLayoutPanel o={first} />}
+      {sel.length === 1 && !first.conn && <LinkPanel o={first} />}
+      {hasPaint && !linear && !all(['image']) && <StylesPanel sel={sel} />}
       <EffectsPanel o={first} ids={ids} />
       {sel.length === 2 && sel.some((o) => o.type === 'text') && (
         <section>
@@ -492,6 +496,7 @@ function PagePanel() {
         <p className="hint">{count} {count === 1 ? 'object' : 'objects'}</p>
       </section>
       {Object.values(page.objects).some((o) => o.conn) && <LayoutSection />}
+      <StylesPanel sel={[]} />
       <section>
         <h3>Canvas</h3>
         {([['grid', 'Grid'], ['snap', 'Snap and smart guides'], ['rulers', 'Rulers'], ['minimap', 'Minimap']] as const).map(([k, label]) => (

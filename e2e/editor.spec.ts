@@ -480,3 +480,37 @@ test.describe('image editing', () => {
     await expect(objects(page)).toHaveCount(1);
   });
 });
+
+test.describe('design and presentation', () => {
+  test('stacks a frame, links a button, presents and exports', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('f');
+    await drag(page, [80, 100], [280, 320]);
+    await page.keyboard.press('f');
+    await drag(page, [340, 100], [540, 320]);
+    await page.keyboard.press('r');
+    await drag(page, [120, 140], [220, 180]);
+    const panel = page.locator('.inspector');
+    await panel.getByLabel('On click, go to').selectOption({ index: 3 });
+    await panel.getByRole('button', { name: 'Save fill as style' }).click();
+    await expect(panel.getByRole('button', { name: 'Apply Colour 1' })).toHaveText('Applied');
+    await page.locator('.layer', { hasText: 'Frame' }).last().click();
+    await panel.getByLabel('Stack direction').selectOption('column');
+    await page.getByRole('button', { name: 'Present', exact: true }).click();
+    const show = page.getByRole('dialog', { name: 'Presentation' });
+    await expect(show).toContainText('1 of 2');
+    await show.locator('.hotspot').click();
+    await expect(show).toContainText('2 of 2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(show).toContainText('1 of 2');
+    await show.getByRole('button', { name: 'Stop presenting' }).click();
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export frames as a web page' }).click()]);
+    expect(readFileSync(await file.path(), 'utf8')).toContain('href="#f-');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByLabel('Format').selectOption('pdf');
+    await page.getByLabel('Paper').selectOption('a4');
+    const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PDF' }).click()]);
+    expect(readFileSync(await pdf.path()).subarray(0, 4).toString()).toBe('%PDF');
+  });
+});

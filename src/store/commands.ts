@@ -10,7 +10,9 @@ export function patch(page: Page, ids: string[], fn: (o: Obj) => Partial<Obj>): 
   for (const id of ids) {
     const o = objects[id];
     if (!o) continue;
-    const change = fn(o);
+    let change = fn(o);
+    // Choosing a colour by hand unlinks the object from its colour style.
+    if (o.fillToken && 'fill' in change && !('fillToken' in change) && change.fill !== o.fill) change = { ...change, fillToken: undefined };
     // Appearance or wording changed on part of a linked copy stays that way.
     const own = o.sourceId ? OVERRIDABLE.filter((k) => k in change) : [];
     objects[id] = { ...o, ...change, ...(own.length ? { overrides: [...new Set([...(o.overrides ?? []), ...own])] } : {}) };

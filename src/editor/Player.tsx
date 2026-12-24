@@ -1,0 +1,85 @@
+// Plays frames full screen: as slides to present, or as a clickable prototype.
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Maximize, X } from 'lucide-react';
+import { renderCanvas, target } from '../export/exporter';
+import { slides } from '../model/slides';
+import { withDescendants } from '../model/tree';
+import { useEditor } from '../store/editor';
+import { fail, IconButton } from '../ui/controls';
+
+export function Player({ onClose }: { onClose: () => void }) {
+  const [page] = useState(() => useEditor.getState().page());
+  const [list] = useState(() => slides(page));
+  const [history, setHistory] = useState<string[]>(() => {
+    const picked = useEditor.getState().selection.find((i) => list.includes(i));
+    return [picked ?? list[0]];
+  });
+  const [seconds, setSeconds] = useState(0);
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
+  const dialog = useRef<HTMLDialogElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  const current = history[history.length - 1];
+  const frame = page.objects[current];
+  const index = list.indexOf(current);
+  const go = (id: string) => setHistory((h) => [...h, id]);
+  const step = (by: number) => { const next = list[index + by]; if (next) go(next); };
+
+  useEffect(() => {
+    if (!dialog.current!.open) dialog.current!.showModal();
+    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
+    const resize = () => setSize({ w: innerWidth, h: innerHeight });
+    addEventListener('resize', resize);
+    return () => { clearInterval(t); removeEventListener('resize', resize); };
+  }, []);
+
+  // Listens on the window: clicking a hotspot removes the focused button, so the dialog would miss keys.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    // Space and Enter belong to a focused button.
+    if (e.key === ' ' && (e.target as HTMLElement).closest('button')) return;
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
+    if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
+    if (e.key === 'Home') go(list[0]);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
+  const scale = Math.min((size.w - 32) / frame.width, (size.h - 88) / frame.height);
+  useEffect(() => {
+    let live = true;
+    const t = target(page, `frame:${current}`, [])!;
+    renderCanvas(t, Math.max(0.1, scale * devicePixelRatio), null).then((canvas) => {
+      if (live) holder.current?.replaceChildren(canvas);
+    }, fail);
+    return () => { live = false; };
+  }, [page, current, scale]);
+
+  const spots = withDescendants(page, [current]).filter((o) => o.visible && o.link && (o.link === 'back' || list.includes(o.link)));
+
+  return (
+    <dialog ref={dialog} className="player" aria-label="Presentation" onClose={onClose}>
+      <div className="player-stage" tabIndex={-1} autoFocus>
+        <div className="player-frame" style={{ width: frame.width * scale, height: frame.height * scale }}>
+          <div ref={holder} />
+          {spots.map((o) => (
+            <button key={o.id} type="button" className="hotspot" aria-label={o.text?.content || o.name}
+              style={{ left: (o.x - frame.x) * scale, top: (o.y - frame.y) * scale, width: o.width * scale, height: o.height * scale }}
+              onClick={() => (o.link === 'back' ? setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h)) : go(o.link!))} />
+          ))}
+        </div>
+      </div>
+      <div className="player-bar">
+        <IconButton icon={ChevronLeft} label="Previous slide" disabled={index <= 0} onClick={() => step(-1)} />
+        <span>{index + 1} of {list.length} · {frame.name}</span>
+        <IconButton icon={ChevronRight} label="Next slide" disabled={index >= list.length - 1} onClick={() => step(1)} />
+        <span className="spacer" />
+        <span aria-label="Time presenting">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+        <IconButton icon={Maximize} label="Full screen" onClick={() => void dialog.current!.requestFullscreen?.().catch(() => {})} />
+        <IconButton icon={X} label="Stop presenting" onClick={() => dialog.current!.close()} />
+      </div>
+    </dialog>
+  );
+}

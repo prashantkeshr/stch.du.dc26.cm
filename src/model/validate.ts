@@ -124,6 +124,16 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.blur === 'number') o.blur = num(raw.blur, 0, 0, 100);
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
+  if (typeof raw.fillToken === 'string') o.fillToken = raw.fillToken;
+  if (typeof raw.link === 'string') o.link = raw.link;
+  if (type === 'frame' && isObj(raw.layout)) {
+    const l = raw.layout;
+    o.layout = {
+      direction: oneOf<'row' | 'column'>(l.direction, ['row', 'column'], 'column'),
+      gap: num(l.gap, 8, -1000, 1000), padding: num(l.padding, 16, 0, 1000),
+      align: oneOf<'start' | 'center' | 'end'>(l.align, ['start', 'center', 'end'], 'start'), hug: l.hug === true,
+    };
+  }
   if (isObj(raw.adjust)) {
     const a = raw.adjust;
     o.adjust = Object.fromEntries(ADJUSTMENTS.filter(([k]) => typeof a[k] === 'number').map(([k, , neutral, lo, hi]) => [k, num(a[k], neutral, lo, hi)]));
@@ -187,6 +197,9 @@ export function validateDoc(raw: unknown): Doc {
     createdAt: num(raw.createdAt, now, 0, 1e14),
     updatedAt: num(raw.updatedAt, now, 0, 1e14),
     pages,
+    ...(Array.isArray(raw.tokens) ? {
+      tokens: raw.tokens.slice(0, 200).filter(isObj).map((t) => ({ id: str(t.id, uid(), 80), name: str(t.name, 'Colour', 60), color: safeColor(t.color, null) ?? '#000000' })),
+    } : {}),
     activePageId: pages.some((p) => p.id === raw.activePageId) ? (raw.activePageId as string) : pages[0].id,
     assets,
   };

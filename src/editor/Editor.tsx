@@ -1,3 +1,7 @@
+import { exportHtml } from '../export/exporter';
+import { PAPERS, type Paper } from '../export/paper';
+import { slides } from '../model/slides';
+import { Player } from './Player';
 import { assignKey, loadKeys, resetKeys, saveKeys, type Keys } from '../ui/keys';
 import { applyCopiedStyle, copyStyle, hasCopiedStyle } from '../store/editor';
 import { LIBRARY } from '../model/library';
@@ -15,7 +19,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, Lightbulb, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, Lightbulb, Play, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -172,6 +176,11 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [zoomMenu, setZoomMenu] = useState<Point | null>(null);
   const filePick = useRef<HTMLInputElement>(null);
   const [palette, setPalette] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const present = () => {
+    if (slides(useEditor.getState().page()).length) setPlaying(true);
+    else toast('Add a frame first (F). Each frame becomes one slide.');
+  };
   const [tips, setTips] = useState(() => localStorage.getItem('dsketch:tour') !== 'done');
   const closeTips = () => { localStorage.setItem('dsketch:tour', 'done'); setTips(false); };
 
@@ -359,6 +368,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('View', 'Present frames', present, undefined, 'slideshow presentation prototype play');
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
     return list;
@@ -396,6 +406,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <IconButton icon={Copy} label="Copy" keys={`${mod}C`} disabled={!hasSel} onClick={clipboardCopy} />
           <IconButton icon={ClipboardPaste} label="Paste copied objects" keys={`${mod}V`} onClick={() => (internalClip ? pasteClip(internalClip) : toast(`Copy something first, or press ${mod}V to paste from another app.`))} />
         </span>
+        <span className="wide-only"><IconButton icon={Play} label="Present" onClick={present} /></span>
         <IconButton icon={Search} label="Search commands" keys={`${mod}K`} onClick={() => setPalette(true)} />
         <span className="divider" />
         <span className="wide-only group">
@@ -459,6 +470,12 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
           <Item icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
           <hr />
+          <Item icon={Play} label="Present frames" onClick={present} />
+          <Item icon={FileDown} label="Export frames as a web page" onClick={async () => {
+            const page = useEditor.getState().page();
+            if (!slides(page).length) return toast('Add a frame first (F).');
+            try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
+          }} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
         </Menu>
@@ -472,6 +489,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         </Menu>
       )}
       {context && <ContextMenu at={context} onClose={() => setContext(null)} onCopy={clipboardCopy} onExport={() => setDialog('export')} />}
+      {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} flush={flush} />}
@@ -534,6 +552,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState<Scope | 'all-pages' | 'all-frames'>(selection.length ? 'selection' : 'page');
   const [scale, setScale] = useState(2);
   const [transparent, setTransparent] = useState(false);
+  const [paper, setPaper] = useState<Paper | ''>('');
   const [busy, setBusy] = useState(false);
   const multi = scope === 'all-pages' || scope === 'all-frames';
   const size = multi ? null : target(page, scope as Scope, selection);
@@ -545,10 +564,10 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
       if (multi) {
         const list = pdfTargets(doc, scope === 'all-pages' ? 'pages' : 'frames', page);
         if (!list.length) throw new Error('There is nothing to export yet.');
-        blob = await exportPdf(list, scale, transparent);
+        blob = await exportPdf(list, scale, transparent, paper || undefined);
       } else {
         if (!size) throw new Error('There is nothing to export yet. Draw something first.');
-        blob = await exportImage(size, { format, scale, transparent });
+        blob = await exportImage(size, { format, scale, transparent, paper: paper || undefined });
       }
       download(blob, `${doc.name}.${format === 'jpeg' ? 'jpg' : format}`);
       onClose();
@@ -583,6 +602,15 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
           <span>Resolution</span>
           <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>
             {[0.5, 1, 2, 3, 4].map((v) => <option key={v} value={v}>{v}×</option>)}
+          </select>
+        </label>
+      )}
+      {format === 'pdf' && (
+        <label className="field">
+          <span>Paper</span>
+          <select value={paper} onChange={(e) => setPaper(e.target.value as Paper | '')}>
+            <option value="">Fit to the drawing</option>
+            {Object.keys(PAPERS).map((p) => <option key={p} value={p}>{p === 'a3' || p === 'a4' ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)}</option>)}
           </select>
         </label>
       )}
