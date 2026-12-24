@@ -53,6 +53,9 @@ interface State {
   pen: Pen;
   /** draft of the text object open in the on-canvas editor */
   editing: Obj | null;
+  /** comment pin that is open */
+  comment: string | null;
+  voting: boolean;
   /** table cell open for typing */
   cell: { id: string; row: number; col: number } | null;
   suggestion: Suggestion | null;
@@ -108,10 +111,12 @@ export const useEditor = create<State>((set, get) => ({
   pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5, brush: 'pen', assist: 'suggest' }),
   editing: null,
   cell: null,
+  comment: null,
+  voting: false,
   suggestion: null,
   nodes: null,
 
-  open: (doc) => set({ cell: null, doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, suggestion: null, nodes: null, tool: 'select' }),
+  open: (doc) => set({ comment: null, voting: false, cell: null, doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, suggestion: null, nodes: null, tool: 'select' }),
   page: () => activePage(get().doc),
 
   commit: (fn) => get().commitDoc((d) => onPage(d, fn)),

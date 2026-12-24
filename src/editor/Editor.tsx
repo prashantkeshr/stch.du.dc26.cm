@@ -1,3 +1,5 @@
+import { addComment } from '../model/session';
+import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
 import { fromDrawio, toDrawio } from '../export/drawio';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
@@ -22,7 +24,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, FileUp, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -180,6 +182,12 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const filePick = useRef<HTMLInputElement>(null);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [workshop, setWorkshop] = useState(false);
+  const comment = () => {
+    const centre = viewCenter();
+    useEditor.getState().commit((p) => addComment(p, { x: Math.round(centre.x), y: Math.round(centre.y) }, ''));
+    useEditor.setState({ comment: useEditor.getState().page().comments!.at(-1)!.id });
+  };
   const [smart, setSmart] = useState<'text' | 'colours' | null>(null);
   const drawioPick = useRef<HTMLInputElement>(null);
   /** An imported diagram arrives on its own page, so nothing already drawn is disturbed. */
@@ -382,6 +390,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('Create', 'Add comment', comment, undefined, 'note review pin feedback');
+    add('View', 'Timer and voting', () => setWorkshop(true), undefined, 'workshop countdown vote');
     add('Create', 'Insert table', () => insertTable(undefined, viewCenter()), undefined, 'grid rows columns spreadsheet');
     add('Create', 'Diagram from text', () => setSmart('text'), undefined, 'flowchart mind map outline generate');
     add('Create', 'Colour ideas', () => setSmart('colours'), undefined, 'palette suggest harmony');
@@ -468,6 +478,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <Canvas onMenu={openContext} onFiles={addFiles} />
         <PageTabs />
         {minimap && <Minimap />}
+        {workshop && <Workshop onClose={() => setWorkshop(false)} />}
         {tips && <Tips onClose={closeTips} />}
       </main>
 
@@ -494,6 +505,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
+          <Item icon={MessageSquare} label="Add comment" onClick={comment} />
+          <Item icon={Timer} label="Timer and voting" onClick={() => setWorkshop(true)} />
           <Item icon={Table} label="Insert table" onClick={() => insertTable(undefined, viewCenter())} />
           <Item icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
           <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />

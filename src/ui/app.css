@@ -283,3 +283,24 @@ textarea.source { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8
 .file-btn { display: block; text-align: center; cursor: pointer; margin: 6px 0; }
 
 .cell-editor { position: absolute; z-index: 6; box-sizing: border-box; padding: 0 6px; border: 2px solid var(--ink); background: #fff; color: #1c1d21; outline: none; }
+
+.pin-wrap { position: absolute; z-index: 5; }
+.pin { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; translate: -4px -100%; border: 1px solid #fff; border-radius: 50% 50% 50% 2px; background: var(--ink); color: var(--on-ink); box-shadow: 0 2px 6px rgb(10 12 24 / .25); cursor: pointer; }
+.pin.done { background: var(--muted); opacity: .7; }
+.note-card { position: absolute; top: 0; left: 26px; width: 220px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(10 12 24 / .18); }
+.note-card textarea { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--raise); color: inherit; font: inherit; resize: vertical; }
+.note-card div { display: flex; justify-content: flex-end; }
+.votes { position: absolute; z-index: 5; display: flex; gap: 3px; translate: -60% -55%; }
+.votes button, .votes span { min-width: 24px; height: 24px; padding: 0 6px; display: grid; place-items: center; border: 1px solid var(--ink); border-radius: 12px; background: var(--panel); color: var(--ink); font: 600 12px/1 inherit; }
+.votes button { cursor: pointer; }
+.votes .count { background: var(--ink); color: var(--on-ink); }
+.workshop { position: absolute; z-index: 7; right: 12px; top: 28px; width: min(270px, calc(100% - 24px)); max-height: calc(100% - 80px); overflow: auto; padding: 10px 14px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(10 12 24 / .18); font-size: 13px; }
+.workshop header { display: flex; align-items: center; justify-content: space-between; }
+.workshop h3 { margin: 0; font-size: 14px; }
+.workshop .row { align-items: center; gap: 8px; margin: 8px 0; }
+.workshop input[type=number] { width: 52px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--raise); color: inherit; }
+.clock { font-size: 20px; font-variant-numeric: tabular-nums; }
+.clock.up { color: var(--danger); font-size: 14px; }
+.workshop ol { margin: 8px 0; padding-left: 18px; }
+.workshop li span { display: inline-block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.workshop li b { float: right; }

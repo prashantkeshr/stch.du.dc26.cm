@@ -101,6 +101,8 @@ export interface Obj {
   link?: string;
   /** rect only: a grid of words */
   table?: { cells: string[][]; header: boolean };
+  /** dot votes from a workshop */
+  votes?: number;
   /** outline drawn with a hand-drawn wobble */
   rough?: boolean;
   /** image only */
@@ -119,12 +121,15 @@ export interface Obj {
   meta?: Record<string, unknown>;
 }
 
+export interface Comment { id: string; x: number; y: number; text: string; at: number; done: boolean }
+
 export interface Page {
   id: string;
   name: string;
   background: string | null;
   objects: Record<string, Obj>;
   order: string[];
+  comments?: Comment[];
 }
 
 export interface AssetMeta {

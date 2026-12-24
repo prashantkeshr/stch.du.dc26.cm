@@ -576,3 +576,23 @@ test.describe('tables and sketch look', () => {
     await page.keyboard.press('Tab');
   });
 });
+
+test.describe('workshop', () => {
+  test('comments, votes and a timer', async ({ page }) => {
+    await newCanvas(page);
+    const menu = async (name: string) => { await page.getByRole('button', { name: 'Main menu' }).click(); await page.getByRole('menuitem', { name }).click(); };
+    await page.keyboard.press('r');
+    await drag(page, [150, 150], [260, 220]);
+    await menu('Add comment');
+    await page.getByLabel('Comment text').fill('Looks good');
+    await page.getByRole('button', { name: 'Close comment' }).click();
+    await expect(page.getByRole('button', { name: 'Comment: Looks good' })).toBeVisible();
+    await menu('Timer and voting');
+    await page.getByLabel('Voting: press + on anything').check();
+    await page.getByRole('button', { name: /Vote for Rectangle/ }).click();
+    await page.getByRole('button', { name: /Vote for Rectangle/ }).click();
+    await expect(page.getByRole('region', { name: 'Workshop' }).locator('li b')).toHaveText('2');
+    await page.getByRole('button', { name: 'Start' }).click();
+    await expect(page.getByRole('timer')).toHaveText(/^4:5\d$/);
+  });
+});

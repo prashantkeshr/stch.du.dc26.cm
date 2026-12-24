@@ -136,6 +136,7 @@ function cleanObj(raw: Raw, id: string): Obj {
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
   if (raw.rough === true) o.rough = true;
+  if (typeof raw.votes === 'number') o.votes = Math.round(num(raw.votes, 0, 0, 100000));
   if (type === 'rect' && isObj(raw.table) && Array.isArray(raw.table.cells)) {
     const rows = raw.table.cells.slice(0, MAX_ROWS).filter(Array.isArray) as unknown[][];
     const cols = Math.min(MAX_COLS, Math.max(1, ...rows.map((r) => r.length)));
@@ -186,6 +187,11 @@ function cleanPage(raw: Raw, index: number): Page {
     background: safeColor(raw.background, null),
     objects,
     order: [...order, ...claim(orphans, null)],
+    ...(Array.isArray(raw.comments) ? {
+      comments: raw.comments.slice(0, 2000).filter(isObj).map((c) => ({
+        id: str(c.id, uid(), 80), x: num(c.x, 0), y: num(c.y, 0), text: str(c.text, '', 4000), at: num(c.at, 0, 0, 1e14), done: c.done === true,
+      })),
+    } : {}),
   };
 }
 

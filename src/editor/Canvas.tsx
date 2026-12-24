@@ -1,3 +1,4 @@
+import { Pins } from './Session';
 import { cellBoxes, setCell } from '../model/table';
 import { shiftRuns, styleRange } from '../model/runs';
 import type { RunStyle } from '../model/types';
@@ -325,7 +326,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
-    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
+    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .pin-wrap, .votes, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
     const down = (e: PointerEvent) => {
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
@@ -454,6 +455,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       <canvas ref={over} />
       <TextEditor />
       <CellEditor />
+      <Pins />
       <ShapeSuggestion />
       <EmptyHint />
       <QuickAdd />
