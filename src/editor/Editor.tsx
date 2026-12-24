@@ -1,3 +1,4 @@
+import { insertTable } from '../store/editor';
 import { fromDrawio, toDrawio } from '../export/drawio';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml } from '../export/exporter';
@@ -21,7 +22,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, FileUp, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -381,6 +382,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('Create', 'Insert table', () => insertTable(undefined, viewCenter()), undefined, 'grid rows columns spreadsheet');
     add('Create', 'Diagram from text', () => setSmart('text'), undefined, 'flowchart mind map outline generate');
     add('Create', 'Colour ideas', () => setSmart('colours'), undefined, 'palette suggest harmony');
     add('File', 'Import draw.io diagram', () => drawioPick.current?.click(), undefined, 'diagrams.net xml');
@@ -492,6 +494,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
+          <Item icon={Table} label="Insert table" onClick={() => insertTable(undefined, viewCenter())} />
           <Item icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
           <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
           <Item icon={FileUp} label="Import draw.io diagram" onClick={() => drawioPick.current?.click()} />

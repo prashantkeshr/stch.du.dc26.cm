@@ -11,7 +11,7 @@ function box(o: Obj, origin: Obj): string {
 }
 
 const CSS_SHAPES = ['rect', 'ellipse', 'text'];
-const simple = (o: Obj) => CSS_SHAPES.includes(o.type) && !o.shape && !o.curve && !o.text?.runs && !o.gradient && !o.blur && !o.blend;
+const simple = (o: Obj) => CSS_SHAPES.includes(o.type) && !o.shape && !o.curve && !o.table && !o.rough && !o.text?.runs && !o.gradient && !o.blur && !o.blend;
 
 /** `svg` draws one object as SVG for anything CSS cannot express. */
 export function toHtml(page: Page, frameIds: string[], svg: (o: Obj) => string): string {

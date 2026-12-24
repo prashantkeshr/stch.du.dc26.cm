@@ -557,3 +557,22 @@ test.describe('fonts', () => {
     expect(svg).toMatch(/font-weight="700"[^>]*>big/);
   });
 });
+
+test.describe('tables and sketch look', () => {
+  test('inserts a table, types in cells and pastes data', async ({ page }) => {
+    await newCanvas(page);
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    await page.getByRole('menuitem', { name: 'Insert table' }).click();
+    const panel = page.locator('.inspector');
+    await expect(panel.getByRole('heading', { name: 'Table', exact: true }).first()).toBeVisible();
+    const b = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+    await page.getByLabel('Cell 2, 2').fill('Middle');
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Cell 2, 3')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await panel.getByLabel('Paste table data').fill('a,b\n1,2');
+    await expect(panel.getByLabel(/^Rows/)).toHaveValue('2');
+    await page.keyboard.press('Tab');
+  });
+});

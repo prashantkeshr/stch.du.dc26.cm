@@ -99,6 +99,10 @@ export interface Obj {
   fillToken?: string;
   /** prototype: frame shown when this is clicked */
   link?: string;
+  /** rect only: a grid of words */
+  table?: { cells: string[][]; header: boolean };
+  /** outline drawn with a hand-drawn wobble */
+  rough?: boolean;
   /** image only */
   adjust?: Adjust;
   /** image only: visible part, as fractions of the original */

@@ -29,7 +29,7 @@ export function glyphsAlong(line: Point[], widths: number[]): Glyph[] {
 
 export const curvePoints = (o: Obj): Point[] => (o.curve ?? []).map(([u, v]) => ({ x: o.x + u * o.width, y: o.y + v * o.height }));
 
-function outlineOf(o: Obj): Point[] | null {
+export function outlineOf(o: Obj): Point[] | null {
   const turn = (pts: Point[]) => pts.map((p) => rotate(p, center(o), o.rotation));
   if (o.type === 'line' || o.type === 'arrow' || o.type === 'path' || o.type === 'connector') return turn(pathPoints(o));
   if (o.type === 'vector') return flattenPaths(worldPaths(o))[0] ?? null;

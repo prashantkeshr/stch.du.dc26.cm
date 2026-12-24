@@ -52,6 +52,43 @@ export const SHAPE_DEFS: Record<string, ShapeDef> = {
     },
   },
   class: { d: rect, label: 'compartments' },
+  // Business process
+  eventEnd: { label: 'below', d: (x, y, w, h) => oval(x + w / 2, y + h / 2, w / 2, h / 2) + oval(x + w / 2, y + h / 2, w / 2 - 3, h / 2 - 3) },
+  gatewayParallel: {
+    label: 'below',
+    d: (x, y, w, h) => poly([x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]) + line(x + w / 2, y + h * 0.28, x + w / 2, y + h * 0.72) + line(x + w * 0.28, y + h / 2, x + w * 0.72, y + h / 2),
+  },
+  gatewayExclusive: {
+    label: 'below',
+    d: (x, y, w, h) => poly([x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]) + line(x + w * 0.36, y + h * 0.36, x + w * 0.64, y + h * 0.64) + line(x + w * 0.64, y + h * 0.36, x + w * 0.36, y + h * 0.64),
+  },
+  pool: { d: (x, y, w, h) => rect(x, y, w, h) + line(x + Math.min(36, w / 6), y, x + Math.min(36, w / 6), y + h) },
+  // Cloud and infrastructure
+  queue: { d: (x, y, w, h) => rect(x, y, w, h) + [0.6, 0.73, 0.86].map((u) => line(x + w * u, y + h * 0.15, x + w * u, y + h * 0.85)).join('') },
+  bucket: {
+    label: 'below',
+    d: (x, y, w, h) => oval(x + w / 2, y + h * 0.12, w / 2, h * 0.12) + `M${P(x, y + h * 0.12)}L${P(x + w * 0.14, y + h)}L${P(x + w * 0.86, y + h)}L${P(x + w, y + h * 0.12)}`,
+  },
+  container: { d: (x, y, w, h) => rect(x, y, w, h) + Array.from({ length: 5 }, (_, i) => line(x + (w * (i + 1)) / 6, y + 6, x + (w * (i + 1)) / 6, y + h * 0.3)).join('') },
+  gear: {
+    label: 'below',
+    d: (x, y, w, h) => {
+      const cx = x + w / 2, cy = y + h / 2;
+      const p = Array.from({ length: 32 }, (_, i): [number, number] => {
+        const a = (i * Math.PI) / 16, r = i % 4 < 2 ? 0.5 : 0.38;
+        return [cx + Math.cos(a) * w * r, cy + Math.sin(a) * h * r];
+      });
+      return poly(...p) + oval(cx, cy, w * 0.14, h * 0.14);
+    },
+  },
+  // Floor plan (seen from above)
+  door: { d: (x, y, w, h) => line(x, y + h, x, y) + `M${P(x, y)}A${n(w)} ${n(h)} 0 0 1 ${P(x + w, y + h)}` + line(x, y + h, x + w, y + h) },
+  window: { d: (x, y, w, h) => rect(x, y, w, h) + line(x, y + h / 2, x + w, y + h / 2) },
+  stairs: { d: (x, y, w, h) => rect(x, y, w, h) + Array.from({ length: 7 }, (_, i) => line(x + (w * (i + 1)) / 8, y, x + (w * (i + 1)) / 8, y + h)).join('') },
+  bed: { d: (x, y, w, h) => rect(x, y, w, h) + rect(x + w * 0.1, y + h * 0.06, w * 0.34, h * 0.16) + rect(x + w * 0.56, y + h * 0.06, w * 0.34, h * 0.16) + line(x, y + h * 0.3, x + w, y + h * 0.3) },
+  sofa: { d: (x, y, w, h) => rect(x, y, w, h) + rect(x + w * 0.08, y + h * 0.28, w * 0.84, h * 0.72) + line(x + w / 2, y + h * 0.28, x + w / 2, y + h) },
+  chairs: { d: (x, y, w, h) => rect(x + w * 0.18, y + h * 0.18, w * 0.64, h * 0.64) + rect(x + w * 0.35, y, w * 0.3, h * 0.12) + rect(x + w * 0.35, y + h * 0.88, w * 0.3, h * 0.12) + rect(x, y + h * 0.35, w * 0.12, h * 0.3) + rect(x + w * 0.88, y + h * 0.35, w * 0.12, h * 0.3) },
+  bath: { d: (x, y, w, h) => rect(x, y, w, h) + oval(x + w / 2, y + h / 2, w * 0.42, h * 0.36) },
   server: {
     label: 'below',
     d: (x, y, w, h) => [0, 1, 2].map((i) => rect(x, y + (i * h) / 3, w, h / 3 - 4) + oval(x + w - 10, y + (i * h) / 3 + h / 6 - 2, 2.5)).join(''),

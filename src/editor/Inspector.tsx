@@ -17,6 +17,7 @@ import { SWATCHES } from './Overlays';
 import { AutoLayoutPanel, LinkPanel, StylesPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
+import { parseRows, resizeTable, tableObject } from '../model/table';
 import { BLENDS } from '../model/types';
 import { applyShape, bendTextOntoPath, maskSelection, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
 import { isMind } from '../model/mind';
@@ -168,6 +169,12 @@ export function Inspector() {
       )}
       <ComponentPanel sel={sel} />
       {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
+      {sel.length === 1 && first.table && <TablePanel o={first} />}
+      {sel.every((o) => ['rect', 'ellipse', 'polygon', 'star', 'vector', 'line', 'arrow'].includes(o.type) && !o.shape && !o.table) && (
+        <section>
+          <label className="check"><input type="checkbox" checked={!!first.rough} onChange={(e) => commit(ids, () => ({ rough: e.target.checked || undefined }))} />Hand-drawn outline</label>
+        </section>
+      )}
       {sel.length === 1 && first.type === 'frame' && <AutoLayoutPanel o={first} />}
       {sel.length === 1 && !first.conn && <LinkPanel o={first} />}
       {hasPaint && !linear && !all(['image']) && <StylesPanel sel={sel} />}
@@ -542,5 +549,27 @@ function EraserPanel() {
         </label>
       </section>
     </div>
+  );
+}
+
+function TablePanel({ o }: { o: Obj }) {
+  const { cells, header } = o.table!;
+  const size = (rows: number, cols: number) => commit([o.id], (x) => { const t = resizeTable(x, rows, cols); return { table: t.table, width: t.width, height: t.height }; });
+  return (
+    <section>
+      <h3>Table</h3>
+      <div className="grid-2">
+        <NumberField label="Rows" min={1} max={200} value={cells.length} onChange={(v) => size(v, cells[0].length)} />
+        <NumberField label="Columns" min={1} max={30} value={cells[0].length} onChange={(v) => size(cells.length, v)} />
+      </div>
+      <label className="check"><input type="checkbox" checked={header} onChange={(e) => commit([o.id], (x) => ({ table: { ...x.table!, header: e.target.checked } }))} />First row is a heading</label>
+      <textarea className="source" rows={3} aria-label="Paste table data" placeholder="Paste cells from a spreadsheet or CSV to replace the table" value=""
+        onChange={(e) => {
+          if (!e.target.value.trim()) return;
+          const next = tableObject(0, 0, parseRows(e.target.value));
+          commit([o.id], (x) => ({ table: { ...next.table!, header: x.table!.header }, width: (x.width / x.table!.cells[0].length) * next.table!.cells[0].length, height: (x.height / x.table!.cells.length) * next.table!.cells.length }));
+        }} />
+      <p className="hint">Double-click a cell to type in it.</p>
+    </section>
   );
 }

@@ -1,3 +1,4 @@
+import { cellAt } from '../model/table';
 import { eraseStroke } from '../model/erase';
 import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
@@ -585,6 +586,9 @@ export function doubleClick(world: Point) {
     useEditor.setState({ entered: hit });
     const inner = hitTest(page, world, 4 / view.zoom, hit);
     if (inner) s().select([inner]);
+  } else if (o.table) {
+    const cell = cellAt(o, world);
+    if (cell && !o.locked) useEditor.setState({ cell: { id: o.id, row: cell[0], col: cell[1] }, selection: [hit] });
   } else if (o.type === 'text') useEditor.setState({ editing: o, selection: [hit] });
   else if (o.type === 'vector' && editPath(o.id)) return;
   else editLabel(o);

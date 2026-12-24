@@ -5,10 +5,12 @@ import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
 import { filterCss } from '../model/image';
-import { curvePoints, glyphsAlong } from '../model/textpath';
+import { curvePoints, glyphsAlong, outlineOf } from '../model/textpath';
+import { roughPath } from '../model/rough';
+import { cellBoxes } from '../model/table';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
-import { cssFont, LABEL_INK, labelBlocks, layoutLines, linePieces } from './text';
+import { cssFont, LABEL_INK, labelBlocks, layoutLines, linePieces, textHeight } from './text';
 
 export interface RenderEnv {
   image(assetId: string): CanvasImageSource | null;
@@ -161,6 +163,41 @@ function fillOf(ctx: CanvasRenderingContext2D, o: Obj): string | CanvasGradient 
   return paint;
 }
 
+/** The wobbly outline of a hand-drawn object, or null if it has a plain one. */
+function sketched(o: Obj): Path2D | null {
+  if (!o.rough || o.shape || !o.stroke?.width) return null;
+  const line = outlineOf({ ...o, rotation: 0 });
+  return line ? new Path2D(roughPath(line, o.id)) : null;
+}
+
+/** Grid lines, header shading and the words of a table. */
+function drawTable(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
+  const t = o.text!;
+  const cells = cellBoxes(o);
+  ctx.shadowColor = 'transparent';
+  if (o.table!.header) {
+    ctx.fillStyle = 'rgba(47,79,224,.08)';
+    for (const c of cells) if (!c.row) ctx.fillRect(c.x, c.y, c.width, c.height);
+  }
+  if (o.stroke?.width) {
+    ctx.strokeStyle = o.stroke.color;
+    ctx.lineWidth = o.stroke.width;
+    ctx.setLineDash([]);
+    for (const c of cells) ctx.strokeRect(c.x, c.y, c.width, c.height);
+  }
+  for (const c of cells) {
+    if (!c.content || env.hidden === `${o.id}:${c.row}:${c.col}`) continue;
+    const style = { ...t, content: c.content, runs: undefined, weight: o.table!.header && !c.row ? 700 : t.weight };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(c.x, c.y, c.width, c.height);
+    ctx.clip();
+    const height = textHeight(style, c.width - 12);
+    drawText(ctx, style, c.x + 6, c.y + Math.max(2, (c.height - height) / 2), c.width - 12, t.color ?? LABEL_INK);
+    ctx.restore();
+  }
+}
+
 function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   if (o.type === 'text') {
     if (env.hidden !== o.id && o.curve) return drawCurved(ctx, o);
@@ -213,14 +250,18 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
       ctx.fill();
       return;
     }
+    const wobbly = o.type !== 'path' ? sketched(o) : null;
     if (o.highlight) ctx.globalCompositeOperation = 'multiply';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = s.color;
     ctx.lineWidth = s.width;
     ctx.setLineDash(dash(s.dash, s.width));
-    strokePath(ctx, o);
-    ctx.stroke();
+    if (wobbly) ctx.stroke(wobbly);
+    else {
+      strokePath(ctx, o);
+      ctx.stroke();
+    }
     if (o.type === 'arrow') {
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -238,8 +279,11 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     ctx.lineWidth = s.width;
     ctx.lineCap = 'round';
     ctx.setLineDash(dash(s.dash, s.width));
-    ctx.stroke();
+    const wobbly = sketched(o);
+    if (wobbly) ctx.stroke(wobbly);
+    else ctx.stroke();
   }
+  if (o.table) return drawTable(ctx, o, env);
   drawLabel(ctx, o, env);
 }
 

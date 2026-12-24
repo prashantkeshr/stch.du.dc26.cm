@@ -61,6 +61,41 @@ export const LIBRARY: LibraryGroup[] = [
     ],
   },
   {
+    title: 'Business process (BPMN)',
+    items: [
+      item('bpmn-start', 'Start event', 48, 48, undefined, { fill: '#dcf5e6' }, 'ellipse'),
+      item('bpmn-end', 'End event', 48, 48, undefined, shape('eventEnd', { fill: '#fde0d8' })),
+      item('bpmn-task', 'Task', 140, 70, 'Task', { radius: 12, ...paper }),
+      item('bpmn-xor', 'Exclusive gateway', 60, 60, undefined, shape('gatewayExclusive', { fill: '#fdf0c2' })),
+      item('bpmn-and', 'Parallel gateway', 60, 60, undefined, shape('gatewayParallel', { fill: '#fdf0c2' })),
+      item('bpmn-pool', 'Pool or lane', 480, 140, undefined, shape('pool', paper)),
+    ],
+  },
+  {
+    title: 'Cloud and infrastructure',
+    items: [
+      item('queue', 'Queue', 150, 60, 'Queue', shape('queue')),
+      item('bucket', 'Object store', 70, 76, 'Files', shape('bucket')),
+      item('container', 'Container', 140, 80, 'Container', shape('container')),
+      item('service', 'Service', 70, 70, 'Service', shape('gear')),
+      item('region', 'Region', 360, 240, undefined, { fill: '#ffffff', radius: 14, stroke: { color: '#8a8f9e', width: 1.5, dash: 'dashed' } }),
+    ],
+  },
+  {
+    title: 'Floor plan',
+    items: [
+      item('wall', 'Wall', 240, 14, undefined, { fill: '#3a3d46', stroke: null }),
+      item('room', 'Room', 240, 180, undefined, { ...paper, stroke: { color: '#3a3d46', width: 6, dash: 'solid' } }),
+      item('door', 'Door', 60, 60, undefined, shape('door', paper)),
+      item('window', 'Window', 100, 14, undefined, shape('window', paper)),
+      item('stairs', 'Stairs', 160, 70, undefined, shape('stairs', paper)),
+      item('bed', 'Bed', 110, 140, undefined, shape('bed', paper)),
+      item('sofa', 'Sofa', 150, 66, undefined, shape('sofa', paper)),
+      item('table-chairs', 'Table and chairs', 110, 110, undefined, shape('chairs', paper)),
+      item('bath', 'Bath', 140, 70, undefined, shape('bath', paper)),
+    ],
+  },
+  {
     title: 'Mind map and organisation',
     items: [
       item('topic', 'Topic', 150, 44, 'Topic', { radius: 22, fill: '#eef1fd', meta: { mind: true } }),

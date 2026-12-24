@@ -8,6 +8,7 @@ import { recognize, shapeFrom, SHAPE_NAMES } from '../model/recognize';
 import { pathPoints } from '../model/geometry';
 import { layered, radial, tree } from '../model/layout';
 import { applyAutoLayout } from '../model/autolayout';
+import { tableObject } from '../model/table';
 import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
@@ -52,6 +53,8 @@ interface State {
   pen: Pen;
   /** draft of the text object open in the on-canvas editor */
   editing: Obj | null;
+  /** table cell open for typing */
+  cell: { id: string; row: number; col: number } | null;
   suggestion: Suggestion | null;
   /** vector object whose nodes are being edited */
   nodes: { id: string; sel: [number, number] | null } | null;
@@ -104,10 +107,11 @@ export const useEditor = create<State>((set, get) => ({
   prefs: load<Prefs>('dsketch:prefs', { grid: true, snap: true, rulers: true, minimap: true }),
   pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5, brush: 'pen', assist: 'suggest' }),
   editing: null,
+  cell: null,
   suggestion: null,
   nodes: null,
 
-  open: (doc) => set({ doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, suggestion: null, nodes: null, tool: 'select' }),
+  open: (doc) => set({ cell: null, doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, suggestion: null, nodes: null, tool: 'select' }),
   page: () => activePage(get().doc),
 
   commit: (fn) => get().commitDoc((d) => onPage(d, fn)),
@@ -378,4 +382,14 @@ export function bendTextOntoPath(): boolean {
   s().commit(() => next);
   s().select([text!]);
   return true;
+}
+
+export function insertTable(cells: string[][] | undefined, at: { x: number; y: number }) {
+  const made = tableObject(0, 0, cells);
+  made.x = Math.round(at.x - made.width / 2);
+  made.y = Math.round(at.y - made.height / 2);
+  s().commit((p) => cmd.addObj(p, made));
+  s().setTool('select');
+  s().select([made.id]);
+  releaseFocus();
 }

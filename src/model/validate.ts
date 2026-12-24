@@ -2,6 +2,7 @@ import { createObj, textStyle, uid } from './factory';
 import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
 import { ADJUSTMENTS } from './image';
+import { MAX_COLS, MAX_ROWS } from './table';
 import { BLENDS, SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
 const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
@@ -134,6 +135,12 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.blur === 'number') o.blur = num(raw.blur, 0, 0, 100);
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
+  if (raw.rough === true) o.rough = true;
+  if (type === 'rect' && isObj(raw.table) && Array.isArray(raw.table.cells)) {
+    const rows = raw.table.cells.slice(0, MAX_ROWS).filter(Array.isArray) as unknown[][];
+    const cols = Math.min(MAX_COLS, Math.max(1, ...rows.map((r) => r.length)));
+    if (rows.length) o.table = { header: raw.table.header === true, cells: rows.map((r) => Array.from({ length: cols }, (_, i) => str(r[i], '', 2000))) };
+  }
   if (typeof raw.fillToken === 'string') o.fillToken = raw.fillToken;
   if (typeof raw.link === 'string') o.link = raw.link;
   if (type === 'frame' && isObj(raw.layout)) {

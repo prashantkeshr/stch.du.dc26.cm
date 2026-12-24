@@ -5,10 +5,12 @@ import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
 import { filterCss } from '../model/image';
-import { curvePoints, glyphsAlong } from '../model/textpath';
+import { curvePoints, glyphsAlong, outlineOf } from '../model/textpath';
+import { roughPath } from '../model/rough';
+import { cellBoxes } from '../model/table';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
-import { LABEL_INK, labelBlocks, layoutLines, linePieces, type Measure } from '../render/text';
+import { LABEL_INK, labelBlocks, layoutLines, layoutText, linePieces, type Measure } from '../render/text';
 import type { TextStyle } from '../model/types';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -75,14 +77,39 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   };
 
   const label = (o: Obj) => {
-    if (!o.text?.content || o.type === 'text' || o.type === 'connector') return '';
+    if (!o.text?.content || o.table || o.type === 'text' || o.type === 'connector') return '';
     const { blocks, rules } = labelBlocks(o, opt.measure(o.text));
     const ink = o.text.color ?? LABEL_INK;
     const lines = o.stroke ? rules.map((y) => `<line x1="${n(o.x)}" y1="${n(y)}" x2="${n(o.x + o.width)}" y2="${n(y)}" stroke="${esc(o.stroke!.color)}" stroke-width="${o.stroke!.width}"/>`).join('') : '';
     return lines + blocks.map((b) => textSvg(b.style, b.x, b.y, b.width, ink)).join('');
   };
 
-  const shape = (o: Obj): string => {
+  const tableSvg = (o: Obj) => {
+    const t = o.text!;
+    const cells = cellBoxes(o);
+    const box = (c: { x: number; y: number; width: number; height: number }) => `x="${n(c.x)}" y="${n(c.y)}" width="${n(c.width)}" height="${n(c.height)}"`;
+    return `<rect ${rectAttrs(o)}${paint(o, true)}/>` + cells.map((c) => {
+      const head = o.table!.header && !c.row;
+      const style = { ...t, content: c.content, runs: undefined, weight: head ? 700 : t.weight };
+      const height = layoutText(style, c.width - 12, opt.measure(style)).length * t.size * t.lineHeight;
+      return `<rect ${box(c)} fill="${head ? 'rgba(47,79,224,.08)' : 'none'}"${o.stroke ? ` stroke="${esc(o.stroke.color)}" stroke-width="${n(o.stroke.width)}"` : ''}/>` +
+        (c.content ? textSvg(style, c.x + 6, c.y + Math.max(2, (c.height - height) / 2), c.width - 12, t.color ?? LABEL_INK) : '');
+    }).join('');
+  };
+
+  /** Fill as usual, outline as a wobble. */
+  const sketched = (o: Obj): string | null => {
+    if (!o.rough || o.shape || o.table || !o.stroke?.width || o.type === 'path') return null;
+    const line = outlineOf({ ...o, rotation: 0 });
+    if (!line) return null;
+    const solid = o.type === 'line' || o.type === 'arrow' ? '' : plainShape({ ...o, stroke: null });
+    const head = o.type === 'arrow' ? `<polyline points="${points(arrowHead(o))}"${paint(o, false)}/>` : '';
+    return `${solid}<path d="${roughPath(line, o.id)}"${paint(o, false)}/>${head}`;
+  };
+
+  const shape = (o: Obj): string => (o.table ? tableSvg(o) : sketched(o) ?? plainShape(o));
+
+  const plainShape = (o: Obj): string => {
     if (o.shape) return `<path d="${shapePath(o.shape, o.x, o.y, o.width, o.height)}"${paint(o, true)}/>`;
     switch (o.type) {
       case 'rect':

@@ -1,3 +1,4 @@
+import { cellBoxes, setCell } from '../model/table';
 import { shiftRuns, styleRange } from '../model/runs';
 import type { RunStyle } from '../model/types';
 import { loadFonts } from '../storage/fonts';
@@ -324,7 +325,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
-    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .run-bar, .floatbar, .quick-add, .tour');
+    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
     const down = (e: PointerEvent) => {
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
@@ -452,6 +453,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       <canvas ref={scene} />
       <canvas ref={over} />
       <TextEditor />
+      <CellEditor />
       <ShapeSuggestion />
       <EmptyHint />
       <QuickAdd />
@@ -570,6 +572,52 @@ function TextArea() {
       }}
     />
     </>
+  );
+}
+
+function CellEditor() {
+  const cell = useEditor((s) => s.cell);
+  return cell ? <CellInput key={`${cell.id}:${cell.row}:${cell.col}`} {...cell} /> : null;
+}
+
+/** Types into one table cell. Enter moves down, Tab across. */
+function CellInput({ id, row, col }: { id: string; row: number; col: number }) {
+  const o = useEditor((s) => s.page().objects[id]);
+  const view = useEditor((s) => s.view);
+  const [value, setValue] = useState(o?.table?.cells[row]?.[col] ?? '');
+  const done = useRef(false);
+  if (!o?.table) return null;
+  const box = cellBoxes(o).find((c) => c.row === row && c.col === col)!;
+  const finish = (next: [number, number] | null) => {
+    if (done.current) return;
+    done.current = true;
+    if (value !== o.table!.cells[row][col]) useEditor.getState().commit((p) => cmd.patch(p, [id], (x) => ({ table: setCell(x, row, col, value).table })));
+    const inside = next && o.table!.cells[next[0]]?.[next[1]] !== undefined;
+    useEditor.setState({ cell: inside ? { id, row: next[0], col: next[1] } : null });
+  };
+  return (
+    <input
+      autoFocus
+      aria-label={`Cell ${row + 1}, ${col + 1}`}
+      className="cell-editor"
+      value={value}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => finish(null)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') finish([row + 1, col]);
+        if (e.key === 'Escape') finish(null);
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const last = o.table!.cells[0].length - 1;
+          finish(e.shiftKey ? (col ? [row, col - 1] : [row - 1, last]) : col < last ? [row, col + 1] : [row + 1, 0]);
+        }
+      }}
+      style={{ left: (box.x - view.x) * view.zoom, top: (box.y - view.y) * view.zoom, width: box.width * view.zoom, height: box.height * view.zoom, font: cssFont({ ...o.text!, size: o.text!.size * view.zoom }) }}
+    />
   );
 }
 
