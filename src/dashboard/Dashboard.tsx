@@ -1,3 +1,4 @@
+import { backupAll, restoreBackup } from '../export/backup';
 import { useEffect, useRef, useState } from 'react';
 import {
   Copy, Download, FileUp, HardDrive, Keyboard, Monitor, Moon, MoreHorizontal, Pencil, Search, Sun, Tag, Trash2,
@@ -24,6 +25,7 @@ export function Dashboard({ onOpen, theme, setTheme }: {
   const [keys, setKeys] = useState(false);
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const restore = useRef<HTMLInputElement>(null);
 
   const refresh = () =>
     db.projects.toArray().then(setProjects, (e) => { setProjects([]); fail(new Error(`Local storage is unavailable: ${e.message}`)); })
@@ -44,6 +46,18 @@ export function Dashboard({ onOpen, theme, setTheme }: {
       await saveDoc(doc, 0, '', 'Imported');
       if (missing) toast(`Opened, but ${missing} image ${missing === 1 ? 'file was' : 'files were'} missing from the project.`);
       onOpen(doc.id);
+    } catch (e) { fail(e); }
+  };
+
+  const onBackup = async () => {
+    try { download(await backupAll(), `dhurta-sketch-backup-${new Date().toISOString().slice(0, 10)}.zip`); }
+    catch (e) { fail(e); }
+  };
+  const onRestore = async (f: File) => {
+    try {
+      const { restored, skipped } = await restoreBackup(f);
+      await refresh();
+      toast(`Restored ${restored} project${restored === 1 ? '' : 's'}${skipped ? `. ${skipped} already here or unreadable` : ''}.`);
     } catch (e) { fail(e); }
   };
 
@@ -131,6 +145,10 @@ export function Dashboard({ onOpen, theme, setTheme }: {
           {usage ? `${mb(usage.usage)} used of about ${mb(usage.quota)} available in this browser. ` : ''}
           Clearing site data deletes projects, so download copies you care about.
         </span>
+        <span className="spacer" />
+        <button type="button" className="btn" onClick={() => void onBackup()}>Back up all</button>
+        <button type="button" className="btn" onClick={() => restore.current?.click()}>Restore backup</button>
+        <input ref={restore} type="file" hidden accept=".zip,application/zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onRestore(f); e.target.value = ''; }} />
       </footer>
 
       {menu && (

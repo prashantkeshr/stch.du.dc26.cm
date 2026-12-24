@@ -241,3 +241,16 @@ dialog.palette { width: min(520px, calc(100vw - 24px)); margin: 12vh auto auto; 
 .palette li small { color: var(--muted); font-size: 11px; }
 .palette .hint { padding: 0 16px 14px; }
 @media (pointer: coarse) { .empty-hint .keys { display: none; } .empty-hint .touch { display: block; } .quick-add { width: 30px; height: 30px; } }
+
+.lib-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); color: inherit; font: inherit; }
+.lib-cell { position: relative; display: grid; }
+.fav { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.lib-cell:hover .fav, .fav:focus-visible, .fav.on { opacity: 1; }
+.fav.on { color: var(--ink); }
+.fav.on svg { fill: currentColor; }
+@media (pointer: coarse) { .fav { opacity: 1; width: 26px; height: 26px; } }
+.swatch.dropper { display: grid; place-items: center; }
+.key-btn { min-width: 28px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--raise); color: inherit; font: 11px ui-monospace, monospace; cursor: pointer; }
+.key-btn.waiting { border-color: var(--ink); color: var(--ink); }
+.dashboard footer .spacer { flex: 1; }
+.dashboard footer .btn { flex: none; }

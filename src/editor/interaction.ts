@@ -16,10 +16,11 @@ const UNIT: Record<string, Point> = {
   se: { x: 1, y: 1 }, s: { x: 0.5, y: 1 }, sw: { x: 0, y: 1 }, w: { x: 0, y: 0.5 },
 };
 
+import { spacingSnap, type Mark } from '../model/spacing';
 export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
 /** Transient visuals drawn on the overlay canvas. */
-export const overlay: { guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; draw: () => void } = {
-  guides: [], marquee: null, lasso: [], hover: null, anchors: null, draw: () => {},
+export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; draw: () => void } = {
+  marks: [], guides: [], marquee: null, lasso: [], hover: null, anchors: null, draw: () => {},
 };
 
 export interface Frame {
@@ -149,6 +150,9 @@ function moveDrag(start: Ptr, duplicate: boolean): Drag {
   const page = s().page();
   const from = selectionBounds(page, ids)!;
   const exclude = new Set(ids.flatMap((i) => [i, ...ancestors(page, i).map((a) => a.id)]));
+  // Neighbours that equal spacing is measured against: siblings of what is being dragged.
+  const siblings = page.objects[ids[0]].parentId ? page.objects[page.objects[ids[0]].parentId!].children! : page.order;
+  const others = siblings.filter((i) => !exclude.has(i) && page.objects[i]?.visible && !page.objects[i].conn).map((i) => boundsOf(page, i));
   let moved = false;
   let delta = { x: 0, y: 0 };
   return {
@@ -160,10 +164,20 @@ function moveDrag(start: Ptr, duplicate: boolean): Drag {
       const snap = snapBox(page, { ...from, x: from.x + dx, y: from.y + dy }, exclude, s().view.zoom);
       delta = { x: dx + snap.dx, y: dy + snap.dy };
       overlay.guides = snap.guides;
+      // Equal spacing applies on an axis where nothing lined up by edge or centre.
+      overlay.marks = [];
+      if (useEditor.getState().prefs.snap) {
+        const even = spacingSnap({ ...from, x: from.x + delta.x, y: from.y + delta.y }, others, 6 / s().view.zoom);
+        const free = (axis: 'x' | 'y') => !snap.guides.some((g) => g.axis === axis);
+        if (free('x')) delta.x += even.dx;
+        if (free('y')) delta.y += even.dy;
+        overlay.marks = even.marks.filter((m) => free(m.y1 === m.y2 ? 'x' : 'y'));
+      }
       s().preview(() => cmd.move(page, ids, delta.x, delta.y));
     },
     up: () => {
       overlay.guides = [];
+      overlay.marks = [];
       if (!moved && !duplicate) return s().cancel();
       if (moved) s().preview(() => adoptByFrames(cmd.move(page, ids, delta.x, delta.y), ids));
       s().end();

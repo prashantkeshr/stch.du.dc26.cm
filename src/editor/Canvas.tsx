@@ -8,7 +8,8 @@ import { anchor, midpoint, SIDES } from '../model/connect';
 import { SHAPE_DEFS } from '../model/shapes';
 import { getImage, onImageReady } from '../storage/assets';
 import * as cmd from '../store/commands';
-import { applyShape, useEditor } from '../store/editor';
+import { applyShape, insertItem, useEditor } from '../store/editor';
+import { ITEM_TYPE, libraryItem } from '../model/library';
 import { worldPaths, type WPath } from '../model/path';
 import { finishPen, pen } from './vectorTools';
 import { EmptyHint, QuickAdd, SelectionBar } from './Overlays';
@@ -189,6 +190,13 @@ function paintOverlay(canvas: HTMLCanvasElement) {
   ctx.strokeStyle = GUIDE;
   for (const g of overlay.guides)
     poly(g.axis === 'x' ? [{ x: g.at, y: g.from }, { x: g.at, y: g.to }] : [{ x: g.from, y: g.at }, { x: g.to, y: g.at }], false);
+  for (const m of overlay.marks) {
+    // A bar with end ticks across each equal gap.
+    const vertical = m.x1 === m.x2;
+    for (const [a, b] of [[{ x: m.x1, y: m.y1 }, { x: m.x2, y: m.y2 }], ...[[m.x1, m.y1], [m.x2, m.y2]].map(([x, y]) => [
+      { x: x - (vertical ? 4 / k : 0), y: y - (vertical ? 0 : 4 / k) }, { x: x + (vertical ? 4 / k : 0), y: y + (vertical ? 0 : 4 / k) },
+    ])]) poly([a, b], false);
+  }
   if (prefs.rulers) paintRulers(ctx);
 }
 
@@ -397,7 +405,9 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
     const drop = (e: DragEvent) => {
       e.preventDefault();
-      if (e.dataTransfer?.files.length) onFiles([...e.dataTransfer.files], world(local(e)));
+      if (e.dataTransfer?.files.length) return onFiles([...e.dataTransfer.files], world(local(e)));
+      const item = libraryItem(e.dataTransfer?.getData(ITEM_TYPE) ?? '');
+      if (item) insertItem(item, world(local(e)));
     };
     const over_ = (e: DragEvent) => e.preventDefault();
 

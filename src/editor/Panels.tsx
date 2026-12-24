@@ -5,7 +5,7 @@ import {
   Minus, PenLine, Plus, Spline, PenTool, Search, Square, Star, Triangle, Type, X, type LucideIcon,
 } from 'lucide-react';
 import { pageBounds } from '../model/tree';
-import { LIBRARY, type LibraryItem } from '../model/library';
+import { ITEM_TYPE, LIBRARY, libraryItem, type LibraryItem } from '../model/library';
 import { SHAPE_DEFS, shapePath } from '../model/shapes';
 import type { ObjType } from '../model/types';
 import { browse, CHUNKS, search, type Media, type MediaType } from '../media/senses';
@@ -295,9 +295,27 @@ function Preview({ item }: { item: LibraryItem }) {
   );
 }
 
+/** A list of ids kept in this browser. */
+const stored = (key: string): string[] => {
+  try { const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string') : []; }
+  catch { return []; }
+};
+
 export function LibraryPanel({ onInsert, onComponent }: { onInsert: (item: LibraryItem) => void; onComponent: (id: string) => void }) {
   const page = useEditor((s) => s.page());
   const components = useMemo(() => Object.values(page.objects).filter((o) => o.component), [page]);
+  const [query, setQuery] = useState('');
+  const [favourites, setFavourites] = useState(() => stored('dsketch:fav'));
+  const [recent, setRecent] = useState(() => stored('dsketch:recent-shapes'));
+  const keep = (key: string, ids: string[]) => { localStorage.setItem(key, JSON.stringify(ids)); return ids; };
+  const toggle = (id: string) => setFavourites(keep('dsketch:fav', favourites.includes(id) ? favourites.filter((i) => i !== id) : [...favourites, id]));
+  const remember = (id: string) => setRecent(keep('dsketch:recent-shapes', [id, ...recent.filter((i) => i !== id)].slice(0, 6)));
+  const pick = (title: string, ids: string[]) => ({ title, items: ids.map(libraryItem).filter(Boolean) });
+  const q = query.trim().toLowerCase();
+  const groups = (q
+    ? LIBRARY.map((g) => ({ title: g.title, items: g.items.filter((i) => `${i.name} ${g.title}`.toLowerCase().includes(q)) }))
+    : [pick('Favourites', favourites), pick('Recently used', recent), ...LIBRARY]
+  ).filter((g) => g.items.length);
   return (
     <div className="panel-scroll library">
       <section>
@@ -307,19 +325,28 @@ export function LibraryPanel({ onInsert, onComponent }: { onInsert: (item: Libra
         ))}
         {!components.length && <p className="hint">Select objects and choose “Create component” to reuse them.</p>}
       </section>
-      {LIBRARY.map((group) => (
+      <input className="lib-search" type="search" aria-label="Search shapes" placeholder="Search shapes" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {groups.map((group) => (
         <section key={group.title}>
           <h3>{group.title}</h3>
           <div className="lib-grid">
             {group.items.map((item) => (
-              <button type="button" key={item.id} onClick={() => onInsert(item)} title={`Add ${item.name.toLowerCase()}`}>
-                <Preview item={item} />
-                <span>{item.name}</span>
-              </button>
+              <div className="lib-cell" key={item.id}>
+                <button type="button" draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_TYPE, item.id)}
+                  onClick={() => { remember(item.id); onInsert(item); }} title={`Add ${item.name.toLowerCase()}, or drag it onto the canvas`}>
+                  <Preview item={item} />
+                  <span>{item.name}</span>
+                </button>
+                <button type="button" className={`fav${favourites.includes(item.id) ? ' on' : ''}`} aria-pressed={favourites.includes(item.id)}
+                  aria-label={`Favourite ${item.name}`} title="Favourite" onClick={() => toggle(item.id)}>
+                  <Star size={11} aria-hidden />
+                </button>
+              </div>
             ))}
           </div>
         </section>
       ))}
+      {!groups.length && <p className="hint">No shape matches “{query}”.</p>}
       <p className="hint">Join items with the Connector tool (C).</p>
     </div>
   );

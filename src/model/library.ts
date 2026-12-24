@@ -71,6 +71,8 @@ export const LIBRARY: LibraryGroup[] = [
 ];
 
 export const libraryItem = (id: string) => LIBRARY.flatMap((g) => g.items).find((i) => i.id === id)!;
+/** Drag-and-drop data type for a library item's id. */
+export const ITEM_TYPE = 'application/x-dsketch-item';
 
 export function libraryObject(i: LibraryItem, x: number, y: number, label = i.label): Obj {
   return createObj(i.type, {

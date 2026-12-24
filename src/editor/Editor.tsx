@@ -1,3 +1,5 @@
+import { assignKey, loadKeys, resetKeys, saveKeys, type Keys } from '../ui/keys';
+import { applyCopiedStyle, copyStyle, hasCopiedStyle } from '../store/editor';
 import { LIBRARY } from '../model/library';
 import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
 import { addPage, autoLayout, makeComponent, runBoolean } from '../store/editor';
@@ -13,7 +15,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, Lightbulb, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, Lightbulb, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -41,7 +43,7 @@ const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
-const KEY_TOOL = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [k.toLowerCase(), t]));
+const DEFAULT_KEYS: Keys = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [t, k]));
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 let internalClip: Clip | null = null;
@@ -218,6 +220,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         if (k === 'escape' || k === 'enter') return run(() => useEditor.setState({ nodes: null }));
         if ((k === 'delete' || k === 'backspace') && s.nodes.sel) return run(() => void deleteSelectedNode());
       }
+      // Style copy and paste, before the plain Ctrl combinations. `code` because Alt changes the character.
+      if ((e.ctrlKey || e.metaKey) && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) {
+        return run(() => { if (e.code === 'KeyV') applyCopiedStyle(); else if (copyStyle()) toast('Style copied.'); });
+      }
       if (e.ctrlKey || e.metaKey) {
         if (k === 'z') run(() => (e.shiftKey ? s.redo() : s.undo()));
         else if (k === 'y') run(s.redo);
@@ -254,7 +260,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         const movable = s.selection.filter((i) => !s.page().objects[i]?.locked);
         return run(() => s.commit((p) => cmd.move(p, movable, dx, dy)));
       }
-      if (!e.altKey && KEY_TOOL[k]) run(() => s.setTool(KEY_TOOL[k]));
+      const keys = loadKeys(DEFAULT_KEYS);
+      const picked = Object.keys(keys).find((t) => keys[t].toLowerCase() === k);
+      if (!e.altKey && picked) run(() => s.setTool(picked as Tool));
     };
     const onCopy = (e: ClipboardEvent) => {
       if (typing(e)) return;
@@ -312,7 +320,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     const list: Command[] = [];
     const add = (group: string, title: string, run: () => void, keys?: string, keywords?: string) =>
       list.push({ id: String(list.length), group, title, run, keys, keywords });
-    for (const [tool, , label, key] of TOOLS.flat()) add('Tool', label, () => useEditor.getState().setTool(tool), key);
+    for (const [tool, , label] of TOOLS.flat()) add('Tool', label, () => useEditor.getState().setTool(tool), loadKeys(DEFAULT_KEYS)[tool]);
     if (sel.length) {
       add('Selection', 'Duplicate selection', duplicateSelection, `${mod}D`, 'copy clone');
       add('Selection', 'Delete selection', deleteSelection, 'Del', 'remove erase');
@@ -322,6 +330,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       add('Selection', 'Send to back', () => orderSelection('back'), `${mod}[`, 'layer order');
       add('Selection', sel[0].locked ? 'Unlock' : 'Lock', () => toggleFlag('locked'));
       add('Selection', sel[0].visible ? 'Hide' : 'Show', () => toggleFlag('visible'));
+      add('Selection', 'Copy style', () => void copyStyle(), `${mod}Alt+C`, 'format painter');
+      if (hasCopiedStyle()) add('Selection', 'Paste style', applyCopiedStyle, `${mod}Alt+V`, 'format painter');
       add('Selection', 'Create component', () => { if (!makeComponent()) toast('Those objects cannot become a component.'); }, undefined, 'reuse symbol');
       if (booleanOperands(page, s.selection))
         for (const [op, label] of BOOLEAN_OPS) add('Combine', label, () => void runBoolean(op), undefined, 'boolean merge shapes');
@@ -401,8 +411,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <nav className="toolbar" aria-label="Tools">
         {TOOLS.map((group, i) => (
           <div className="tool-group" key={i}>
-            {group.map(([t, icon, label, key]) => (
-              <IconButton key={t} icon={icon} label={label} keys={key} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
+            {group.map(([t, icon, label]) => (
+              <IconButton key={t} icon={icon} label={label} keys={loadKeys(DEFAULT_KEYS)[t]} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
             ))}
           </div>
         ))}
@@ -482,6 +492,8 @@ function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: ()
           <Item icon={Copy} label="Copy" keys={`${mod}C`} onClick={onCopy} />
           <Item icon={CopyPlus} label="Duplicate" keys={`${mod}D`} onClick={duplicateSelection} />
           <Item icon={Trash2} label="Delete" keys="Del" onClick={deleteSelection} />
+          <Item icon={Paintbrush} label="Copy style" keys={`${mod}Alt+C`} onClick={copyStyle} />
+          <Item icon={PaintRoller} label="Paste style" keys={`${mod}Alt+V`} disabled={!hasCopiedStyle()} onClick={applyCopiedStyle} />
           <hr />
           <Item icon={BringToFront} label="Bring to front" keys={`${mod}]`} onClick={() => orderSelection('front')} />
           <Item icon={ArrowUp} label="Bring forward" keys="]" onClick={() => orderSelection('forward')} />
@@ -614,22 +626,48 @@ function HistoryDialog({ onClose, flush }: { onClose: () => void; flush: () => P
   );
 }
 
-export const SHORTCUTS: [string, string][] = [
-  ...TOOLS.flat().map(([, , label, key]): [string, string] => [label, key]),
+const shortcuts = (): [string, string][] => [
   ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, ${mod}+ / ${mod}−, pinch`],
   ['Zoom to 100% / fit / selection', `${mod}0, Shift+1, Shift+2`], ['Undo / redo', `${mod}Z, ${mod}Shift+Z`],
   ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'], ['Mind map: child / sibling', 'Tab / Enter'], ['Search all commands', `${mod}K`],
   ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text, label a shape', 'Double-click'], ['Pen: finish or close', 'Enter, or click the first point'], ['Edit nodes of a path', 'Double-click; Del removes'],
   ['Layer order', `[ ], with ${mod}for back / front`], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'],
   ['Save version', `${mod}S`], ['Export', `${mod}E`],
+  ['Copy / paste style', `${mod}Alt+C, ${mod}Alt+V`],
 ];
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const [keys, setKeys] = useState(() => loadKeys(DEFAULT_KEYS));
+  const [waiting, setWaiting] = useState<string | null>(null);
   return (
     <Dialog title="Keyboard shortcuts" onClose={onClose} wide>
+      <p className="hint">Press a tool’s key to change it. A key already in use swaps places.</p>
       <dl className="shortcuts">
-        {SHORTCUTS.map(([a, b]) => <div key={a + b}><dt>{a}</dt><dd><kbd>{b}</kbd></dd></div>)}
+        {TOOLS.flat().map(([tool, , label]) => (
+          <div key={tool}>
+            <dt>{label}</dt>
+            <dd>
+              <button type="button" className={`key-btn${waiting === tool ? ' waiting' : ''}`} aria-label={`Change key for ${label}`}
+                onClick={() => setWaiting(tool)} onBlur={() => setWaiting(null)}
+                onKeyDown={(e) => {
+                  if (waiting !== tool || e.key === 'Tab') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.key !== 'Escape') {
+                    const next = assignKey(keys, tool, e.key);
+                    setKeys(next);
+                    saveKeys(next);
+                  }
+                  setWaiting(null);
+                }}>
+                {waiting === tool ? 'Press a key' : keys[tool]}
+              </button>
+            </dd>
+          </div>
+        ))}
+        {shortcuts().map(([a, b]) => <div key={a + b}><dt>{a}</dt><dd><kbd>{b}</kbd></dd></div>)}
       </dl>
+      <button type="button" className="btn" onClick={() => { resetKeys(); setKeys(DEFAULT_KEYS); }}>Reset to default keys</button>
     </Dialog>
   );
 }

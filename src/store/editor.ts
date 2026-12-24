@@ -14,6 +14,7 @@ import { booleanOp, type BooleanOp } from '../model/boolean';
 import { createComponent, detach, instantiate, syncComponents } from '../model/components';
 import { toPath } from '../model/path';
 import { quickAdd, type Direction } from '../model/quickAdd';
+import { pasteStyle, styleOf, type Style } from '../model/style';
 import * as cmd from './commands';
 
 export type Tool =
@@ -343,4 +344,16 @@ export function quickAddShape(from: string, side: Direction): string | null {
   s().select([made.id]);
   releaseFocus();
   return made.id;
+}
+
+let copiedStyle: Style | null = null;
+export const hasCopiedStyle = () => !!copiedStyle;
+export function copyStyle() {
+  const o = s().page().objects[s().selection[0]];
+  if (o) copiedStyle = styleOf(o);
+  return !!o;
+}
+export function applyCopiedStyle() {
+  const style = copiedStyle, ids = s().selection;
+  if (style && ids.length) s().commit((p) => pasteStyle(p, ids, style));
 }

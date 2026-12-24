@@ -1,7 +1,7 @@
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, AlignLeft, AlignCenter, AlignRight,
-  FlipHorizontal2, FlipVertical2, Italic, Underline, Ban,
+  FlipHorizontal2, FlipVertical2, Italic, Underline, Ban, Pipette,
 } from 'lucide-react';
 import { FONTS } from '../model/factory';
 import { selectionBounds, topLevel } from '../model/tree';
@@ -24,10 +24,20 @@ import { PAPER } from './Canvas';
 
 const commit = (ids: string[], fn: (o: Obj) => Partial<Obj>) => useEditor.getState().commit((p) => cmd.patch(p, ids, fn));
 
+const RECENT = 'dsketch:recent-colours';
+function recentColours(): string[] {
+  try { const v: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)) : []; }
+  catch { return []; }
+}
+const rememberColour = (c: string) => localStorage.setItem(RECENT, JSON.stringify([c, ...recentColours().filter((x) => x !== c)].slice(0, 8)));
+
 export function ColorRow({ label, value, onChange, allowNone = true }: {
   label: string; value: string | null; onChange: (c: string | null) => void; allowNone?: boolean;
 }) {
   const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
+  const recent = recentColours().filter((c) => !SWATCHES.includes(c));
+  const choose = (c: string) => { rememberColour(c); onChange(c); };
+  const Dropper = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
   return (
     <div className="color-row">
       <span className="row-label">{label}</span>
@@ -48,8 +58,17 @@ export function ColorRow({ label, value, onChange, allowNone = true }: {
           aria-label={`${label}: custom colour`}
           title="Custom colour"
           defaultValue={hex}
-          onBlur={(e) => e.target.value !== hex && onChange(e.target.value)}
+          onBlur={(e) => e.target.value !== hex && choose(e.target.value)}
         />
+        {Dropper && (
+          <button type="button" className="swatch dropper" aria-label={`${label}: pick from screen`} title="Pick a colour from the screen"
+            onClick={() => { new Dropper().open().then((r) => choose(r.sRGBHex), () => {}); }}>
+            <Pipette size={11} aria-hidden />
+          </button>
+        )}
+        {recent.map((c) => (
+          <button key={c} type="button" className={`swatch${value === c ? ' on' : ''}`} style={{ background: c }} aria-label={`${label} recent ${c}`} title={`Recent ${c}`} onClick={() => choose(c)} />
+        ))}
       </div>
     </div>
   );

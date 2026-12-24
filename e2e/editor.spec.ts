@@ -101,7 +101,7 @@ test('media, every export format, and reopening a project file', async ({ page }
   const path = test.info().outputPath('project.dsketch.zip');
   await zip.saveAs(path);
   await page.getByRole('button', { name: 'All projects' }).click();
-  await page.locator('input[type=file]').setInputFiles(path);
+  await page.locator('input[accept=".json,.zip"]').setInputFiles(path);
   await expect(page.getByRole('button', { name: /leaf/i }).first()).toBeVisible();
 });
 
@@ -139,7 +139,7 @@ test('a 5,000 object project opens and pans quickly', async ({ page }) => {
   for (let i = 0; i < 5000; i++) objects[`o${i}`] = { type: 'rect', x: (i % 100) * 30, y: Math.floor(i / 100) * 30, width: 24, height: 24, fill: '#2f4fe0' };
   const file = { doc: { name: 'Big', pages: [{ id: 'p', objects, order: Object.keys(objects) }] } };
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles({ name: 'big.dsketch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await page.locator('input[accept=".json,.zip"]').setInputFiles({ name: 'big.dsketch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
   await expect(page.getByLabel('Drawing canvas')).toBeVisible();
   const frameMs = await page.evaluate(async () => {
     const host = document.querySelector('.canvas-host')!;
@@ -217,7 +217,7 @@ test('release 3: library shapes, routed connectors, auto layout and mind maps', 
   await library.getByRole('button', { name: 'Database' }).first().click();
   await library.getByRole('button', { name: 'Class', exact: true }).click();
 
-  await library.getByRole('button', { name: 'Topic' }).click();
+  await library.getByRole('button', { name: 'Topic', exact: true }).click();
   await page.locator('body').press('Tab');
   await page.getByLabel('Text content').fill('First idea');
   await page.keyboard.press('Escape');
@@ -370,5 +370,57 @@ test.describe('ease of use', () => {
     await page.getByRole('button', { name: 'Main menu' }).click();
     await page.getByRole('menuitem', { name: 'Show tips' }).click();
     await expect(tips).toContainText('1 of 4');
+  });
+});
+
+test.describe('more usability', () => {
+  test('drag a shape from the library, search it and favourite it', async ({ page }) => {
+    await newCanvas(page);
+    await page.getByRole('button', { name: 'Diagram shapes' }).click();
+    await page.getByRole('searchbox', { name: 'Search shapes' }).fill('datab');
+    await expect(page.getByTitle(/Add actor/)).toHaveCount(0);
+    await page.getByTitle(/Add database/).dragTo(page.getByLabel('Drawing canvas'), { targetPosition: { x: 200, y: 200 } });
+    await page.getByRole('button', { name: 'Favourite Database' }).click();
+    await page.getByRole('searchbox', { name: 'Search shapes' }).fill('');
+    await expect(page.locator('.library h3').first()).toHaveText('Components');
+    await expect(page.locator('.library h3').nth(1)).toHaveText('Favourites');
+    await page.getByRole('button', { name: 'Layers' }).click();
+    await expect(page.locator('.layer', { hasText: 'Database' })).toHaveCount(1);
+  });
+
+  test('copy a style and paste it, and rebind a tool key', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('r');
+    await drag(page, [120, 150], [220, 210]);
+    await page.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Fill colour' }).click();
+    await page.getByRole('button', { name: 'Fill #d64545' }).first().click();
+    await page.keyboard.press('Control+Alt+c');
+    await page.keyboard.press('o');
+    await drag(page, [320, 150], [420, 230]);
+    await page.keyboard.press('Control+Alt+v');
+    await expect(page.locator('.inspector .color-row').first().getByRole('button', { name: /#d64545/ })).toHaveClass(/on/);
+    await page.keyboard.press('?');
+    await page.getByRole('button', { name: 'Change key for Rectangle' }).click();
+    await page.keyboard.press('j');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('j');
+    await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('back up every project and restore it', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('r');
+    await drag(page, [120, 150], [220, 210]);
+    await saved(page);
+    await page.getByRole('button', { name: 'Dhurta Sketch: all projects' }).click();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Back up all' }).click()]);
+    const path = await file.path();
+    await page.evaluate(() => new Promise((done) => { const r = indexedDB.open('dhurta-sketch'); r.onsuccess = () => {
+      const tx = r.result.transaction(['projects', 'docs'], 'readwrite');
+      tx.objectStore('projects').clear(); tx.objectStore('docs').clear(); tx.oncomplete = () => { r.result.close(); done(null); };
+    }; }));
+    await page.reload();
+    await page.locator('input[accept=".zip,application/zip"]').setInputFiles(path);
+    await expect(page.getByText('Untitled canvas').first()).toBeVisible();
   });
 });
