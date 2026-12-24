@@ -2,11 +2,19 @@
 import { center, rotate, union } from '../model/geometry';
 import { createObj, uid } from '../model/factory';
 import { boundsOf, childrenOf, selectionBounds, topLevel, withDescendants } from '../model/tree';
+import { OVERRIDABLE } from '../model/components';
 import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
 
 export function patch(page: Page, ids: string[], fn: (o: Obj) => Partial<Obj>): Page {
   const objects = { ...page.objects };
-  for (const id of ids) if (objects[id]) objects[id] = { ...objects[id], ...fn(objects[id]) };
+  for (const id of ids) {
+    const o = objects[id];
+    if (!o) continue;
+    const change = fn(o);
+    // Appearance or wording changed on part of a linked copy stays that way.
+    const own = o.sourceId ? OVERRIDABLE.filter((k) => k in change) : [];
+    objects[id] = { ...o, ...change, ...(own.length ? { overrides: [...new Set([...(o.overrides ?? []), ...own])] } : {}) };
+  }
   return { ...page, objects };
 }
 

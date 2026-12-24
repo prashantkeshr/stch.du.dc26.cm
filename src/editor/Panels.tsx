@@ -295,9 +295,18 @@ function Preview({ item }: { item: LibraryItem }) {
   );
 }
 
-export function LibraryPanel({ onInsert }: { onInsert: (item: LibraryItem) => void }) {
+export function LibraryPanel({ onInsert, onComponent }: { onInsert: (item: LibraryItem) => void; onComponent: (id: string) => void }) {
+  const page = useEditor((s) => s.page());
+  const components = useMemo(() => Object.values(page.objects).filter((o) => o.component), [page]);
   return (
     <div className="panel-scroll library">
+      <section>
+        <h3>Components</h3>
+        {components.map((c) => (
+          <button type="button" className="btn" key={c.id} onClick={() => onComponent(c.id)} title="Add a linked copy">{c.name}</button>
+        ))}
+        {!components.length && <p className="hint">Select objects and choose “Create component” to reuse them.</p>}
+      </section>
       {LIBRARY.map((group) => (
         <section key={group.title}>
           <h3>{group.title}</h3>

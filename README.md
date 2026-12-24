@@ -45,22 +45,31 @@ the Pixabay Content License; the creator's name is kept with each image.
 ## Feature status
 
 **Completed**
-- Dashboard: sheet presets, 4 templates, search, sort, categories, rename, duplicate, delete, import, storage use
+- Dashboard: sheet presets, 11 templates, search, sort, categories, rename, duplicate, delete, import, storage use
 - Infinite canvas: pan, zoom, pinch, grid, rulers, minimap, multiple pages, frames (artboards)
 - Select, marquee, lasso, move, resize, rotate, group, lock, hide, layer order, align, distribute
 - Snapping and smart guides, context menu, keyboard shortcuts, clipboard, undo/redo (200 steps)
 - Rectangle (with radius), ellipse, polygon, star, line, arrow; fill, stroke, dashes, opacity, shadow
 - Text boxes: 9 fonts, weight, size, italic, underline, alignment, line height, tracking, bulleted and numbered lists
-- Pencil with stabiliser, highlighter, whole-object eraser (early Release 2)
+- Pencil with stabiliser; pen, pressure brush, calligraphy and marker; highlighter; whole-object eraser
+- Shape correction for lines, one-stroke arrows, circles, ellipses, rectangles, rounded rectangles,
+  triangles and diamonds: suggest, automatic or off; Undo returns the hand-drawn stroke
+- Sticky notes, and text inside any shape
+- Connectors that stay attached: straight, right-angle (routed around shapes) or curved; arrowheads and labels
+- Flowchart, UML, entity-relationship, network and organisation shape libraries
+- Mind maps (Tab adds a child, Enter a sibling) with balanced layout; layered auto layout in two directions
+- Pen tool with Bézier handles, node editing, convert shapes and strokes to paths
+- Linear and radial gradients; union, subtract, intersect and exclude that keep curves
+- Components with linked copies on the same page, colour and wording overrides, detach
 - Images: import PNG, JPEG, WebP, GIF, SVG; flip, resize, rotate, radius; Senses library
 - Autosave, two-tab conflict protection, version history, project JSON/ZIP
 - Export PNG, JPEG, WebP, SVG, PDF (page, selection, frame, all pages, all frames)
 - Light, dark and system themes; installable, works offline after the first visit
 
 **Planned** (in roadmap order)
-- R2: more brushes, pressure-varying width, partial eraser, shape recognition, sticky notes, attached connectors
-- R3: flowchart, UML, ER and network libraries, mind maps, routing, auto layout, draw.io XML
-- R4: pen and Bézier tool, node editing, gradients, blur, boolean operations, masks, text on path, components
+- R2 remainder: more brush types, partial eraser, recognising other polygons
+- R3 remainder: draw.io XML import and export, hand-placed connector bends, tree and radial layouts
+- R4 remainder: blur, masks, text on path, components shared across pages
 - R5: crop, adjustments, filters, blend modes, background removal, retouching
 - R6: auto layout, design tokens, prototype links and player, HTML/CSS export
 - R7: presentation mode, print options
@@ -74,7 +83,10 @@ the Pixabay Content License; the creator's name is kept with each image.
 - SVG export names fonts but does not embed them.
 - Imported SVG is placed as an image, not as editable paths.
 - Rich text styles apply to a whole text box, not to individual words.
-- Stroke pressure is recorded but not yet drawn as varying width.
+- Right-angle routing considers up to 40 nearby shapes and does not keep connectors apart from each other.
+- Boolean operations and node editing do not apply to diagram-library shapes, images or text.
+- A linked copy cannot be resized or rotated, and parts added, moved or deleted inside it revert to the main component.
+- Pressure brushes simulate pressure from speed when no stylus is used.
 - Resizing a multi-selection that contains rotated objects is approximate when stretched unevenly.
 - Pasting between projects does not carry images.
 - Shortcuts cannot be customised yet.

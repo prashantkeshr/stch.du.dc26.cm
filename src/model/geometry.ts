@@ -1,3 +1,4 @@
+import { flattenPaths, worldPaths } from './path';
 import type { Box, Obj, Point } from './types';
 
 export const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -105,7 +106,14 @@ export function hitObj(o: Obj, p: Point, tol: number): boolean {
   }
   const grown = { x: o.x - tol, y: o.y - tol, width: o.width + tol * 2, height: o.height + tol * 2 };
   if (!contains(grown, q)) return false;
-  if (o.type === 'text' || o.type === 'image' || o.type === 'frame' || o.type === 'group' || o.type === 'vector' || o.text) return true;
+  if (o.type === 'vector') {
+    // q is already unrotated, so test against the outline as if the object were too.
+    const paths = flattenPaths(worldPaths({ ...o, rotation: 0 }));
+    const inside = paths.filter((p) => inPolygon(q, p)).length % 2 === 1;
+    if (inside && (o.fill || o.gradient || o.text)) return true;
+    return paths.some((p) => p.some((a, i) => i > 0 && segmentDistance(q, p[i - 1], a) <= half));
+  }
+  if (o.type === 'text' || o.type === 'image' || o.type === 'frame' || o.type === 'group' || o.text) return true;
   let outline: Point[];
   if (o.type === 'ellipse') {
     const c = center(o);

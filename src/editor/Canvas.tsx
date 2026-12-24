@@ -9,7 +9,9 @@ import { SHAPE_DEFS } from '../model/shapes';
 import { getImage, onImageReady } from '../storage/assets';
 import * as cmd from '../store/commands';
 import { applyShape, useEditor } from '../store/editor';
-import { bindTarget, doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
+import { worldPaths, type WPath } from '../model/path';
+import { finishPen, pen } from './vectorTools';
+import { bindTarget, parentOf, doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
 
 export const RULER = 20;
 export const PAPER = '#fbfbfa';
@@ -54,6 +56,49 @@ function paintScene(canvas: HTMLCanvasElement) {
   }
 }
 
+/** Outlines, anchors and (for the chosen node) handles, in screen space. */
+function drawNodes(ctx: CanvasRenderingContext2D, paths: WPath[], sel: [number, number] | null, sc: (p: Point) => Point) {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = INK;
+  paths.forEach((path, i) => {
+    const count = path.closed ? path.nodes.length : path.nodes.length - 1;
+    ctx.beginPath();
+    if (path.nodes[0]) { const p = sc(path.nodes[0].p); ctx.moveTo(p.x, p.y); }
+    for (let k = 0; k < count; k++) {
+      const a = path.nodes[k], b = path.nodes[(k + 1) % path.nodes.length];
+      const c1 = sc(a.out ?? a.p), c2 = sc(b.in ?? b.p), end = sc(b.p);
+      ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y);
+    }
+    ctx.stroke();
+    path.nodes.forEach((n, k) => {
+      const chosen = sel?.[0] === i && sel[1] === k;
+      const p = sc(n.p);
+      if (chosen) {
+        for (const h of [n.in, n.out]) {
+          if (!h) continue;
+          const q = sc(h);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const fill = ctx.fillStyle;
+      ctx.fillStyle = chosen ? ctx.strokeStyle : '#ffffff';
+      ctx.fillRect(p.x - 3.5, p.y - 3.5, 7, 7);
+      ctx.strokeRect(p.x - 3.5, p.y - 3.5, 7, 7);
+      ctx.fillStyle = fill;
+    });
+  });
+  ctx.restore();
+}
+
 function paintOverlay(canvas: HTMLCanvasElement) {
   const { view, size, prefs, selection, tool, editing } = useEditor.getState();
   const page = useEditor.getState().page();
@@ -90,7 +135,13 @@ function paintOverlay(canvas: HTMLCanvasElement) {
       ctx.stroke();
     }
   }
-  const frame = !editing && (tool === 'select' || tool === 'lasso') ? selectionFrame(page, selection, k) : null;
+  const { nodes } = useEditor.getState();
+  const edited = nodes && selection[0] === nodes.id ? page.objects[nodes.id] : undefined;
+  if (edited) drawNodes(ctx, worldPaths(edited), nodes!.sel, sc);
+  if (tool === 'pen' && pen.nodes.length) {
+    drawNodes(ctx, [{ closed: false, nodes: pen.cursor ? [...pen.nodes, { p: pen.cursor }] : pen.nodes }], [0, pen.nodes.length - 1], sc);
+  }
+  const frame = !editing && !edited && (tool === 'select' || tool === 'lasso') ? selectionFrame(page, selection, k) : null;
   if (frame) {
     const locked = selection.some((i) => page.objects[i]?.locked);
     const line = frame.handles.some((h) => h.id === 'start');
@@ -203,10 +254,13 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       queued ||= requestAnimationFrame(flush);
     };
     overlay.draw = () => request(false);
+    pen.redraw = overlay.draw;
 
     const unsub = useEditor.subscribe((s, prev) => {
       const sceneChanged = s.doc !== prev.doc || s.view !== prev.view || s.prefs !== prev.prefs || s.editing !== prev.editing || s.size !== prev.size;
       request(sceneChanged);
+      // Picking another tool finishes an open pen outline.
+      if (prev.tool === 'pen' && s.tool !== 'pen' && pen.nodes.length) finishPen(false, parentOf, false);
     });
     const unsubImages = onImageReady(() => request(true));
     const fontsDone = () => request(true);
@@ -273,6 +327,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
     const moveEv = (e: PointerEvent) => {
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, local(e));
+      if (pen.nodes.length && useEditor.getState().tool === 'pen') {
+        pen.cursor = e.buttons ? null : world(local(e));
+        request(false);
+      }
       if (pinch && pointers.size === 2) {
         const [p, q] = [...pointers.values()];
         const dist = Math.hypot(p.x - q.x, p.y - q.y);
@@ -318,6 +376,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     const dbl = (e: MouseEvent) => {
       if (onControl(e)) return;
       if (useEditor.getState().tool === 'select') doubleClick(world(local(e)));
+      else if (useEditor.getState().tool === 'pen') finishPen(false, parentOf);
     };
     const menu = (e: MouseEvent) => {
       e.preventDefault();
@@ -355,6 +414,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     return () => {
       unsub();
       unsubImages();
+      pen.nodes = [];
       document.fonts.removeEventListener('loadingdone', fontsDone);
       ro.disconnect();
       cancelAnimationFrame(queued);

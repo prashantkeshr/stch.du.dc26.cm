@@ -236,3 +236,53 @@ test('release 3: library shapes, routed connectors, auto layout and mind maps', 
   await page.reload();
   await expect(objects(page)).toHaveCount(7);
 });
+
+test('release 4: pen, node editing, gradients, booleans and components', async ({ page }) => {
+  await newCanvas(page);
+  const click = async (x: number, y: number) => {
+    const b = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    await page.mouse.click(b.x + x, b.y + y);
+  };
+  await page.keyboard.press('b');
+  for (const [x, y] of [[100, 100], [220, 100], [220, 220]] as const) await click(x, y);
+  await click(100, 100);
+  await expect(page.locator('.layer', { hasText: 'Path 1' })).toHaveCount(1);
+  await expect(width(page)).toHaveValue('120');
+
+  await page.getByRole('button', { name: 'Edit nodes' }).click();
+  await drag(page, [220, 100], [300, 100]);
+  await expect(width(page)).toHaveValue('200');
+  await click(220, 220);
+  await page.keyboard.press('Delete');
+  await expect(width(page)).toHaveValue('200');
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('r');
+  await drag(page, [400, 100], [500, 200]);
+  await page.keyboard.press('o');
+  await drag(page, [450, 150], [550, 250]);
+  await page.locator('.layer .name', { hasText: 'Rectangle' }).click({ modifiers: ['Shift'] });
+  await page.getByRole('button', { name: 'Union' }).click();
+  await expect(page.locator('.layer', { hasText: 'Union' })).toHaveCount(1);
+  await expect(objects(page)).toHaveCount(2);
+  expect(Number(await width(page).inputValue())).toBeGreaterThan(130);
+
+  await page.getByLabel('Gradient type').selectOption('linear');
+  await page.getByRole('button', { name: 'Create component' }).click();
+  await page.getByRole('button', { name: 'Diagram shapes' }).click();
+  await page.getByRole('button', { name: 'Component 1', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Linked copy' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Format').selectOption('svg');
+  await page.getByLabel('Area').selectOption('page');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export SVG' }).click()]);
+  const svg = readFileSync(await file.path(), 'utf8');
+  expect(svg.match(/<linearGradient/g)?.length).toBe(2);
+
+  await saved(page);
+  await page.reload();
+  await expect(page.locator('.layer', { hasText: 'Component' }).first()).toBeVisible();
+});

@@ -1,6 +1,7 @@
 import { createObj, textStyle, uid } from './factory';
+import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
-import { SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
+import { SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
 const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
 
@@ -32,6 +33,14 @@ function cleanConn(raw: unknown): Conn {
     startHead: oneOf<Head>(c.startHead, HEADS, 'none'),
     endHead: oneOf<Head>(c.endHead, HEADS, 'none'),
   };
+}
+
+function cleanGradient(g: Raw): Gradient {
+  const stops = (Array.isArray(g.stops) ? g.stops : []).slice(0, 16).filter(isObj)
+    .map((s) => ({ at: Math.min(1, Math.max(0, num(s.at, 0))), color: safeColor(s.color, null) ?? '#000000' }))
+    .sort((a, b) => a.at - b.at);
+  while (stops.length < 2) stops.push({ at: stops.length, color: '#000000' });
+  return { type: oneOf<Gradient['type']>(g.type, ['linear', 'radial'], 'linear'), angle: num(g.angle, 0), stops };
 }
 
 function cleanPaths(raw: unknown): SubPath[] {
@@ -83,6 +92,11 @@ function cleanObj(raw: Raw, id: string): Obj {
       [num(p[0], 0), num(p[1], 0), num(p[2], 0.5, 0, 1)]);
   if (raw.highlight === true) o.highlight = true;
   if (typeof raw.shape === 'string' && Object.hasOwn(SHAPE_DEFS, raw.shape)) o.shape = raw.shape;
+  if (isObj(raw.gradient)) o.gradient = cleanGradient(raw.gradient);
+  if (raw.component === true) o.component = true;
+  if (typeof raw.instanceOf === 'string') o.instanceOf = raw.instanceOf;
+  if (typeof raw.sourceId === 'string') o.sourceId = raw.sourceId;
+  if (Array.isArray(raw.overrides)) o.overrides = raw.overrides.filter((k): k is string => (OVERRIDABLE as readonly unknown[]).includes(k));
   if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker'], 'pen');
   if (type === 'connector') o.conn = cleanConn(raw.conn);
   if (type === 'vector') o.paths = cleanPaths(raw.paths);

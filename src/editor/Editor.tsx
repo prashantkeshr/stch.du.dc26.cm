@@ -1,12 +1,14 @@
 import { isMind } from '../model/mind';
-import { growMind, insertItem } from '../store/editor';
+import { growMind, insertItem, insertInstance } from '../store/editor';
+import { deleteSelectedNode, finishPen, pen } from './vectorTools';
+import { parentOf } from './interaction';
 import { editLabel } from './interaction';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -32,7 +34,7 @@ const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['select', MousePointer2, 'Select', 'V'], ['lasso', Lasso, 'Lasso select', 'Q'], ['pan', Hand, 'Pan', 'H']],
   [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Object eraser', 'E']],
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
-  [['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
+  [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
 const KEY_TOOL = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [k.toLowerCase(), t]));
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
@@ -195,6 +197,15 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       const s = useEditor.getState();
       const k = e.key.toLowerCase();
       const run = (fn: () => void) => { e.preventDefault(); fn(); };
+      // Keys that belong to an outline being drawn or a node being edited.
+      if (s.tool === 'pen' && pen.nodes.length) {
+        if (k === 'enter' || k === 'escape') return run(() => finishPen(false, parentOf));
+        if (k === 'backspace' || k === 'delete' || ((e.ctrlKey || e.metaKey) && k === 'z')) return run(() => { pen.nodes = pen.nodes.slice(0, -1); pen.redraw(); });
+      }
+      if (s.nodes) {
+        if (k === 'escape' || k === 'enter') return run(() => useEditor.setState({ nodes: null }));
+        if ((k === 'delete' || k === 'backspace') && s.nodes.sel) return run(() => void deleteSelectedNode());
+      }
       if (e.ctrlKey || e.metaKey) {
         if (k === 'z') run(() => (e.shiftKey ? s.redo() : s.undo()));
         else if (k === 'y') run(s.redo);
@@ -343,7 +354,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <aside className="dock" aria-label={dockName}>
           <h3>{dockName}</h3>
           {dock === 'layers' ? <Layers /> : dock === 'media' ? <MediaPanel onInsert={addMedia} />
-            : <LibraryPanel onInsert={(item) => { insertItem(item, viewCenter()); if (innerWidth <= 900) setDock(null); }} />}
+            : <LibraryPanel onInsert={(item) => { insertItem(item, viewCenter()); if (innerWidth <= 900) setDock(null); }}
+              onComponent={(id) => { insertInstance(id, viewCenter()); if (innerWidth <= 900) setDock(null); }} />}
         </aside>
       )}
 
@@ -538,7 +550,7 @@ export const SHORTCUTS: [string, string][] = [
   ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, ${mod}+ / ${mod}−, pinch`],
   ['Zoom to 100% / fit / selection', `${mod}0, Shift+1, Shift+2`], ['Undo / redo', `${mod}Z, ${mod}Shift+Z`],
   ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'], ['Mind map: child / sibling', 'Tab / Enter'],
-  ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text, label a shape', 'Double-click'],
+  ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text, label a shape', 'Double-click'], ['Pen: finish or close', 'Enter, or click the first point'], ['Edit nodes of a path', 'Double-click; Del removes'],
   ['Layer order', `[ ], with ${mod}for back / front`], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'],
   ['Save version', `${mod}S`], ['Export', `${mod}E`],
 ];

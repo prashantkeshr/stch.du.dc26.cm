@@ -3,6 +3,7 @@ import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geom
 import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
+import { gradientLine, radialRadius } from '../model/gradient';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
 import { LABEL_INK, labelBlocks, layoutText, type Measure } from '../render/text';
@@ -28,7 +29,19 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       ? ` stroke="${esc(s.color)}" stroke-width="${n(s.width)}" stroke-linecap="round" stroke-linejoin="round"` +
         (s.dash === 'dashed' ? ` stroke-dasharray="${s.width * 4} ${s.width * 3}"` : s.dash === 'dotted' ? ` stroke-dasharray="0.01 ${s.width * 2.5}"` : '')
       : '';
-    return ` fill="${fill && o.fill ? esc(o.fill) : 'none'}"${stroke}`;
+    let value = fill && o.fill ? esc(o.fill) : 'none';
+    if (fill && o.gradient) {
+      const id = `g-${esc(o.id)}`;
+      const stops = o.gradient.stops.map((st) => `<stop offset="${n(st.at)}" stop-color="${esc(st.color)}"/>`).join('');
+      if (o.gradient.type === 'radial')
+        defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${n(o.x + o.width / 2)}" cy="${n(o.y + o.height / 2)}" r="${n(radialRadius(o))}">${stops}</radialGradient>`);
+      else {
+        const [a, b] = gradientLine(o, o.gradient.angle);
+        defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}">${stops}</linearGradient>`);
+      }
+      value = `url(#${id})`;
+    }
+    return ` fill="${value}"${stroke}`;
   };
   const rectAttrs = (o: Obj) =>
     `x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(o.height)}"` +

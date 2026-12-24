@@ -12,8 +12,12 @@ import { useEditor } from '../store/editor';
 import { IconButton, NumberField, toast } from '../ui/controls';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
-import { applyShape, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
+import { applyShape, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
 import { isMind } from '../model/mind';
+import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
+import { defaultGradient } from '../model/gradient';
+import { toPath } from '../model/path';
+import type { Gradient } from '../model/types';
 import type { Conn, Head } from '../model/types';
 import { PAPER } from './Canvas';
 
@@ -119,6 +123,25 @@ export function Inspector() {
         </section>
       )}
       {sel.filter((o) => !o.conn).length > 1 && <LayoutSection />}
+      {sel.every((o) => ['rect', 'ellipse', 'polygon', 'star', 'vector', 'frame'].includes(o.type)) && <GradientPanel o={first} ids={ids} />}
+      {booleanOperands(page, ids) && (
+        <section>
+          <h3>Combine shapes</h3>
+          <div className="row">
+            {BOOLEAN_OPS.map(([op, name]) => (
+              <button type="button" className="btn" key={op} onClick={() => {
+                runBoolean(op).then((ok) => { if (!ok) toast('Those shapes leave nothing to keep.'); }, () => toast('The shapes could not be combined.'));
+              }}>{name}</button>
+            ))}
+          </div>
+        </section>
+      )}
+      {sel.length === 1 && !first.locked && !first.sourceId && toPath(first) && (
+        <section>
+          <button type="button" className="btn" onClick={() => editPath(first.id)}>{first.type === 'vector' ? 'Edit nodes' : 'Convert to path'}</button>
+        </section>
+      )}
+      <ComponentPanel sel={sel} />
       {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
       {sel.length === 1 && first.type === 'path' && !first.highlight && (
         <section>
@@ -307,6 +330,60 @@ function PenPanel() {
         </label>
       </section>
     </div>
+  );
+}
+
+function ComponentPanel({ sel }: { sel: Obj[] }) {
+  const first = sel[0];
+  if (sel.length === 1 && first.instanceOf)
+    return (
+      <section>
+        <h3>Linked copy</h3>
+        <p className="hint">Follows its main component. Changes to colour or wording made here are kept.</p>
+        <button type="button" className="btn" onClick={() => detachInstance(first.id)}>Detach</button>
+      </section>
+    );
+  if (sel.length === 1 && first.component) return <section><h3>Main component</h3><p className="hint">Edits here update every linked copy. Add copies from the Diagram shapes panel.</p></section>;
+  if (sel.some((o) => o.sourceId || o.type === 'connector')) return null;
+  return <section><button type="button" className="btn" onClick={() => { if (!makeComponent()) toast('Those objects cannot become a component.'); }}>Create component</button></section>;
+}
+
+function GradientPanel({ o, ids }: { o: Obj; ids: string[] }) {
+  const g = o.gradient;
+  const set = (gradient: Gradient | undefined) => commit(ids, () => ({ gradient }));
+  const stop = (i: number, change: Partial<Gradient['stops'][number]>) =>
+    set({ ...g!, stops: g!.stops.map((s, k) => (k === i ? { ...s, ...change } : s)) });
+  return (
+    <section>
+      <h3>Gradient</h3>
+      <label className="field">
+        <span>Fill</span>
+        <select aria-label="Gradient type" value={g?.type ?? 'none'} onChange={(e) => {
+          const type = e.target.value as Gradient['type'] | 'none';
+          set(type === 'none' ? undefined : { ...(g ?? defaultGradient(o.fill ?? '#ffffff')), type });
+        }}>
+          <option value="none">Solid</option>
+          <option value="linear">Linear gradient</option>
+          <option value="radial">Radial gradient</option>
+        </select>
+      </label>
+      {g && (
+        <>
+          {g.type === 'linear' && <NumberField label="Angle °" value={g.angle} onChange={(angle) => set({ ...g, angle })} />}
+          {g.stops.map((s, i) => (
+            <div key={i}>
+              <ColorRow label={`Stop ${i + 1}`} value={s.color} allowNone={false} onChange={(color) => color && stop(i, { color })} />
+              <NumberField label="At %" value={Math.round(s.at * 100)} onChange={(v) => stop(i, { at: Math.min(100, Math.max(0, v)) / 100 })} />
+            </div>
+          ))}
+          <div className="row">
+            <button type="button" className="btn" disabled={g.stops.length >= 8}
+              onClick={() => set({ ...g, stops: [...g.stops, { at: 0.5, color: '#ffffff' }].sort((a, b) => a.at - b.at) })}>Add stop</button>
+            <button type="button" className="btn" disabled={g.stops.length <= 2} onClick={() => set({ ...g, stops: g.stops.slice(0, -1) })}>Remove stop</button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

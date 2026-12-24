@@ -34,6 +34,8 @@ export interface Conn { a: ConnEnd; b: ConnEnd; route: 'straight' | 'elbow' | 'c
 export interface PathNode { u: number; v: number; in?: [number, number]; out?: [number, number] }
 export interface SubPath { nodes: PathNode[]; closed: boolean }
 
+export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
+
 export interface Obj {
   id: string;
   type: ObjType;
@@ -59,6 +61,16 @@ export interface Obj {
   highlight?: boolean;
   /** diagram outline drawn inside the box instead of the plain rectangle */
   shape?: string;
+  /** overrides fill when present */
+  gradient?: Gradient;
+  /** main component (group or frame) */
+  component?: boolean;
+  /** on a linked copy's root: the main component */
+  instanceOf?: string;
+  /** on every part of a linked copy: the part it mirrors */
+  sourceId?: string;
+  /** properties changed on a linked copy */
+  overrides?: string[];
   brush?: 'pen' | 'brush' | 'calligraphy' | 'marker';
   conn?: Conn;
   /** vector only */

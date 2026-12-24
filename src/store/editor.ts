@@ -10,11 +10,14 @@ import { layered } from '../model/layout';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
 import { libraryObject } from '../model/library';
+import { booleanOp, type BooleanOp } from '../model/boolean';
+import { createComponent, detach, instantiate, syncComponents } from '../model/components';
+import { toPath } from '../model/path';
 import * as cmd from './commands';
 
 export type Tool =
   | 'select' | 'lasso' | 'pan' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
-  | 'text' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser';
+  | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser';
 
 export interface View { x: number; y: number; zoom: number }
 export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean }
@@ -46,6 +49,8 @@ interface State {
   /** draft of the text object open in the on-canvas editor */
   editing: Obj | null;
   suggestion: Suggestion | null;
+  /** vector object whose nodes are being edited */
+  nodes: { id: string; sel: [number, number] | null } | null;
   open(doc: Doc): void;
   page(): Page;
   commit(fn: (page: Page) => Page): void;
@@ -70,7 +75,8 @@ const onPage = (doc: Doc, fn: (p: Page) => Page): Doc => {
     if (p.id !== doc.activePageId) return p;
     let n = fn(p);
     changed = n !== p;
-    if (changed) n = reroute(n);
+    // Linked copies follow their main component; connectors then settle on the result.
+    if (changed) n = reroute(syncComponents(reroute(n)));
     return n;
   });
   return changed ? { ...doc, pages, updatedAt: Date.now() } : doc;
@@ -95,8 +101,9 @@ export const useEditor = create<State>((set, get) => ({
   pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5, brush: 'pen', assist: 'suggest' }),
   editing: null,
   suggestion: null,
+  nodes: null,
 
-  open: (doc) => set({ doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, tool: 'select' }),
+  open: (doc) => set({ doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, suggestion: null, nodes: null, tool: 'select' }),
   page: () => activePage(get().doc),
 
   commit: (fn) => get().commitDoc((d) => onPage(d, fn)),
@@ -126,16 +133,16 @@ export const useEditor = create<State>((set, get) => ({
     get().end();
     const { past, doc, future, selection } = get();
     const step = past[past.length - 1];
-    if (step) set({ doc: step.doc, past: past.slice(0, -1), future: [{ doc, selection }, ...future], selection: keep(step.doc, step.selection), editing: null, suggestion: null });
+    if (step) set({ doc: step.doc, past: past.slice(0, -1), future: [{ doc, selection }, ...future], selection: keep(step.doc, step.selection), editing: null, suggestion: null, nodes: null });
   },
   redo: () => {
     const { past, doc, future, selection } = get();
     const [step, ...rest] = future;
-    if (step) set({ doc: step.doc, past: push(past, doc, selection), future: rest, selection: keep(step.doc, step.selection), editing: null, suggestion: null });
+    if (step) set({ doc: step.doc, past: push(past, doc, selection), future: rest, selection: keep(step.doc, step.selection), editing: null, suggestion: null, nodes: null });
   },
 
-  select: (selection) => set({ selection }),
-  setTool: (tool) => set({ tool, ...(tool === 'select' || tool === 'lasso' ? {} : { selection: [], entered: null }) }),
+  select: (selection) => set({ selection, nodes: null }),
+  setTool: (tool) => set({ tool, nodes: null, ...(tool === 'select' || tool === 'lasso' ? {} : { selection: [], entered: null }) }),
   setView: (v) => {
     const view = { ...get().view, ...v };
     view.zoom = Math.min(32, Math.max(0.02, view.zoom));
@@ -281,3 +288,49 @@ export function autoLayout(direction: 'down' | 'right') {
   s().commit((p) => layered(p, ids, direction));
   return true;
 }
+
+/** Opens node editing, converting the shape to a path first if need be. */
+export function editPath(id: string): boolean {
+  const o = s().page().objects[id];
+  if (!o || o.locked || o.sourceId) return false;
+  if (o.type !== 'vector') {
+    const path = toPath(o);
+    if (!path) return false;
+    s().commit((p) => ({ ...p, objects: { ...p.objects, [id]: path } }));
+  }
+  s().setTool('select');
+  s().select([id]);
+  useEditor.setState({ nodes: { id, sel: null }, entered: s().page().objects[id].parentId });
+  return true;
+}
+
+export async function runBoolean(op: BooleanOp): Promise<boolean> {
+  const { doc, selection } = s();
+  const result = await booleanOp(s().page(), selection, op);
+  // The geometry loads on first use; drop the result if the drawing changed meanwhile.
+  if (!result || s().doc !== doc) return false;
+  s().commit(() => result.page);
+  s().select([result.id]);
+  return true;
+}
+
+export function makeComponent() {
+  const made = createComponent(s().page(), s().selection);
+  if (!made) return false;
+  s().commit(() => made.page);
+  s().select([made.id]);
+  return true;
+}
+
+export function insertInstance(masterId: string, at: { x: number; y: number }) {
+  const master = s().page().objects[masterId];
+  if (!master) return;
+  const copy = instantiate(s().page(), masterId, { x: Math.round(at.x - master.width / 2), y: Math.round(at.y - master.height / 2) });
+  if (!copy) return;
+  s().commit(() => copy.page);
+  s().setTool('select');
+  s().select([copy.id]);
+  releaseFocus();
+}
+
+export const detachInstance = (id: string) => s().commit((p) => detach(p, id));

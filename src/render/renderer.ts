@@ -3,6 +3,7 @@ import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } fr
 import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
+import { gradientLine, radialRadius } from '../model/gradient';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
 import { cssFont, LABEL_INK, labelBlocks, layoutText } from './text';
@@ -117,6 +118,22 @@ function drawConnector(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   }
 }
 
+/** The object's gradient if it has one, otherwise its flat fill. */
+function fillOf(ctx: CanvasRenderingContext2D, o: Obj): string | CanvasGradient | null {
+  const g = o.gradient;
+  if (!g) return o.fill;
+  let paint: CanvasGradient;
+  if (g.type === 'radial') {
+    const x = o.x + o.width / 2, y = o.y + o.height / 2;
+    paint = ctx.createRadialGradient(x, y, 0, x, y, radialRadius(o));
+  } else {
+    const [a, b] = gradientLine(o, g.angle);
+    paint = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+  }
+  for (const stop of g.stops) paint.addColorStop(stop.at, stop.color);
+  return paint;
+}
+
 function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   if (o.type === 'text') {
     if (env.hidden !== o.id) drawText(ctx, o.text!, o.x, o.y, o.width, o.fill ?? '#000');
@@ -125,7 +142,8 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   if (o.type === 'connector') return drawConnector(ctx, o, env);
   if (o.type === 'vector' || o.shape) {
     const path = new Path2D(o.shape ? shapePath(o.shape, o.x, o.y, o.width, o.height) : vectorPath(o));
-    if (o.fill) { ctx.fillStyle = o.fill; ctx.fill(path, o.shape ? 'nonzero' : 'evenodd'); }
+    const paint = fillOf(ctx, o);
+    if (paint) { ctx.fillStyle = paint; ctx.fill(path, o.shape ? 'nonzero' : 'evenodd'); }
     if (o.stroke && o.stroke.width > 0) {
       ctx.shadowColor = 'transparent';
       ctx.strokeStyle = o.stroke.color;
@@ -180,7 +198,8 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     return;
   }
   outline(ctx, o);
-  if (o.fill && o.type !== 'image') { ctx.fillStyle = o.fill; ctx.fill(); }
+  const paint = o.type === 'image' ? null : fillOf(ctx, o);
+  if (paint) { ctx.fillStyle = paint; ctx.fill(); }
   if (s && s.width > 0) {
     ctx.shadowColor = 'transparent';
     ctx.strokeStyle = s.color;

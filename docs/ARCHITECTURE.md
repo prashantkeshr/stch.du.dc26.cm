@@ -57,12 +57,21 @@ Instrument Sans for UI. Lucide icons at 1.6 stroke. 4px grid, 5px control radius
 single rules instead of cards and shadows. Light, dark and system themes.
 
 ## 9. Security
-No backend, no keys, no eval. Build output carries a Content Security Policy. Imported SVG is sanitised
+No backend, no keys, no eval (Paper.js is used without PaperScript). Build output carries a Content Security Policy. Imported SVG is sanitised
 and only ever drawn as an image.
 
 ## 10. Module map
 `model` · `store` (history, commands) · `render` · `export` · `storage` · `media` · `editor` (UI and
 pointer interaction) · `dashboard` · `ui` (shared controls, theme).
 
-Later engines (diagram routing, vector nodes, image filters, prototype player) add object fields and
-modules; they do not add canvases.
+## 11. Derived geometry and linked content
+Some objects are computed from others. After every command the store runs two pure passes over the page:
+`reroute` (connector points from what each end is attached to) and `syncComponents` (linked copies from
+their main component). Unchanged objects keep their identity, so undo steps stay small, and renderers and
+exporters see ordinary objects.
+
+- Diagram shapes are SVG path data in one table (`model/shapes.ts`), shared by canvas, SVG and previews.
+- Vector nodes are stored normalised to the box (`model/path.ts`); Paper.js is loaded only for boolean
+  operations and is precached for offline use.
+
+Later engines (image filters, prototype player) add object fields and modules; they do not add canvases.

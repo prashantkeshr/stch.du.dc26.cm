@@ -4,8 +4,9 @@ import { createObj, textStyle } from '../model/factory';
 import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
 import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
 import * as cmd from '../store/commands';
-import { applyShape, recognizeStroke, useEditor, type Tool } from '../store/editor';
+import { applyShape, editPath, recognizeStroke, useEditor, type Tool } from '../store/editor';
 import { anchor, bindable, connectorEnds, SIDES } from '../model/connect';
+import { nodeDoubleClick, nodeDown, penDown } from './vectorTools';
 
 export const GRID = 20;
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate' | 'start' | 'end';
@@ -35,6 +36,8 @@ export function selectionFrame(page: Page, ids: string[], zoom: number): Frame |
   const single = sel.length === 1 && page.objects[sel[0]].type !== 'group' ? page.objects[sel[0]] : null;
   const box: Box = single ?? selectionBounds(page, sel)!;
   const rotation = single?.rotation ?? 0;
+  // Linked copies take their size and angle from the main component.
+  if (sel.length === 1 && page.objects[sel[0]].instanceOf) return { box: selectionBounds(page, sel)!, rotation: 0, single: null, handles: [] };
   if (single?.type === 'connector') {
     const [a, b] = connectorEnds(single);
     return { box, rotation, single, handles: [{ id: 'start', p: a }, { id: 'end', p: b }] };
@@ -97,6 +100,9 @@ export function snapBox(page: Page, box: Box, exclude: Set<string>, zoom: number
   };
   return { dx: solve('x'), dy: solve('y'), guides };
 }
+
+/** The frame new content at this point belongs to. */
+export const parentOf = (at: Point): string | null => frameAt(s().page(), at);
 
 const frameAt = (page: Page, p: Point, exclude: Set<string> = new Set()) =>
   [...page.order].reverse().find((id) => {
@@ -478,6 +484,11 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
   if (tool === 'eraser') return eraseDrag(p);
   if (tool === 'connector') return connectDrag(p);
+  if (tool === 'pen') return penDown(p, parentOf);
+  if (tool === 'select' && s().nodes) {
+    const drag = nodeDown(p);
+    if (drag) return drag;
+  }
   if (tool === 'text') {
     useEditor.setState({ editing: textDraft(p.world), tool: 'select', selection: [] });
     return null;
@@ -507,6 +518,7 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
 }
 
 export function doubleClick(world: Point) {
+  if (s().nodes && nodeDoubleClick(world)) return;
   const { view, entered } = s();
   const page = s().page();
   const hit = hitTest(page, world, 4 / view.zoom, entered);
@@ -517,6 +529,7 @@ export function doubleClick(world: Point) {
     const inner = hitTest(page, world, 4 / view.zoom, hit);
     if (inner) s().select([inner]);
   } else if (o.type === 'text') useEditor.setState({ editing: o, selection: [hit] });
+  else if (o.type === 'vector' && editPath(o.id)) return;
   else editLabel(o);
 }
 
