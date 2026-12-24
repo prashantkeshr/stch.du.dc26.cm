@@ -101,6 +101,10 @@ export interface Obj {
   link?: string;
   /** rect only: a grid of words */
   table?: { cells: string[][]; header: boolean };
+  /** web or mail address opened from the object */
+  url?: string;
+  /** a card for an attached file, held by assetId */
+  media?: 'audio' | 'video' | 'file';
   /** dot votes from a workshop */
   votes?: number;
   /** outline drawn with a hand-drawn wobble */

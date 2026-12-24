@@ -1,3 +1,4 @@
+import { attachFile } from '../store/editor';
 import { addComment } from '../model/session';
 import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
@@ -24,7 +25,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -180,6 +181,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [context, setContext] = useState<Point | null>(null);
   const [zoomMenu, setZoomMenu] = useState<Point | null>(null);
   const filePick = useRef<HTMLInputElement>(null);
+  const attachPick = useRef<HTMLInputElement>(null);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [workshop, setWorkshop] = useState(false);
@@ -208,7 +210,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
 
   const addFiles = useCallback(async (files: File[], at: Point) => {
     for (const [i, f] of files.entries()) {
-      try { await insertImage(f, f.name, { x: at.x + i * 24, y: at.y + i * 24 }); }
+      const here = { x: at.x + i * 24, y: at.y + i * 24 };
+      // Pictures are placed; anything else is attached as a card.
+      try { await (f.type.startsWith('image/') || /\.svg$/i.test(f.name) ? insertImage(f, f.name, here) : attachFile(f, here)); }
       catch (e) { fail(e); }
     }
   }, []);
@@ -390,6 +394,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('Create', 'Attach a file, audio or video', () => attachPick.current?.click(), undefined, 'embed upload media');
     add('Create', 'Add comment', comment, undefined, 'note review pin feedback');
     add('View', 'Timer and voting', () => setWorkshop(true), undefined, 'workshop countdown vote');
     add('Create', 'Insert table', () => insertTable(undefined, viewCenter()), undefined, 'grid rows columns spreadsheet');
@@ -505,6 +510,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
+          <Item icon={Paperclip} label="Attach a file, audio or video" onClick={() => attachPick.current?.click()} />
           <Item icon={MessageSquare} label="Add comment" onClick={comment} />
           <Item icon={Timer} label="Timer and voting" onClick={() => setWorkshop(true)} />
           <Item icon={Table} label="Insert table" onClick={() => insertTable(undefined, viewCenter())} />
@@ -528,6 +534,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <input ref={drawioPick} type="file" hidden aria-label="draw.io file" accept=".drawio,.xml" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDrawio(f); e.target.value = ''; }} />
       {smart === 'text' && <TextDiagramDialog onClose={() => setSmart(null)} />}
       {smart === 'colours' && <ColourIdeasDialog onClose={() => setSmart(null)} />}
+      <input ref={attachPick} type="file" hidden aria-label="Attach a file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}

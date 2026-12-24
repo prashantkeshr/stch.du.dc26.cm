@@ -596,3 +596,24 @@ test.describe('workshop', () => {
     await expect(page.getByRole('timer')).toHaveText(/^4:5\d$/);
   });
 });
+
+test.describe('links and attachments', () => {
+  test('adds a safe link and plays an attached sound', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('r');
+    await drag(page, [150, 150], [260, 220]);
+    const link = page.getByLabel('Web link');
+    await link.fill('javascript:alert(1)');
+    await link.press('Enter');
+    await expect(page.getByText('Enter a web or email address.')).toBeVisible();
+    await link.fill('example.com');
+    await link.press('Enter');
+    await expect(page.getByRole('link', { name: 'Open link https://example.com/' })).toHaveAttribute('rel', 'noopener noreferrer');
+    const wav = Buffer.alloc(44 + 800);
+    wav.write('RIFF', 0); wav.writeUInt32LE(836, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(800, 40);
+    await page.getByLabel('Attach a file').setInputFiles({ name: 'beep.wav', mimeType: 'audio/wav', buffer: wav });
+    await page.getByRole('button', { name: 'Play beep.wav' }).click();
+    await expect.poll(() => page.locator('dialog audio').evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(0.1, 1);
+  });
+});

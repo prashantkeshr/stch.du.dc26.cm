@@ -215,7 +215,8 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       defs.push(`<clipPath id="f-${esc(o.id)}"><rect ${rectAttrs(o)}${turn}/></clipPath>`);
       return `<g${alpha}><g${turn}${filter}>${shape(o)}</g><g clip-path="url(#f-${esc(o.id)})">${(o.children ?? []).map(node).join('')}</g></g>`;
     }
-    return `<g${alpha}${turn}${filter}>${shape(o)}${label(o)}</g>`;
+    const drawn = `<g${alpha}${turn}${filter}>${shape(o)}${label(o)}</g>`;
+    return o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${drawn}</a>` : drawn;
   };
 
   const { box } = opt;

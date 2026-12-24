@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
-  "img-src 'self' data: blob: https://cdn.pixabay.com; " +
+  "img-src 'self' data: blob: https://cdn.pixabay.com; media-src blob:; " +
   "connect-src 'self' data: blob: https://senses.dhurta.org https://cdn.pixabay.com; object-src 'none'; base-uri 'self'";
 
 /** Adds the CSP and writes a service worker that precaches the built files. Build only. */

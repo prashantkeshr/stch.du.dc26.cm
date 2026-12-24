@@ -9,6 +9,8 @@ import { pathPoints } from '../model/geometry';
 import { layered, radial, tree } from '../model/layout';
 import { applyAutoLayout } from '../model/autolayout';
 import { tableObject } from '../model/table';
+import { attachmentObject } from '../model/links';
+import { storeAsset } from '../storage/assets';
 import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
@@ -397,4 +399,14 @@ export function insertTable(cells: string[][] | undefined, at: { x: number; y: n
   s().setTool('select');
   s().select([made.id]);
   releaseFocus();
+}
+
+/** Keeps a file in the project and places a card for it. */
+export async function attachFile(file: File, at: { x: number; y: number }) {
+  const meta = await storeAsset(file, file.name.slice(0, 120));
+  const card = attachmentObject(meta, Math.round(at.x - 110), Math.round(at.y - 32));
+  s().commitDoc((d) => ({ ...d, assets: { ...d.assets, [meta.id]: meta } }));
+  s().commit((p) => cmd.addObj(p, card));
+  s().setTool('select');
+  s().select([card.id]);
 }

@@ -3,6 +3,7 @@ import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
 import { ADJUSTMENTS } from './image';
 import { MAX_COLS, MAX_ROWS } from './table';
+import { safeUrl } from './links';
 import { BLENDS, SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
 const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
@@ -136,6 +137,9 @@ function cleanObj(raw: Raw, id: string): Obj {
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
   if (raw.rough === true) o.rough = true;
+  const url = safeUrl(raw.url);
+  if (url) o.url = url;
+  if (raw.media === 'audio' || raw.media === 'video' || raw.media === 'file') o.media = raw.media;
   if (typeof raw.votes === 'number') o.votes = Math.round(num(raw.votes, 0, 0, 100000));
   if (type === 'rect' && isObj(raw.table) && Array.isArray(raw.table.cells)) {
     const rows = raw.table.cells.slice(0, MAX_ROWS).filter(Array.isArray) as unknown[][];

@@ -35,7 +35,8 @@ export function toHtml(page: Page, frameIds: string[], svg: (o: Obj) => string):
         }
       }
       const target = o.link && frames.some((x) => x.id === o.link) ? o.link : null;
-      return target ? `<a href="#f-${esc(target)}" style="${esc(style)}">${inner}</a>` : `<div style="${esc(style)}">${inner}</div>`;
+      if (target) return `<a href="#f-${esc(target)}" style="${esc(style)}">${inner}</a>`;
+      return o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" style="${esc(style)}">${inner}</a>` : `<div style="${esc(style)}">${inner}</div>`;
     }).join('\n');
     const bg = `width:${n(f.width)}px;height:${n(f.height)}px;background:${f.fill ?? 'transparent'}`;
     return `<section id="f-${esc(f.id)}" aria-label="${esc(f.name)}" style="${esc(bg)}">\n${parts}\n</section>`;

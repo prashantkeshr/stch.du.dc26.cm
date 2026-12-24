@@ -17,6 +17,7 @@ import { SWATCHES } from './Overlays';
 import { AutoLayoutPanel, LinkPanel, StylesPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
+import { safeUrl } from '../model/links';
 import { parseRows, resizeTable, tableObject } from '../model/table';
 import { BLENDS } from '../model/types';
 import { applyShape, bendTextOntoPath, maskSelection, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
@@ -170,6 +171,20 @@ export function Inspector() {
       <ComponentPanel sel={sel} />
       {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
       {sel.length === 1 && first.table && <TablePanel o={first} />}
+      {sel.length === 1 && !first.conn && !first.media && (
+        <section>
+          <label className="field">
+            <span>Web link</span>
+            <input key={first.id + (first.url ?? '')} aria-label="Web link" placeholder="example.com" defaultValue={first.url ?? ''}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              onBlur={(e) => {
+                const text = e.target.value.trim(), url = text ? safeUrl(text) : undefined;
+                if (url === null) return toast('Enter a web or email address.');
+                if (url !== first.url) commit(ids, () => ({ url }));
+              }} />
+          </label>
+        </section>
+      )}
       {sel.every((o) => ['rect', 'ellipse', 'polygon', 'star', 'vector', 'line', 'arrow'].includes(o.type) && !o.shape && !o.table) && (
         <section>
           <label className="check"><input type="checkbox" checked={!!first.rough} onChange={(e) => commit(ids, () => ({ rough: e.target.checked || undefined }))} />Hand-drawn outline</label>
