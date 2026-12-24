@@ -293,7 +293,7 @@ test('the editor carries the brand, which leads back to all projects', async ({ 
   await newCanvas(page);
   const brand = page.locator('.topbar').getByRole('button', { name: /Dhurta Sketch/ });
   await expect(brand).toContainText('Dhurta Sketch');
-  await expect(brand.locator('img')).toHaveAttribute('src', /icon\.svg$/);
+  await expect(brand.locator('img')).toHaveAttribute('src', /logo\.png$/);
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(brand.locator('img')).toBeVisible();
   await expect(brand.locator('span')).toBeHidden();
