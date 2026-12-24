@@ -215,3 +215,29 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 .lib-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .lib-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 11px; line-height: 1.2; text-align: center; cursor: pointer; }
 .lib-grid button:hover, .lib-grid button:focus-visible { border-color: currentColor; }
+
+.floatbar { position: absolute; z-index: 6; translate: -50% 0; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgb(10 12 24 / 0.14); white-space: nowrap; }
+.floatbar .icon-btn { font-size: 12px; font-weight: 600; }
+.floatbar .dot { display: block; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); }
+.floatbar .dot.ring { border-width: 4px; }
+.floatbar .picker { position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; width: 168px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgb(10 12 24 / 0.14); }
+.quick-add { position: absolute; z-index: 5; translate: -50% -50%; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--panel); color: var(--ink); cursor: pointer; opacity: 0.75; }
+.quick-add:hover, .quick-add:focus-visible { opacity: 1; background: var(--ink); color: var(--on-ink); }
+.empty-hint { position: absolute; left: 50%; top: 50%; translate: -50% -50%; max-width: min(420px, calc(100% - 48px)); text-align: center; color: #6b6f7b; pointer-events: none; }
+.empty-hint p { margin: 0 0 6px; font-size: 13px; }
+.empty-hint p:first-child { font-size: 18px; font-weight: 600; color: #2a2c33; }
+.empty-hint .touch { display: none; }
+.tour { position: absolute; z-index: 7; left: 50%; translate: -50% 0; bottom: 56px; width: min(320px, calc(100% - 24px)); padding: 14px 16px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(10 12 24 / 0.18); }
+.tour h3 { margin: 0 0 6px; font-size: 14px; }
+.tour p { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.tour-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.tour-actions span { margin-right: auto; color: var(--muted); font-size: 12px; }
+dialog.palette { width: min(520px, calc(100vw - 24px)); margin: 12vh auto auto; padding: 0; }
+.palette input { width: 100%; box-sizing: border-box; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 15px; outline: none; }
+.palette ul { max-height: 50vh; overflow-y: auto; margin: 0; padding: 6px; list-style: none; }
+.palette li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 5px; cursor: pointer; }
+.palette li[aria-selected='true'] { background: var(--ink-soft); }
+.palette li span { flex: 1; }
+.palette li small { color: var(--muted); font-size: 11px; }
+.palette .hint { padding: 0 16px 14px; }
+@media (pointer: coarse) { .empty-hint .keys { display: none; } .empty-hint .touch { display: block; } .quick-add { width: 30px; height: 30px; } }

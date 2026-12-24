@@ -6,6 +6,8 @@ const errors: string[] = [];
 
 test.beforeEach(async ({ page }) => {
   errors.length = 0;
+  // Tips are for first visits; they have their own test.
+  await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   // Media is mocked so the suite never depends on outside services.
@@ -297,4 +299,76 @@ test('the editor carries the brand, which leads back to all projects', async ({ 
   await expect(brand.locator('span')).toBeHidden();
   await brand.click();
   await expect(page.getByRole('heading', { name: 'Start something' })).toBeVisible();
+});
+
+test.describe('ease of use', () => {
+  const canvasBox = async (page: Page) => (await page.getByLabel('Drawing canvas').boundingBox())!;
+
+  test('floating toolbar recolours, duplicates and deletes the selection', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('r');
+    await drag(page, [200, 200], [340, 280]);
+    const bar = page.getByRole('toolbar', { name: 'Selection' });
+    await expect(bar).toBeVisible();
+    const box = (await bar.boundingBox())!, canvas = await canvasBox(page);
+    expect(box.y + box.height).toBeLessThan(canvas.y + 200);
+    await bar.getByRole('button', { name: 'Fill colour' }).click();
+    await bar.getByRole('button', { name: 'Fill #1f9d6b' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByLabel('Format').selectOption('svg');
+    await page.getByLabel('Area').selectOption('page');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export SVG' }).click()]);
+    expect(readFileSync(await file.path(), 'utf8')).toContain('#1f9d6b');
+    await bar.getByRole('button', { name: 'Duplicate' }).click();
+    await expect(objects(page)).toHaveCount(2);
+    await bar.getByRole('button', { name: 'Delete' }).click();
+    await expect(objects(page)).toHaveCount(1);
+    await expect(bar).toBeHidden();
+  });
+
+  test('quick add grows a connected flow you can type into', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('r');
+    await drag(page, [120, 200], [240, 260]);
+    await page.getByRole('button', { name: 'Add connected shape to the right' }).click();
+    await page.getByLabel('Text content').fill('Next step');
+    await page.keyboard.press('Escape');
+    await expect(objects(page)).toHaveCount(3);
+    await expect(page.locator('.layer', { hasText: 'Connector' })).toHaveCount(1);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect(objects(page)).toHaveCount(1);
+  });
+
+  test('command search finds and runs actions from the keyboard', async ({ page }) => {
+    await newCanvas(page);
+    await expect(page.getByText('Ctrl+K finds everything else')).toBeVisible();
+    await page.keyboard.press('Control+k');
+    const search = page.getByRole('combobox', { name: 'Search commands' });
+    await expect(search).toBeFocused();
+    await search.fill('database');
+    await page.keyboard.press('Enter');
+    await expect(search).toBeHidden();
+    await expect(page.locator('.layer', { hasText: 'Database' })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Search commands' }).click();
+    await search.fill('delete');
+    await page.getByRole('option', { name: /Delete selection/ }).click();
+    await expect(objects(page)).toHaveCount(0);
+  });
+
+  test('first visit shows tips once and they can be replayed', async ({ page }) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem('fresh')) { localStorage.removeItem('dsketch:tour'); sessionStorage.setItem('fresh', '1'); } });
+    await newCanvas(page);
+    const tips = page.getByRole('region', { name: 'Tips' });
+    await expect(tips).toContainText('1 of 4');
+    for (let i = 0; i < 3; i++) await tips.getByRole('button', { name: 'Next' }).click();
+    await tips.getByRole('button', { name: 'Done' }).click();
+    await expect(tips).toBeHidden();
+    await page.reload();
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+    await expect(tips).toBeHidden();
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    await page.getByRole('menuitem', { name: 'Show tips' }).click();
+    await expect(tips).toContainText('1 of 4');
+  });
 });

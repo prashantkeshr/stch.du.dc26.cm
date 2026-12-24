@@ -11,6 +11,7 @@ import * as cmd from '../store/commands';
 import { applyShape, useEditor } from '../store/editor';
 import { worldPaths, type WPath } from '../model/path';
 import { finishPen, pen } from './vectorTools';
+import { EmptyHint, QuickAdd, SelectionBar } from './Overlays';
 import { bindTarget, parentOf, doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
 
 export const RULER = 20;
@@ -306,7 +307,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
-    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea');
+    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .floatbar, .quick-add, .tour');
     const down = (e: PointerEvent) => {
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
@@ -432,6 +433,9 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       <canvas ref={over} />
       <TextEditor />
       <ShapeSuggestion />
+      <EmptyHint />
+      <QuickAdd />
+      <SelectionBar onMenu={onMenu} />
     </div>
   );
 }

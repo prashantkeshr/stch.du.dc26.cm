@@ -10,6 +10,7 @@ import { textHeight } from '../render/text';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { IconButton, NumberField, toast } from '../ui/controls';
+import { SWATCHES } from './Overlays';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
 import { applyShape, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
@@ -21,7 +22,6 @@ import type { Gradient } from '../model/types';
 import type { Conn, Head } from '../model/types';
 import { PAPER } from './Canvas';
 
-const SWATCHES = ['#1c1d21', '#ffffff', '#2f4fe0', '#1fa6dd', '#1f9d6b', '#e0a526', '#d64545', '#8b5cf6', '#dfe4fb', '#fdf0c2'];
 const commit = (ids: string[], fn: (o: Obj) => Partial<Obj>) => useEditor.getState().commit((p) => cmd.patch(p, ids, fn));
 
 export function ColorRow({ label, value, onChange, allowNone = true }: {

@@ -1,3 +1,8 @@
+import { LIBRARY } from '../model/library';
+import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
+import { addPage, autoLayout, makeComponent, runBoolean } from '../store/editor';
+import { CommandPalette, type Command } from './CommandPalette';
+import { Tips } from './Overlays';
 import { isMind } from '../model/mind';
 import { growMind, insertItem, insertInstance } from '../store/editor';
 import { deleteSelectedNode, finishPen, pen } from './vectorTools';
@@ -8,7 +13,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, Lightbulb, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -164,6 +169,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [context, setContext] = useState<Point | null>(null);
   const [zoomMenu, setZoomMenu] = useState<Point | null>(null);
   const filePick = useRef<HTMLInputElement>(null);
+  const [palette, setPalette] = useState(false);
+  const [tips, setTips] = useState(() => localStorage.getItem('dsketch:tour') !== 'done');
+  const closeTips = () => { localStorage.setItem('dsketch:tour', 'done'); setTips(false); };
 
   const addFiles = useCallback(async (files: File[], at: Point) => {
     for (const [i, f] of files.entries()) {
@@ -193,6 +201,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   useLayoutEffect(() => {
     const typing = (e: Event) => !!(e.target as HTMLElement).closest?.('input,textarea,select,dialog,[contenteditable]');
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !(e.target as HTMLElement).closest?.('dialog,textarea')) {
+        e.preventDefault();
+        return setPalette(true);
+      }
       if (typing(e)) return;
       const s = useEditor.getState();
       const k = e.key.toLowerCase();
@@ -292,6 +304,56 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const toggleDock = (d: 'layers' | 'media' | 'shapes') => setDock(dock === d ? null : d);
   const dockName = dock === 'layers' ? 'Layers' : dock === 'media' ? 'Senses media' : 'Diagram shapes';
 
+  /** Built when the search box opens, so it only offers what can be done right now. */
+  const commands = (): Command[] => {
+    const s = useEditor.getState();
+    const page = s.page();
+    const sel = s.selection.map((i) => page.objects[i]).filter(Boolean);
+    const list: Command[] = [];
+    const add = (group: string, title: string, run: () => void, keys?: string, keywords?: string) =>
+      list.push({ id: String(list.length), group, title, run, keys, keywords });
+    for (const [tool, , label, key] of TOOLS.flat()) add('Tool', label, () => useEditor.getState().setTool(tool), key);
+    if (sel.length) {
+      add('Selection', 'Duplicate selection', duplicateSelection, `${mod}D`, 'copy clone');
+      add('Selection', 'Delete selection', deleteSelection, 'Del', 'remove erase');
+      if (sel.length > 1) add('Selection', 'Group', groupSelection, `${mod}G`);
+      if (sel.some((o) => o.type === 'group')) add('Selection', 'Ungroup', ungroupSelection, `${mod}Shift+G`);
+      add('Selection', 'Bring to front', () => orderSelection('front'), `${mod}]`, 'layer order');
+      add('Selection', 'Send to back', () => orderSelection('back'), `${mod}[`, 'layer order');
+      add('Selection', sel[0].locked ? 'Unlock' : 'Lock', () => toggleFlag('locked'));
+      add('Selection', sel[0].visible ? 'Hide' : 'Show', () => toggleFlag('visible'));
+      add('Selection', 'Create component', () => { if (!makeComponent()) toast('Those objects cannot become a component.'); }, undefined, 'reuse symbol');
+      if (booleanOperands(page, s.selection))
+        for (const [op, label] of BOOLEAN_OPS) add('Combine', label, () => void runBoolean(op), undefined, 'boolean merge shapes');
+      add('View', 'Zoom to selection', () => fitAll(true), 'Shift+2');
+    }
+    if (s.past.length) add('Edit', 'Undo', () => useEditor.getState().undo(), `${mod}Z`);
+    if (s.future.length) add('Edit', 'Redo', () => useEditor.getState().redo(), `${mod}Shift+Z`);
+    add('Arrange', 'Auto layout top to bottom', () => { if (!autoLayout('down')) toast('Connect or select at least two shapes first.'); }, undefined, 'tidy diagram');
+    add('Arrange', 'Auto layout left to right', () => { if (!autoLayout('right')) toast('Connect or select at least two shapes first.'); }, undefined, 'tidy diagram');
+    for (const group of LIBRARY)
+      for (const item of group.items) add('Shapes', `Add ${item.name}`, () => insertItem(item, viewCenter()), undefined, group.title.toLowerCase());
+    add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
+    add('File', 'Save version', () => void saveNow(), `${mod}S`);
+    add('File', 'Version history', () => setDialog('history'), undefined, 'restore');
+    add('File', 'Import image', () => filePick.current?.click(), undefined, 'photo picture upload');
+    add('File', 'All projects', () => void flush(true).then(onExit), undefined, 'dashboard home close');
+    add('View', 'Zoom to fit', () => fitAll(), 'Shift+1');
+    add('View', 'Zoom to 100%', () => zoomTo(1), `${mod}0`, 'actual size');
+    for (const [key, label] of [['grid', 'grid'], ['snap', 'snapping'], ['rulers', 'rulers'], ['minimap', 'minimap']] as const)
+      add('View', `${s.prefs[key] ? 'Turn off' : 'Turn on'} ${label}`, () => useEditor.getState().setPrefs({ [key]: !s.prefs[key] }), undefined, 'toggle show hide');
+    add('View', 'Layers panel', () => setDock('layers'));
+    add('View', 'Diagram shapes panel', () => setDock('shapes'), undefined, 'library flowchart uml');
+    add('View', 'Media library panel', () => setDock('media'), undefined, 'senses photos vectors');
+    add('View', 'Properties panel', () => setInspector((v) => !v), undefined, 'inspector');
+    add('View', 'Light theme', () => setTheme('light'));
+    add('View', 'Dark theme', () => setTheme('dark'));
+    add('Page', 'New page', () => addPage());
+    add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
+    add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
+    return list;
+  };
+
   return (
     <div className="editor">
       <header className="topbar">
@@ -324,6 +386,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <IconButton icon={Copy} label="Copy" keys={`${mod}C`} disabled={!hasSel} onClick={clipboardCopy} />
           <IconButton icon={ClipboardPaste} label="Paste copied objects" keys={`${mod}V`} onClick={() => (internalClip ? pasteClip(internalClip) : toast(`Copy something first, or press ${mod}V to paste from another app.`))} />
         </span>
+        <IconButton icon={Search} label="Search commands" keys={`${mod}K`} onClick={() => setPalette(true)} />
         <span className="divider" />
         <span className="wide-only group">
           <IconButton icon={ZoomOut} label="Zoom out" onClick={() => zoomTo(zoom / 1.25)} />
@@ -366,6 +429,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <Canvas onMenu={openContext} onFiles={addFiles} />
         <PageTabs />
         {minimap && <Minimap />}
+        {tips && <Tips onClose={closeTips} />}
       </main>
 
       {inspector && <aside className="inspector" aria-label="Properties"><Inspector /></aside>}
@@ -385,6 +449,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
           <Item icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
           <hr />
+          <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
         </Menu>
       )}
@@ -397,6 +462,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         </Menu>
       )}
       {context && <ContextMenu at={context} onClose={() => setContext(null)} onCopy={clipboardCopy} onExport={() => setDialog('export')} />}
+      {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} flush={flush} />}
       {dialog === 'keys' && <ShortcutsDialog onClose={() => setDialog(null)} />}
@@ -552,7 +618,7 @@ export const SHORTCUTS: [string, string][] = [
   ...TOOLS.flat().map(([, , label, key]): [string, string] => [label, key]),
   ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, ${mod}+ / ${mod}−, pinch`],
   ['Zoom to 100% / fit / selection', `${mod}0, Shift+1, Shift+2`], ['Undo / redo', `${mod}Z, ${mod}Shift+Z`],
-  ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'], ['Mind map: child / sibling', 'Tab / Enter'],
+  ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'], ['Mind map: child / sibling', 'Tab / Enter'], ['Search all commands', `${mod}K`],
   ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text, label a shape', 'Double-click'], ['Pen: finish or close', 'Enter, or click the first point'], ['Edit nodes of a path', 'Double-click; Del removes'],
   ['Layer order', `[ ], with ${mod}for back / front`], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'],
   ['Save version', `${mod}S`], ['Export', `${mod}E`],

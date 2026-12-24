@@ -13,6 +13,7 @@ import { libraryObject } from '../model/library';
 import { booleanOp, type BooleanOp } from '../model/boolean';
 import { createComponent, detach, instantiate, syncComponents } from '../model/components';
 import { toPath } from '../model/path';
+import { quickAdd, type Direction } from '../model/quickAdd';
 import * as cmd from './commands';
 
 export type Tool =
@@ -334,3 +335,12 @@ export function insertInstance(masterId: string, at: { x: number; y: number }) {
 }
 
 export const detachInstance = (id: string) => s().commit((p) => detach(p, id));
+
+export function quickAddShape(from: string, side: Direction): string | null {
+  const made = quickAdd(s().page(), from, side);
+  if (!made) return null;
+  s().commit(() => made.page);
+  s().select([made.id]);
+  releaseFocus();
+  return made.id;
+}
