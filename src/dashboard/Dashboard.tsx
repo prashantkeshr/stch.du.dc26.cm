@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Copy, Download, FileUp, HardDrive, Keyboard, Monitor, Moon, MoreHorizontal, Pencil, Search, Sun, Tag, Trash2,
+} from 'lucide-react';
+import { ShortcutsDialog } from '../editor/Editor';
+import { download } from '../export/exporter';
+import { importProject, toZipFile } from '../export/project';
+import { db, deleteProject, duplicateProject, loadDoc, renameProject, saveDoc, storageEstimate, type ProjectRow } from '../storage/db';
+import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
+import { PRESETS, TEMPLATES, type Preset, type Template } from './templates';
+
+type Sort = 'updated' | 'created' | 'name';
+const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`);
+
+export function Dashboard({ onOpen, theme, setTheme }: {
+  onOpen: (id: string, tool?: 'pencil') => void; theme: ThemeName; setTheme: (t: ThemeName) => void;
+}) {
+  const [projects, setProjects] = useState<ProjectRow[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('All');
+  const [sort, setSort] = useState<Sort>('updated');
+  const [menu, setMenu] = useState<{ x: number; y: number; row: ProjectRow } | null>(null);
+  const [asking, setAsking] = useState<{ kind: 'rename' | 'delete' | 'category'; row: ProjectRow } | null>(null);
+  const [keys, setKeys] = useState(false);
+  const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  const refresh = () =>
+    db.projects.toArray().then(setProjects, (e) => { setProjects([]); fail(new Error(`Local storage is unavailable: ${e.message}`)); })
+      .then(() => storageEstimate().then(setUsage));
+  useEffect(() => { void refresh(); }, []);
+
+  const start = async (item: Preset | Template) => {
+    try {
+      const doc = item.make();
+      await saveDoc(doc, 0, '', item.category);
+      onOpen(doc.id, 'tool' in item ? item.tool : undefined);
+    } catch (e) { fail(e); }
+  };
+
+  const onImport = async (f: File) => {
+    try {
+      const { doc, missing } = await importProject(f);
+      await saveDoc(doc, 0, '', 'Imported');
+      if (missing) toast(`Opened, but ${missing} image ${missing === 1 ? 'file was' : 'files were'} missing from the project.`);
+      onOpen(doc.id);
+    } catch (e) { fail(e); }
+  };
+
+  const categories = ['All', ...new Set((projects ?? []).map((p) => p.category))];
+  const list = (projects ?? [])
+    .filter((p) => (category === 'All' || p.category === category) && p.name.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
+
+  return (
+    <div className="dashboard">
+      <header className="dash-head">
+        <img src="./icon.svg" alt="" width={28} height={28} />
+        <h1>Dhurta Sketch</h1>
+        <span className="spacer" />
+        <IconButton icon={Keyboard} label="Keyboard shortcuts" onClick={() => setKeys(true)} />
+        <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`}
+          onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
+        <button type="button" className="btn" onClick={() => file.current?.click()}><FileUp size={15} aria-hidden />Open file</button>
+        <input ref={file} type="file" hidden accept=".json,.zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ''; }} />
+      </header>
+
+      <section aria-labelledby="new">
+        <h2 id="new">Start something</h2>
+        <div className="sheets">
+          {PRESETS.map((p) => (
+            <button key={p.id} type="button" className="sheet" onClick={() => start(p)}>
+              <span className="paper-slot">
+                <span className={`paper${p.w ? '' : ' endless'}`} style={p.w ? { aspectRatio: `${p.w} / ${p.h}`, [p.w >= p.h ? 'width' : 'height']: '100%' } : undefined} />
+              </span>
+              <strong>{p.title}</strong>
+              <small>{p.note}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="tpl">
+        <h2 id="tpl">Templates</h2>
+        <div className="templates">
+          {TEMPLATES.map((t) => (
+            <button key={t.id} type="button" onClick={() => start(t)}><strong>{t.title}</strong><small>{t.category}</small></button>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="mine">
+        <div className="list-head">
+          <h2 id="mine">Your projects</h2>
+          <span className="spacer" />
+          <div className="search">
+            <Search size={14} aria-hidden />
+            <input aria-label="Search projects" placeholder="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+            {categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="updated">Last edited</option>
+            <option value="created">Created</option>
+            <option value="name">Name</option>
+          </select>
+        </div>
+        {projects === null ? <p className="empty">Loading your projects…</p> : !projects.length ? (
+          <p className="empty">No projects yet. Choose a sheet above, or open a .dsketch file. Everything stays in this browser.</p>
+        ) : !list.length ? <p className="empty">No project matches that search.</p> : (
+          <ul className="projects">
+            {list.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="thumb" onClick={() => onOpen(p.id)} aria-label={`Open ${p.name}`}>
+                  {p.thumb ? <img src={p.thumb} alt="" /> : <span>Empty</span>}
+                </button>
+                <div>
+                  <span><strong>{p.name}</strong><small>{p.category}, edited {new Date(p.updatedAt).toLocaleDateString()}</small></span>
+                  <IconButton icon={MoreHorizontal} label={`Options for ${p.name}`} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, row: p })} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <footer>
+        <HardDrive size={14} aria-hidden />
+        <span>
+          {usage ? `${mb(usage.usage)} used of about ${mb(usage.quota)} available in this browser. ` : ''}
+          Clearing site data deletes projects, so download copies you care about.
+        </span>
+      </footer>
+
+      {menu && (
+        <Menu at={menu} onClose={() => setMenu(null)}>
+          <Item icon={Pencil} label="Rename" onClick={() => setAsking({ kind: 'rename', row: menu.row })} />
+          <Item icon={Tag} label="Set category" onClick={() => setAsking({ kind: 'category', row: menu.row })} />
+          <Item icon={Copy} label="Duplicate" onClick={async () => { await duplicateProject(menu.row.id); void refresh(); }} />
+          <Item icon={Download} label="Download (.zip)" onClick={async () => {
+            const d = await loadDoc(menu.row.id);
+            if (d) download(await toZipFile(d.doc), `${d.doc.name}.dsketch.zip`);
+          }} />
+          <hr />
+          <Item icon={Trash2} label="Delete" onClick={() => setAsking({ kind: 'delete', row: menu.row })} />
+        </Menu>
+      )}
+      {asking && (
+        <Dialog title={asking.kind === 'delete' ? `Delete “${asking.row.name}”?` : asking.kind === 'rename' ? 'Rename project' : 'Set category'} onClose={() => setAsking(null)}>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            const value = String(new FormData(e.currentTarget).get('value') ?? '').trim();
+            try {
+              if (asking.kind === 'delete') await deleteProject(asking.row.id);
+              else if (value && asking.kind === 'rename') await renameProject(asking.row.id, value);
+              else if (value) await db.projects.update(asking.row.id, { category: value });
+            } catch (err) { fail(err); }
+            setAsking(null);
+            void refresh();
+          }}>
+            {asking.kind === 'delete'
+              ? <p>The project and its version history are removed from this browser. This cannot be undone.</p>
+              : <input name="value" autoFocus aria-label={asking.kind === 'rename' ? 'Name' : 'Category'} defaultValue={asking.kind === 'rename' ? asking.row.name : asking.row.category} />}
+            <button type="submit" className={`btn block ${asking.kind === 'delete' ? 'danger' : 'primary'}`}>
+              {asking.kind === 'delete' ? 'Delete project' : 'Save'}
+            </button>
+          </form>
+        </Dialog>
+      )}
+      {keys && <ShortcutsDialog onClose={() => setKeys(false)} />}
+    </div>
+  );
+}

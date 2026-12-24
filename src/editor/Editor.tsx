@@ -1,0 +1,540 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft, ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
+  Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
+  Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+} from 'lucide-react';
+import { createObj, uid } from '../model/factory';
+import { contains } from '../model/geometry';
+import { selectionBounds } from '../model/tree';
+import { validateDoc } from '../model/validate';
+import type { Obj, Point } from '../model/types';
+import { download, exportImage, exportPdf, pdfTargets, renderCanvas, target, type Format, type Scope } from '../export/exporter';
+import { toJsonFile, toZipFile } from '../export/project';
+import { fetchImage, type Media } from '../media/senses';
+import { storeImage } from '../storage/assets';
+import { addVersion, ConflictError, listVersions, saveDoc, type VersionRow } from '../storage/db';
+import * as cmd from '../store/commands';
+import {
+  copySelection, deleteSelection, duplicateSelection, groupSelection, orderSelection, pasteClip, toggleFlag,
+  ungroupSelection, useEditor, type Clip, type Tool,
+} from '../store/editor';
+import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
+import { Canvas, fitAll, viewCenter, zoomTo } from './Canvas';
+import { Inspector } from './Inspector';
+import { Layers, MediaPanel, Minimap, PageTabs } from './Panels';
+
+const TOOLS: [Tool, LucideIcon, string, string][][] = [
+  [['select', MousePointer2, 'Select', 'V'], ['lasso', Lasso, 'Lasso select', 'Q'], ['pan', Hand, 'Pan', 'H']],
+  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Object eraser', 'E']],
+  [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
+  [['text', Type, 'Text', 'T'], ['frame', Frame, 'Frame', 'F']],
+];
+const KEY_TOOL = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [k.toLowerCase(), t]));
+const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+
+let internalClip: Clip | null = null;
+
+async function insertImage(file: Blob, name: string, at: Point, extra: { credit?: string; source?: string } = {}) {
+  const meta = await storeImage(file, name, extra);
+  const s = useEditor.getState();
+  const k = Math.min(1, (s.size.width * 0.6) / s.view.zoom / meta.width, (s.size.height * 0.6) / s.view.zoom / meta.height);
+  const o = createObj('image', {
+    name: name.replace(/\.\w+$/, '').slice(0, 60), assetId: meta.id,
+    x: at.x - (meta.width * k) / 2, y: at.y - (meta.height * k) / 2, width: meta.width * k, height: meta.height * k,
+  });
+  const page = s.page();
+  const frame = [...page.order].reverse().find((id) => page.objects[id].type === 'frame' && !page.objects[id].locked && contains(page.objects[id], at)) ?? null;
+  // One step: register the asset and place it.
+  s.commitDoc((d) => ({
+    ...d, updatedAt: Date.now(), assets: { ...d.assets, [meta.id]: meta },
+    pages: d.pages.map((p) => (p.id === d.activePageId ? cmd.addObj(p, o, frame) : p)),
+  }));
+  s.setTool('select');
+  s.select([o.id]);
+}
+
+function pasteText(text: string) {
+  const o: Obj = createObj('text');
+  const c = viewCenter();
+  o.text = { ...o.text!, content: text.slice(0, 20000) };
+  Object.assign(o, { x: c.x - 160, y: c.y, width: 320, height: 26 * Math.max(1, o.text.content.split('\n').length) });
+  useEditor.getState().commit((p) => cmd.addObj(p, o));
+  useEditor.getState().select([o.id]);
+}
+
+type Status = 'saved' | 'saving' | 'unsaved' | 'error';
+
+/** Debounced autosave with a revision check; flushes when the tab is hidden. */
+function useAutosave(initialRev: number) {
+  const [status, setStatus] = useState<Status>('saved');
+  const rev = useRef(initialRev);
+  const saved = useRef(useEditor.getState().doc);
+  const timer = useRef(0);
+  const chain = useRef(Promise.resolve());
+  const lastThumb = useRef(0);
+  // A project that has never been edited has no thumbnail yet.
+  const thumbed = useRef(initialRev > 1 ? useEditor.getState().doc : null);
+  const lastVersion = useRef(Date.now());
+  const blocked = useRef(false);
+
+  const flush = useCallback((force = false) => {
+    clearTimeout(timer.current);
+    timer.current = 0;
+    chain.current = chain.current.then(async () => {
+      const { doc, base } = useEditor.getState();
+      // Never write an unchanged document: a second tab would see a false conflict.
+      if (blocked.current || base || (doc === saved.current && (!force || doc === thumbed.current))) return;
+      setStatus('saving');
+      try {
+        let thumb: string | undefined;
+        if (force || Date.now() - lastThumb.current > 8000) {
+          const t = target(doc.pages[0], 'page', []);
+          if (t) {
+            const c = await renderCanvas(t, Math.min(1, 360 / t.box.width, 240 / t.box.height), doc.pages[0].background ?? '#ffffff');
+            thumb = c.toDataURL('image/webp', 0.8);
+          } else thumb = '';
+          lastThumb.current = Date.now();
+          thumbed.current = doc;
+        }
+        rev.current = await saveDoc(doc, rev.current, thumb);
+        saved.current = doc;
+        setStatus(useEditor.getState().doc === doc ? 'saved' : 'unsaved');
+        if (Date.now() - lastVersion.current > 10 * 60_000) {
+          lastVersion.current = Date.now();
+          await addVersion(doc, 'Automatic');
+        }
+      } catch (e) {
+        setStatus('error');
+        if (e instanceof ConflictError) blocked.current = true;
+        fail(e instanceof DOMException && e.name === 'QuotaExceededError' ? new Error('Browser storage is full. Export this project, then delete ones you no longer need.') : e);
+      }
+    });
+    return chain.current;
+  }, []);
+
+  useLayoutEffect(() => {
+    const unsub = useEditor.subscribe((s, p) => {
+      if (s.doc !== p.doc && s.doc !== saved.current && !s.base) schedule();
+      else if (!s.base && p.base && s.doc !== saved.current) schedule();
+    });
+    function schedule() {
+      setStatus('unsaved');
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => flush(), 600);
+    }
+    const hide = () => document.visibilityState === 'hidden' && void flush(true);
+    const warn = (e: BeforeUnloadEvent) => {
+      if (useEditor.getState().doc !== saved.current) { void flush(); e.preventDefault(); }
+    };
+    document.addEventListener('visibilitychange', hide);
+    addEventListener('beforeunload', warn);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', hide);
+      removeEventListener('beforeunload', warn);
+      void flush(true);
+    };
+  }, [flush]);
+
+  return { status, flush };
+}
+
+type Overlay = 'export' | 'history' | 'keys' | null;
+
+export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: () => void; theme: ThemeName; setTheme: (t: ThemeName) => void }) {
+  const name = useEditor((s) => s.doc.name);
+  const tool = useEditor((s) => s.tool);
+  const zoom = useEditor((s) => s.view.zoom);
+  const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
+  const hasSel = useEditor((s) => s.selection.length > 0);
+  const minimap = useEditor((s) => s.prefs.minimap);
+  const { status, flush } = useAutosave(rev);
+  const [dock, setDock] = useState<'layers' | 'media' | null>(() => (innerWidth > 900 ? 'layers' : null));
+  const [inspector, setInspector] = useState(() => innerWidth > 900);
+  const [dialog, setDialog] = useState<Overlay>(null);
+  const [mainMenu, setMainMenu] = useState<Point | null>(null);
+  const [context, setContext] = useState<Point | null>(null);
+  const [zoomMenu, setZoomMenu] = useState<Point | null>(null);
+  const filePick = useRef<HTMLInputElement>(null);
+
+  const addFiles = useCallback(async (files: File[], at: Point) => {
+    for (const [i, f] of files.entries()) {
+      try { await insertImage(f, f.name, { x: at.x + i * 24, y: at.y + i * 24 }); }
+      catch (e) { fail(e); }
+    }
+  }, []);
+  const addMedia = useCallback(async (m: Media) => {
+    try {
+      await insertImage(await fetchImage(m.full), m.title, viewCenter(), { credit: m.creator || undefined, source: 'Senses / Pixabay' });
+      if (innerWidth <= 900) setDock(null);
+    } catch (e) { fail(e); }
+  }, []);
+  const openContext = useCallback((p: Point) => setContext(p), []);
+
+  const saveNow = useCallback(async () => {
+    await flush(true);
+    await addVersion(useEditor.getState().doc, 'Saved by you');
+    toast('Saved. A version was added to history.');
+  }, [flush]);
+
+  const clipboardCopy = () => {
+    internalClip = copySelection() ?? internalClip;
+    if (internalClip) void navigator.clipboard?.writeText(JSON.stringify(internalClip)).catch(() => {});
+  };
+
+  useLayoutEffect(() => {
+    const typing = (e: Event) => !!(e.target as HTMLElement).closest?.('input,textarea,select,dialog,[contenteditable]');
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      const s = useEditor.getState();
+      const k = e.key.toLowerCase();
+      const run = (fn: () => void) => { e.preventDefault(); fn(); };
+      if (e.ctrlKey || e.metaKey) {
+        if (k === 'z') run(() => (e.shiftKey ? s.redo() : s.undo()));
+        else if (k === 'y') run(s.redo);
+        else if (k === 'a') run(() => { s.setTool('select'); s.select(s.page().order.filter((i) => s.page().objects[i].visible && !s.page().objects[i].locked)); });
+        else if (k === 'd') run(duplicateSelection);
+        else if (k === 'g') run(() => (e.shiftKey ? ungroupSelection() : groupSelection()));
+        else if (k === 's') run(() => void saveNow());
+        else if (k === 'e') run(() => setDialog('export'));
+        else if (e.code === 'BracketRight') run(() => orderSelection('front'));
+        else if (e.code === 'BracketLeft') run(() => orderSelection('back'));
+        else if (k === '=' || k === '+') run(() => zoomTo(s.view.zoom * 1.25));
+        else if (k === '-') run(() => zoomTo(s.view.zoom / 1.25));
+        else if (k === '0') run(() => zoomTo(1));
+        return;
+      }
+      if (e.shiftKey && e.code === 'Digit1') return run(() => fitAll());
+      if (e.shiftKey && e.code === 'Digit2') return run(() => fitAll(true));
+      if (k === 'delete' || k === 'backspace') return run(deleteSelection);
+      if (k === 'escape') return run(() => { useEditor.setState({ entered: null }); s.setTool('select'); s.select([]); });
+      if (e.key === '?') return run(() => setDialog('keys'));
+      if (e.code === 'BracketRight') return run(() => orderSelection('forward'));
+      if (e.code === 'BracketLeft') return run(() => orderSelection('backward'));
+      if (k.startsWith('arrow') && s.selection.length) {
+        const d = e.shiftKey ? 10 : 1;
+        const [dx, dy] = k === 'arrowleft' ? [-d, 0] : k === 'arrowright' ? [d, 0] : k === 'arrowup' ? [0, -d] : [0, d];
+        const movable = s.selection.filter((i) => !s.page().objects[i]?.locked);
+        return run(() => s.commit((p) => cmd.move(p, movable, dx, dy)));
+      }
+      if (!e.altKey && KEY_TOOL[k]) run(() => s.setTool(KEY_TOOL[k]));
+    };
+    const onCopy = (e: ClipboardEvent) => {
+      if (typing(e)) return;
+      const clip = copySelection();
+      if (!clip) return;
+      internalClip = clip;
+      e.clipboardData?.setData('text/plain', JSON.stringify(clip));
+      e.preventDefault();
+      if (e.type === 'cut') deleteSelection();
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (typing(e)) return;
+      const files = [...(e.clipboardData?.files ?? [])];
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      e.preventDefault();
+      if (files.length) return void addFiles(files, viewCenter());
+      if (text.startsWith('{"dsketch":1')) {
+        // Treat clipboard objects as untrusted: run them through the project validator.
+        try {
+            const clip = JSON.parse(text) as Clip;
+            const objects = Object.fromEntries(clip.objects.map((o) => [o.id, o]));
+            const page = validateDoc({ pages: [{ id: uid(), objects, order: clip.roots }] }).pages[0];
+            const assets = useEditor.getState().doc.assets;
+            const list = Object.values(page.objects).filter((o) => !o.assetId || assets[o.assetId]);
+            pasteClip({ dsketch: 1, objects: list, roots: page.order });
+            if (list.length < Object.keys(page.objects).length) toast('Images from another project were not pasted. Add them again here.');
+        } catch { toast('The clipboard contents could not be pasted.'); }
+      } else if (text) pasteText(text);
+      else if (internalClip) pasteClip(internalClip);
+    };
+    addEventListener('keydown', onKey);
+    addEventListener('copy', onCopy);
+    addEventListener('cut', onCopy);
+    addEventListener('paste', onPaste);
+    return () => {
+      removeEventListener('keydown', onKey);
+      removeEventListener('copy', onCopy);
+      removeEventListener('cut', onCopy);
+      removeEventListener('paste', onPaste);
+    };
+  }, [addFiles, saveNow]);
+
+  const below = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: r.left, y: r.bottom + 6 };
+  };
+  const toggleDock = (d: 'layers' | 'media') => setDock(dock === d ? null : d);
+
+  return (
+    <div className="editor">
+      <header className="topbar">
+        <IconButton icon={ArrowLeft} label="All projects" onClick={async () => { await flush(true); onExit(); }} />
+        <IconButton icon={MenuIcon} label="Main menu" onClick={(e) => setMainMenu(below(e))} />
+        <input
+          className="title"
+          aria-label="Project name"
+          key={name}
+          defaultValue={name}
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v && v !== name) useEditor.getState().commitDoc((d) => ({ ...d, name: v, updatedAt: Date.now() }));
+            else e.target.value = name;
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+        <span className={`save-state ${status}`} role="status">
+          {status === 'saved' ? 'Saved on this device' : status === 'saving' ? 'Saving' : status === 'unsaved' ? 'Unsaved changes' : 'Not saved'}
+        </span>
+        <span className="spacer" />
+        <IconButton icon={Undo2} label="Undo" keys={`${mod}Z`} disabled={!canUndo} onClick={() => useEditor.getState().undo()} />
+        <IconButton icon={Redo2} label="Redo" keys={`${mod}Shift+Z`} disabled={!canRedo} onClick={() => useEditor.getState().redo()} />
+        <span className="divider wide-only" />
+        <span className="wide-only group">
+          <IconButton icon={Scissors} label="Cut" keys={`${mod}X`} disabled={!hasSel} onClick={() => { clipboardCopy(); deleteSelection(); }} />
+          <IconButton icon={Copy} label="Copy" keys={`${mod}C`} disabled={!hasSel} onClick={clipboardCopy} />
+          <IconButton icon={ClipboardPaste} label="Paste copied objects" keys={`${mod}V`} onClick={() => (internalClip ? pasteClip(internalClip) : toast(`Copy something first, or press ${mod}V to paste from another app.`))} />
+        </span>
+        <span className="divider" />
+        <span className="wide-only group">
+          <IconButton icon={ZoomOut} label="Zoom out" onClick={() => zoomTo(zoom / 1.25)} />
+          <button type="button" className="zoom" aria-label="Zoom options" onClick={(e) => setZoomMenu(below(e))}>{Math.round(zoom * 100)}%</button>
+          <IconButton icon={ZoomIn} label="Zoom in" onClick={() => zoomTo(zoom * 1.25)} />
+        </span>
+        <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`} onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
+        <IconButton icon={PanelRight} label="Properties panel" active={inspector} onClick={() => setInspector(!inspector)} />
+        <button type="button" className="btn primary" onClick={() => setDialog('export')}><Download size={15} strokeWidth={1.8} aria-hidden /><span>Export</span></button>
+      </header>
+
+      <nav className="toolbar" aria-label="Tools">
+        {TOOLS.map((group, i) => (
+          <div className="tool-group" key={i}>
+            {group.map(([t, icon, label, key]) => (
+              <IconButton key={t} icon={icon} label={label} keys={key} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
+            ))}
+          </div>
+        ))}
+        <div className="tool-group">
+          <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />
+          <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />
+          <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
+        </div>
+        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+          onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
+      </nav>
+
+      {dock && (
+        <aside className="dock" aria-label={dock === 'layers' ? 'Layers' : 'Senses media'}>
+          <h3>{dock === 'layers' ? 'Layers' : 'Senses media'}</h3>
+          {dock === 'layers' ? <Layers /> : <MediaPanel onInsert={addMedia} />}
+        </aside>
+      )}
+
+      <main className="stage">
+        <Canvas onMenu={openContext} onFiles={addFiles} />
+        <PageTabs />
+        {minimap && <Minimap />}
+      </main>
+
+      {inspector && <aside className="inspector" aria-label="Properties"><Inspector /></aside>}
+
+      {mainMenu && (
+        <Menu at={mainMenu} onClose={() => setMainMenu(null)}>
+          <Item icon={Save} label="Save version" keys={`${mod}S`} onClick={() => void saveNow()} />
+          <Item icon={History} label="Version history" onClick={() => setDialog('history')} />
+          <Item icon={CopyPlus} label="Save as a copy" onClick={async () => {
+            const d = useEditor.getState().doc;
+            const copy = { ...d, id: uid(), name: `${d.name} copy`, createdAt: Date.now(), updatedAt: Date.now() };
+            await saveDoc(copy, 0);
+            location.hash = `#/p/${copy.id}`;
+            toast('You are now editing the copy.');
+          }} />
+          <hr />
+          <Item icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
+          <Item icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
+          <hr />
+          <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
+        </Menu>
+      )}
+      {zoomMenu && (
+        <Menu at={zoomMenu} onClose={() => setZoomMenu(null)}>
+          {[0.5, 1, 2, 4].map((z) => <Item key={z} label={`${z * 100}%`} onClick={() => zoomTo(z)} />)}
+          <hr />
+          <Item label="Zoom to fit" keys="Shift+1" onClick={() => fitAll()} />
+          <Item label="Zoom to selection" keys="Shift+2" disabled={!hasSel} onClick={() => fitAll(true)} />
+        </Menu>
+      )}
+      {context && <ContextMenu at={context} onClose={() => setContext(null)} onCopy={clipboardCopy} onExport={() => setDialog('export')} />}
+      {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
+      {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} flush={flush} />}
+      {dialog === 'keys' && <ShortcutsDialog onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: () => void; onCopy: () => void; onExport: () => void }) {
+  const selection = useEditor((s) => s.selection);
+  const page = useEditor((s) => s.page());
+  const first = page.objects[selection[0]];
+  return (
+    <Menu at={at} onClose={onClose}>
+      {first ? (
+        <>
+          <Item icon={Scissors} label="Cut" keys={`${mod}X`} onClick={() => { onCopy(); deleteSelection(); }} />
+          <Item icon={Copy} label="Copy" keys={`${mod}C`} onClick={onCopy} />
+          <Item icon={CopyPlus} label="Duplicate" keys={`${mod}D`} onClick={duplicateSelection} />
+          <Item icon={Trash2} label="Delete" keys="Del" onClick={deleteSelection} />
+          <hr />
+          <Item icon={BringToFront} label="Bring to front" keys={`${mod}]`} onClick={() => orderSelection('front')} />
+          <Item icon={ArrowUp} label="Bring forward" keys="]" onClick={() => orderSelection('forward')} />
+          <Item icon={ArrowDown} label="Send backward" keys="[" onClick={() => orderSelection('backward')} />
+          <Item icon={SendToBack} label="Send to back" keys={`${mod}[`} onClick={() => orderSelection('back')} />
+          <hr />
+          <Item icon={Group} label="Group" keys={`${mod}G`} disabled={selection.length < 2} onClick={groupSelection} />
+          <Item icon={Ungroup} label="Ungroup" keys={`${mod}Shift+G`} disabled={first.type !== 'group'} onClick={ungroupSelection} />
+          <Item icon={Lock} label={first.locked ? 'Unlock' : 'Lock'} onClick={() => toggleFlag('locked')} />
+          <Item icon={EyeOff} label={first.visible ? 'Hide' : 'Show'} onClick={() => toggleFlag('visible')} />
+          <hr />
+          <Item icon={Download} label="Export selection" onClick={onExport} />
+        </>
+      ) : (
+        <>
+          <Item icon={ClipboardPaste} label="Paste here" disabled={!internalClip} onClick={() => {
+            if (!internalClip) return;
+            const s = useEditor.getState();
+            const host = document.querySelector('.canvas-host')!.getBoundingClientRect();
+            const objs = internalClip.objects;
+            const b = selectionBounds({ ...s.page(), objects: Object.fromEntries(objs.map((o) => [o.id, o])) }, internalClip.roots)!;
+            pasteClip(internalClip, s.view.x + (at.x - host.left) / s.view.zoom - b.x, s.view.y + (at.y - host.top) / s.view.zoom - b.y);
+          }} />
+          <Item label="Zoom to fit" keys="Shift+1" onClick={() => fitAll()} />
+          <Item label="Zoom to 100%" keys={`${mod}0`} onClick={() => zoomTo(1)} />
+        </>
+      )}
+    </Menu>
+  );
+}
+
+function ExportDialog({ onClose }: { onClose: () => void }) {
+  const doc = useEditor((s) => s.doc);
+  const page = useEditor((s) => s.page());
+  const selection = useEditor((s) => s.selection);
+  const frames = page.order.filter((i) => page.objects[i].type === 'frame');
+  const [format, setFormat] = useState<Format>('png');
+  const [scope, setScope] = useState<Scope | 'all-pages' | 'all-frames'>(selection.length ? 'selection' : 'page');
+  const [scale, setScale] = useState(2);
+  const [transparent, setTransparent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const multi = scope === 'all-pages' || scope === 'all-frames';
+  const size = multi ? null : target(page, scope as Scope, selection);
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      let blob: Blob;
+      if (multi) {
+        const list = pdfTargets(doc, scope === 'all-pages' ? 'pages' : 'frames', page);
+        if (!list.length) throw new Error('There is nothing to export yet.');
+        blob = await exportPdf(list, scale, transparent);
+      } else {
+        if (!size) throw new Error('There is nothing to export yet. Draw something first.');
+        blob = await exportImage(size, { format, scale, transparent });
+      }
+      download(blob, `${doc.name}.${format === 'jpeg' ? 'jpg' : format}`);
+      onClose();
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+
+  return (
+    <Dialog title="Export" onClose={onClose}>
+      <label className="field">
+        <span>Format</span>
+        <select value={format} onChange={(e) => {
+          const f = e.target.value as Format;
+          setFormat(f);
+          if (f !== 'pdf' && multi) setScope('page');
+        }}>
+          <option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option>
+          <option value="svg">SVG</option><option value="pdf">PDF</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>Area</span>
+        <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
+          <option value="page">Current page</option>
+          <option value="selection" disabled={!selection.length}>Selection</option>
+          {frames.map((f) => <option key={f} value={`frame:${f}`}>Frame: {page.objects[f].name}</option>)}
+          {format === 'pdf' && <option value="all-pages">All pages</option>}
+          {format === 'pdf' && frames.length > 0 && <option value="all-frames">Every frame, one per PDF page</option>}
+        </select>
+      </label>
+      {format !== 'svg' && (
+        <label className="field">
+          <span>Resolution</span>
+          <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>
+            {[0.5, 1, 2, 3, 4].map((v) => <option key={v} value={v}>{v}×</option>)}
+          </select>
+        </label>
+      )}
+      {format !== 'jpeg' && (
+        <label className="check"><input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} />Transparent background</label>
+      )}
+      {size && <p className="hint">{Math.round(size.box.width * (format === 'svg' ? 1 : scale))} × {Math.round(size.box.height * (format === 'svg' ? 1 : scale))} px</p>}
+      {format === 'pdf' && <p className="hint">PDF pages are high-resolution images, so text is not selectable.</p>}
+      {format === 'svg' && <p className="hint">Text stays editable in SVG, but the viewer needs the same fonts installed.</p>}
+      <button type="button" className="btn primary block" disabled={busy} onClick={run}>{busy ? 'Exporting…' : `Export ${format.toUpperCase()}`}</button>
+    </Dialog>
+  );
+}
+
+function HistoryDialog({ onClose, flush }: { onClose: () => void; flush: () => Promise<void> }) {
+  const id = useEditor((s) => s.doc.id);
+  const [list, setList] = useState<VersionRow[] | null>(null);
+  useEffect(() => { void listVersions(id).then(setList); }, [id]);
+  return (
+    <Dialog title="Version history" onClose={onClose}>
+      {!list ? <p className="hint">Loading…</p> : !list.length ? (
+        <p className="empty">No versions yet. Press {mod}S to keep one. An automatic version is also added every 10 minutes while you edit.</p>
+      ) : (
+        <ul className="versions">
+          {list.map((v) => (
+            <li key={v.id}>
+              <span>{new Date(v.at).toLocaleString()}<small>{v.label}</small></span>
+              <button type="button" className="btn" onClick={async () => {
+                await flush();
+                // Restoring is a normal edit, so Undo brings the current state back.
+                useEditor.getState().commitDoc(() => ({ ...v.doc, updatedAt: Date.now() }));
+                useEditor.getState().select([]);
+                toast('Version restored. Undo returns to where you were.');
+                onClose();
+              }}>Restore</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
+
+export const SHORTCUTS: [string, string][] = [
+  ...TOOLS.flat().map(([, , label, key]): [string, string] => [label, key]),
+  ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, ${mod}+ / ${mod}−, pinch`],
+  ['Zoom to 100% / fit / selection', `${mod}0, Shift+1, Shift+2`], ['Undo / redo', `${mod}Z, ${mod}Shift+Z`],
+  ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'],
+  ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text', 'Double-click'],
+  ['Layer order', `[ ], with ${mod}for back / front`], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'],
+  ['Save version', `${mod}S`], ['Export', `${mod}E`],
+];
+
+export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title="Keyboard shortcuts" onClose={onClose} wide>
+      <dl className="shortcuts">
+        {SHORTCUTS.map(([a, b]) => <div key={a + b}><dt>{a}</dt><dd><kbd>{b}</kbd></dd></div>)}
+      </dl>
+    </Dialog>
+  );
+}

@@ -1,0 +1,439 @@
+// Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
+import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, rotate, simplify } from '../model/geometry';
+import { createObj, textStyle } from '../model/factory';
+import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
+import type { Box, Obj, Page, Point } from '../model/types';
+import * as cmd from '../store/commands';
+import { useEditor, type Tool } from '../store/editor';
+
+export const GRID = 20;
+export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate' | 'start' | 'end';
+export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+const UNIT: Record<string, Point> = {
+  nw: { x: 0, y: 0 }, n: { x: 0.5, y: 0 }, ne: { x: 1, y: 0 }, e: { x: 1, y: 0.5 },
+  se: { x: 1, y: 1 }, s: { x: 0.5, y: 1 }, sw: { x: 0, y: 1 }, w: { x: 0, y: 0.5 },
+};
+
+export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
+/** Transient visuals drawn on the overlay canvas. */
+export const overlay: { guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; draw: () => void } = {
+  guides: [], marquee: null, lasso: [], hover: null, draw: () => {},
+};
+
+export interface Frame {
+  box: Box;
+  rotation: number;
+  handles: { id: Handle; p: Point }[];
+  single: Obj | null;
+}
+
+/** Selection outline and handle positions, shared by hit testing and drawing. */
+export function selectionFrame(page: Page, ids: string[], zoom: number): Frame | null {
+  const sel = ids.filter((i) => page.objects[i]);
+  if (!sel.length) return null;
+  const single = sel.length === 1 && page.objects[sel[0]].type !== 'group' ? page.objects[sel[0]] : null;
+  const box: Box = single ?? selectionBounds(page, sel)!;
+  const rotation = single?.rotation ?? 0;
+  if (single && (single.type === 'line' || single.type === 'arrow') && single.points?.length === 2) {
+    const c = center(single);
+    const [a, b] = single.points.map(([u, v]) => rotate({ x: single.x + u * single.width, y: single.y + v * single.height }, c, rotation));
+    return { box, rotation, single, handles: [{ id: 'start', p: a }, { id: 'end', p: b }] };
+  }
+  const c = center(box);
+  const at = (u: Point) => rotate({ x: box.x + u.x * box.width, y: box.y + u.y * box.height }, c, rotation);
+  const handles: Frame['handles'] = HANDLES.map((id) => ({ id, p: at(UNIT[id]) }));
+  handles.push({ id: 'rotate', p: rotate({ x: c.x, y: box.y - 24 / zoom }, c, rotation) });
+  return { box, rotation, single, handles };
+}
+
+function snapTargets(page: Page, exclude: Set<string>) {
+  const xs: { v: number; b: Box }[] = [], ys: { v: number; b: Box }[] = [];
+  const add = (id: string) => {
+    if (exclude.has(id) || !page.objects[id]?.visible) return;
+    const b = boundsOf(page, id);
+    for (const f of [0, 0.5, 1]) {
+      xs.push({ v: b.x + b.width * f, b });
+      ys.push({ v: b.y + b.height * f, b });
+    }
+  };
+  for (const id of page.order) {
+    const o = page.objects[id];
+    add(id);
+    if (o?.type === 'frame') o.children?.forEach(add);
+  }
+  return { xs, ys };
+}
+
+/** Returns the correction that aligns `box` to neighbours (smart guides) or else to the grid. */
+export function snapBox(page: Page, box: Box, exclude: Set<string>, zoom: number): { dx: number; dy: number; guides: Guide[] } {
+  const { prefs } = useEditor.getState();
+  const guides: Guide[] = [];
+  if (!prefs.snap) return { dx: 0, dy: 0, guides };
+  const targets = snapTargets(page, exclude);
+  const tol = 6 / zoom;
+  const solve = (axis: 'x' | 'y') => {
+    const size = axis === 'x' ? box.width : box.height;
+    const own = [box[axis], box[axis] + size / 2, box[axis] + size];
+    let best = tol, delta = 0, hit: { v: number; b: Box } | null = null;
+    for (const t of axis === 'x' ? targets.xs : targets.ys)
+      for (const o of own)
+        if (Math.abs(t.v - o) < best) { best = Math.abs(t.v - o); delta = t.v - o; hit = t; }
+    if (hit) {
+      const cross = axis === 'x' ? 'y' : 'x';
+      const len = axis === 'x' ? 'height' : 'width';
+      guides.push({ axis, at: hit.v, from: Math.min(hit.b[cross], box[cross]), to: Math.max(hit.b[cross] + hit.b[len], box[cross] + box[len]) });
+      return delta;
+    }
+    if (prefs.grid) {
+      const d = Math.round(box[axis] / GRID) * GRID - box[axis];
+      if (Math.abs(d) < tol) return d;
+    }
+    return 0;
+  };
+  return { dx: solve('x'), dy: solve('y'), guides };
+}
+
+const frameAt = (page: Page, p: Point, exclude: Set<string> = new Set()) =>
+  [...page.order].reverse().find((id) => {
+    const o = page.objects[id];
+    return o.type === 'frame' && o.visible && !o.locked && !exclude.has(id) && hitObj(o, p, 0);
+  }) ?? null;
+
+/** After a move, objects belong to the frame their centre landed in. */
+function adoptByFrames(page: Page, ids: string[]): Page {
+  let next = page;
+  for (const id of topLevel(page, ids)) {
+    const o = next.objects[id];
+    if (o.type === 'frame' || (o.parentId && next.objects[o.parentId].type !== 'frame')) continue;
+    const to = frameAt(next, center(boundsOf(next, id)), new Set([id]));
+    if (to !== o.parentId) next = cmd.reparent(next, id, to, (to ? next.objects[to].children! : next.order).length);
+  }
+  return next;
+}
+
+export interface Ptr { screen: Point; world: Point; shift: boolean; alt: boolean; pressure: number; button: number }
+export interface Drag { move(p: Ptr): void; up(p: Ptr): void; cursor?: string }
+
+const s = () => useEditor.getState();
+
+function panDrag(start: Ptr): Drag {
+  const v = s().view;
+  return {
+    cursor: 'grabbing',
+    move: (p) => s().setView({ x: v.x - (p.screen.x - start.screen.x) / v.zoom, y: v.y - (p.screen.y - start.screen.y) / v.zoom }),
+    up: () => {},
+  };
+}
+
+function moveDrag(start: Ptr, duplicate: boolean): Drag {
+  let ids = topLevel(s().page(), s().selection).filter((i) => !s().page().objects[i].locked);
+  if (!ids.length) return { move: () => {}, up: () => {} };
+  if (duplicate) {
+    s().begin();
+    const r = cmd.duplicate(s().page(), ids, 0);
+    s().preview(() => r.page);
+    ids = r.ids;
+    s().select(ids);
+  } else s().begin();
+  const page = s().page();
+  const from = selectionBounds(page, ids)!;
+  const exclude = new Set(ids.flatMap((i) => [i, ...ancestors(page, i).map((a) => a.id)]));
+  let moved = false;
+  let delta = { x: 0, y: 0 };
+  return {
+    move: (p) => {
+      let dx = p.world.x - start.world.x, dy = p.world.y - start.world.y;
+      if (!moved && Math.hypot(dx, dy) * s().view.zoom < 3) return;
+      moved = true;
+      if (p.shift) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+      const snap = snapBox(page, { ...from, x: from.x + dx, y: from.y + dy }, exclude, s().view.zoom);
+      delta = { x: dx + snap.dx, y: dy + snap.dy };
+      overlay.guides = snap.guides;
+      s().preview(() => cmd.move(page, ids, delta.x, delta.y));
+    },
+    up: () => {
+      overlay.guides = [];
+      if (!moved && !duplicate) return s().cancel();
+      if (moved) s().preview(() => adoptByFrames(cmd.move(page, ids, delta.x, delta.y), ids));
+      s().end();
+    },
+  };
+}
+
+function handleDrag(handle: Handle, start: Ptr): Drag {
+  s().begin();
+  const page = s().page();
+  const ids = topLevel(page, s().selection);
+  const frame = selectionFrame(page, ids, s().view.zoom)!;
+  const { box, rotation, single } = frame;
+  const c = center(box);
+  const done = () => { overlay.guides = []; s().end(); };
+
+  if (handle === 'rotate') {
+    const a0 = Math.atan2(start.world.y - c.y, start.world.x - c.x);
+    return {
+      cursor: 'grabbing', up: done,
+      move: (p) => {
+        let deg = ((Math.atan2(p.world.y - c.y, p.world.x - c.x) - a0) * 180) / Math.PI;
+        if (p.shift) deg = Math.round((rotation + deg) / 15) * 15 - rotation;
+        s().preview(() => cmd.rotateBy(page, ids, deg, c));
+      },
+    };
+  }
+
+  if ((handle === 'start' || handle === 'end') && single) {
+    const fixed = frame.handles.find((h) => h.id !== handle)!.p;
+    return {
+      up: done,
+      move: (p) => {
+        let q = p.world;
+        if (p.shift) {
+          const step = Math.PI / 12, ang = Math.round(Math.atan2(q.y - fixed.y, q.x - fixed.x) / step) * step;
+          const len = Math.hypot(q.x - fixed.x, q.y - fixed.y);
+          q = { x: fixed.x + Math.cos(ang) * len, y: fixed.y + Math.sin(ang) * len };
+        }
+        const [a, b] = handle === 'start' ? [q, fixed] : [fixed, q];
+        s().preview(() => cmd.patch(page, [single.id], () => lineGeometry(a, b)));
+      },
+    };
+  }
+
+  const u = UNIT[handle];
+  const anchor = { x: box.x + (1 - u.x) * box.width, y: box.y + (1 - u.y) * box.height };
+  return {
+    up: done,
+    move: (p) => {
+      let q = rotate(p.world, c, -rotation);
+      if (!rotation && useEditor.getState().prefs.snap) {
+        const snap = snapBox(page, { x: q.x, y: q.y, width: 0, height: 0 }, new Set(ids), s().view.zoom);
+        overlay.guides = snap.guides;
+        q = { x: q.x + snap.dx, y: q.y + snap.dy };
+      }
+      let w = u.x === 0.5 ? box.width : (q.x - anchor.x) * (u.x === 1 ? 1 : -1);
+      let h = u.y === 0.5 ? box.height : (q.y - anchor.y) * (u.y === 1 ? 1 : -1);
+      const locked = p.shift || single?.type === 'image';
+      if (locked && u.x !== 0.5 && u.y !== 0.5 && box.width && box.height) {
+        const k = Math.max(Math.abs(w) / box.width, Math.abs(h) / box.height);
+        w = Math.sign(w || 1) * box.width * k;
+        h = Math.sign(h || 1) * box.height * k;
+      }
+      const flipX = w < 0, flipY = h < 0;
+      w = Math.max(1, Math.abs(w));
+      h = Math.max(1, Math.abs(h));
+      const x = u.x === 0.5 ? box.x : (u.x === 1) !== flipX ? anchor.x : anchor.x - w;
+      const y = u.y === 0.5 ? box.y : (u.y === 1) !== flipY ? anchor.y : anchor.y - h;
+      if (!single) return s().preview(() => cmd.scaleTo(page, ids, box, { x, y, width: w, height: h }));
+      // Keep the anchor fixed on screen for rotated objects.
+      const mid = rotate({ x: x + w / 2, y: y + h / 2 }, c, rotation);
+      s().preview(() => cmd.patch(page, [single.id], (o) => ({
+        x: mid.x - w / 2, y: mid.y - h / 2, width: w, height: h,
+        points: o.points && (flipX || flipY) ? o.points.map(([a, b, pr]) => [flipX ? 1 - a : a, flipY ? 1 - b : b, pr ?? 0.5]) : o.points,
+      })));
+    },
+  };
+}
+
+/** Box and normalised end points for a straight line from a to b. */
+export function lineGeometry(a: Point, b: Point): Partial<Obj> {
+  const box = boxFromPoints([a, b]);
+  const u = (p: Point) => [box.width ? (p.x - box.x) / box.width : 0, box.height ? (p.y - box.y) / box.height : 0];
+  return { ...box, rotation: 0, points: [u(a), u(b)] };
+}
+
+function createDrag(tool: Tool, start: Ptr): Drag {
+  s().begin();
+  const page = s().page();
+  const linear = tool === 'line' || tool === 'arrow';
+  const parentId = tool === 'frame' ? null : frameAt(page, start.world);
+  const nth = Object.values(page.objects).filter((o) => o.type === tool).length + 1;
+  const base = createObj(tool as Obj['type'], { parentId });
+  base.name = `${base.name} ${nth}`;
+  const origin = { ...start.world };
+  if (s().prefs.snap) {
+    const sn = snapBox(page, { ...origin, width: 0, height: 0 }, new Set(), s().view.zoom);
+    origin.x += sn.dx;
+    origin.y += sn.dy;
+  }
+  let made: Obj | null = null;
+  const build = (end: Point, shift: boolean, alt: boolean): Obj => {
+    let dx = end.x - origin.x, dy = end.y - origin.y;
+    if (linear) {
+      if (shift) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+      return { ...base, ...lineGeometry(origin, { x: origin.x + dx, y: origin.y + dy }) };
+    }
+    if (shift) {
+      const m = Math.max(Math.abs(dx), Math.abs(dy));
+      dx = Math.sign(dx || 1) * m;
+      dy = Math.sign(dy || 1) * m;
+    }
+    const a = alt ? { x: origin.x - dx, y: origin.y - dy } : origin;
+    return { ...base, ...boxFromPoints([a, { x: origin.x + dx, y: origin.y + dy }]) };
+  };
+  return {
+    move: (p) => {
+      if (!made && Math.hypot(p.screen.x - start.screen.x, p.screen.y - start.screen.y) < 3) return;
+      let end = p.world;
+      const sn = snapBox(page, { ...end, width: 0, height: 0 }, new Set(), s().view.zoom);
+      end = { x: end.x + sn.dx, y: end.y + sn.dy };
+      overlay.guides = sn.guides;
+      made = build(end, p.shift, p.alt);
+      s().preview(() => cmd.addObj(page, made!));
+    },
+    up: () => {
+      overlay.guides = [];
+      if (!made) {
+        // A click drops a default-sized shape.
+        const [w, h] = tool === 'frame' ? [390, 844] : linear ? [120, 0] : [120, 120];
+        made = build({ x: origin.x + w, y: origin.y + h }, false, false);
+        s().preview(() => cmd.addObj(page, made!));
+      }
+      s().end();
+      s().select([made.id]);
+      s().setTool('select');
+    },
+  };
+}
+
+function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
+  s().begin();
+  const page = s().page();
+  const { pen, view } = s();
+  const marker = tool === 'highlighter';
+  const base = createObj('path', {
+    name: marker ? 'Highlight' : 'Stroke',
+    parentId: frameAt(page, start.world),
+    stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : pen.width, dash: 'solid' },
+    highlight: marker || undefined,
+  });
+  const pts: number[][] = [[start.world.x, start.world.y, start.pressure]];
+  let last = start.world;
+  const build = (list: number[][]): Obj => {
+    const box = boxFromPoints(list.map(([x, y]) => ({ x, y })));
+    return {
+      ...base, ...box,
+      points: list.map(([x, y, pr]) => [box.width ? (x - box.x) / box.width : 0, box.height ? (y - box.y) / box.height : 0, pr]),
+    };
+  };
+  const show = (list: number[][]) => s().preview(() => cmd.addObj(page, build(list)));
+  show(pts);
+  return {
+    move: (p) => {
+      // Stabiliser: the ink trails the pointer by the smoothing amount.
+      const k = 1 - pen.smoothing * 0.75;
+      last = { x: last.x + (p.world.x - last.x) * k, y: last.y + (p.world.y - last.y) * k };
+      pts.push([last.x, last.y, p.pressure]);
+      show(pts);
+    },
+    up: (p) => {
+      pts.push([p.world.x, p.world.y, p.pressure]);
+      show(simplify(pts, 0.4 / view.zoom));
+      s().end();
+    },
+  };
+}
+
+function eraseDrag(start: Ptr): Drag {
+  s().begin();
+  const page = s().page();
+  const gone = new Set<string>();
+  const rub = (p: Point) => {
+    const hit = hitTest(cmd.remove(page, [...gone]), p, 8 / s().view.zoom);
+    // The eraser removes whole objects, but never a frame by accident.
+    if (hit && page.objects[hit].type !== 'frame') {
+      gone.add(hit);
+      s().preview(() => cmd.remove(page, [...gone]));
+    }
+  };
+  rub(start.world);
+  return { move: (p) => rub(p.world), up: () => s().end() };
+}
+
+function selectArea(start: Ptr, lasso: boolean): Drag {
+  const before = start.shift ? s().selection : [];
+  s().select(before);
+  overlay.lasso = lasso ? [start.world] : [];
+  return {
+    move: (p) => {
+      const page = s().page();
+      const box = boxFromPoints([start.world, p.world]);
+      if (lasso) overlay.lasso.push(p.world);
+      else overlay.marquee = box;
+      const inside = (id: string) => {
+        const o = page.objects[id];
+        if (!o.visible || o.locked) return false;
+        const b = boundsOf(page, id);
+        if (lasso) return corners(b).every((c) => inPolygon(c, overlay.lasso));
+        // Frames are only picked when fully enclosed, so you can marquee inside them.
+        return containsBox(box, b);
+      };
+      const found = page.order.flatMap((id) => {
+        const o = page.objects[id];
+        if (inside(id)) return [id];
+        return o.type === 'frame' && o.visible && !o.locked ? (o.children ?? []).filter(inside) : [];
+      });
+      s().select([...new Set([...before, ...found])]);
+      overlay.draw();
+    },
+    up: () => {
+      overlay.marquee = null;
+      overlay.lasso = [];
+      overlay.draw();
+    },
+  };
+}
+
+export function textDraft(world: Point): Obj {
+  const page = s().page();
+  return createObj('text', {
+    x: world.x, y: world.y - 13, width: 260, height: 26,
+    parentId: frameAt(page, world), text: textStyle(),
+  });
+}
+
+export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
+  const { tool, view, selection, entered } = s();
+  const page = s().page();
+  if (p.button === 1 || spaceHeld || tool === 'pan') return panDrag(p);
+  if (p.button !== 0) return null;
+  if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
+  if (tool === 'eraser') return eraseDrag(p);
+  if (tool === 'text') {
+    useEditor.setState({ editing: textDraft(p.world), tool: 'select', selection: [] });
+    return null;
+  }
+  if (tool !== 'select' && tool !== 'lasso') return createDrag(tool, p);
+  if (tool === 'lasso') return selectArea(p, true);
+
+  const frame = selectionFrame(page, selection, view.zoom);
+  if (frame && !selection.some((i) => page.objects[i]?.locked)) {
+    const h = [...frame.handles].reverse().find((x) => Math.hypot(x.p.x - p.world.x, x.p.y - p.world.y) * view.zoom <= 8);
+    if (h) return handleDrag(h.id, p);
+  }
+  const hit = hitTest(page, p.world, 4 / view.zoom, entered);
+  // Dragging inside the current selection moves it, even over empty parts of a group.
+  if (!hit && frame && selection.length > 1 && contains(frame.box, p.world)) return moveDrag(p, p.alt);
+  if (!hit) {
+    useEditor.setState({ entered: null });
+    return selectArea(p, false);
+  }
+  if (p.shift) {
+    s().select(selection.includes(hit) ? selection.filter((i) => i !== hit) : [...selection, hit]);
+    return null;
+  }
+  // A selected frame is only dragged from its own surface; children stay directly selectable.
+  if (!selection.includes(hit)) s().select([hit]);
+  return moveDrag(p, p.alt);
+}
+
+export function doubleClick(world: Point) {
+  const { view, entered } = s();
+  const page = s().page();
+  const hit = hitTest(page, world, 4 / view.zoom, entered);
+  if (!hit) return void useEditor.setState({ editing: textDraft(world), selection: [] });
+  const o = page.objects[hit];
+  if (o.type === 'group') {
+    useEditor.setState({ entered: hit });
+    const inner = hitTest(page, world, 4 / view.zoom, hit);
+    if (inner) s().select([inner]);
+  } else if (o.type === 'text') useEditor.setState({ editing: o, selection: [hit] });
+}

@@ -1,0 +1,215 @@
+import { create } from 'zustand';
+import { createDoc, createPage } from '../model/factory';
+import { topLevel, withDescendants } from '../model/tree';
+import type { Doc, Obj, Page } from '../model/types';
+import * as cmd from './commands';
+
+export type Tool =
+  | 'select' | 'lasso' | 'pan' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
+  | 'text' | 'pencil' | 'highlighter' | 'eraser';
+
+export interface View { x: number; y: number; zoom: number }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean }
+export interface Pen { color: string; width: number; smoothing: number }
+
+const HISTORY = 200;
+/** One undo step: the document and what was selected at that moment. */
+interface Step { doc: Doc; selection: string[] }
+const load = <T,>(key: string, d: T): T => {
+  try { return { ...d, ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return d; }
+};
+
+interface State {
+  doc: Doc;
+  past: Step[];
+  future: Step[];
+  /** document as it was when the current gesture began */
+  base: Doc | null;
+  baseSelection: string[];
+  selection: string[];
+  entered: string | null;
+  tool: Tool;
+  view: View;
+  size: { width: number; height: number };
+  prefs: Prefs;
+  pen: Pen;
+  /** draft of the text object open in the on-canvas editor */
+  editing: Obj | null;
+  open(doc: Doc): void;
+  page(): Page;
+  commit(fn: (page: Page) => Page): void;
+  commitDoc(fn: (doc: Doc) => Doc): void;
+  begin(): void;
+  /** Applies fn to the page as it was at begin(), so drags never accumulate error. */
+  preview(fn: (page: Page) => Page): void;
+  end(): void;
+  cancel(): void;
+  undo(): void;
+  redo(): void;
+  select(ids: string[]): void;
+  setTool(tool: Tool): void;
+  setView(view: Partial<View>): void;
+  setPrefs(p: Partial<Prefs>): void;
+  setPen(p: Partial<Pen>): void;
+}
+
+const onPage = (doc: Doc, fn: (p: Page) => Page): Doc => {
+  let changed = false;
+  const pages = doc.pages.map((p) => {
+    if (p.id !== doc.activePageId) return p;
+    const n = fn(p);
+    changed = n !== p;
+    return n;
+  });
+  return changed ? { ...doc, pages, updatedAt: Date.now() } : doc;
+};
+
+const activePage = (doc: Doc) => doc.pages.find((p) => p.id === doc.activePageId) ?? doc.pages[0];
+const keep = (doc: Doc, ids: string[]) => ids.filter((i) => activePage(doc).objects[i]);
+const push = (past: Step[], doc: Doc, selection: string[]) => [...past.slice(-(HISTORY - 1)), { doc, selection }];
+
+export const useEditor = create<State>((set, get) => ({
+  doc: createDoc(),
+  past: [],
+  future: [],
+  base: null,
+  baseSelection: [],
+  selection: [],
+  entered: null,
+  tool: 'select',
+  view: { x: 0, y: 0, zoom: 1 },
+  size: { width: 1, height: 1 },
+  prefs: load<Prefs>('dsketch:prefs', { grid: true, snap: true, rulers: true, minimap: true }),
+  pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5 }),
+  editing: null,
+
+  open: (doc) => set({ doc, past: [], future: [], base: null, selection: [], entered: null, editing: null, tool: 'select' }),
+  page: () => activePage(get().doc),
+
+  commit: (fn) => get().commitDoc((d) => onPage(d, fn)),
+  commitDoc: (fn) => {
+    const { doc, past, selection } = get();
+    const next = fn(doc);
+    if (next === doc) return;
+    set({ doc: next, past: push(past, doc, selection), future: [], selection: keep(next, selection) });
+  },
+
+  begin: () => set({ base: get().doc, baseSelection: get().selection }),
+  preview: (fn) => {
+    const { base } = get();
+    if (base) set({ doc: onPage(base, fn) });
+  },
+  end: () => {
+    const { base, baseSelection, doc, past } = get();
+    if (!base) return;
+    set(base === doc ? { base: null } : { base: null, past: push(past, base, baseSelection), future: [] });
+  },
+  cancel: () => {
+    const { base } = get();
+    if (base) set({ doc: base, base: null });
+  },
+
+  undo: () => {
+    get().end();
+    const { past, doc, future, selection } = get();
+    const step = past[past.length - 1];
+    if (step) set({ doc: step.doc, past: past.slice(0, -1), future: [{ doc, selection }, ...future], selection: keep(step.doc, step.selection), editing: null });
+  },
+  redo: () => {
+    const { past, doc, future, selection } = get();
+    const [step, ...rest] = future;
+    if (step) set({ doc: step.doc, past: push(past, doc, selection), future: rest, selection: keep(step.doc, step.selection), editing: null });
+  },
+
+  select: (selection) => set({ selection }),
+  setTool: (tool) => set({ tool, ...(tool === 'select' || tool === 'lasso' ? {} : { selection: [], entered: null }) }),
+  setView: (v) => {
+    const view = { ...get().view, ...v };
+    view.zoom = Math.min(32, Math.max(0.02, view.zoom));
+    set({ view });
+  },
+  setPrefs: (p) => {
+    const prefs = { ...get().prefs, ...p };
+    localStorage.setItem('dsketch:prefs', JSON.stringify(prefs));
+    set({ prefs });
+  },
+  setPen: (p) => {
+    const pen = { ...get().pen, ...p };
+    localStorage.setItem('dsketch:pen', JSON.stringify(pen));
+    set({ pen });
+  },
+}));
+
+// --- actions shared by menus, toolbar and keyboard ---
+const s = () => useEditor.getState();
+
+export interface Clip { dsketch: 1; objects: Obj[]; roots: string[] }
+
+export function copySelection(): Clip | null {
+  const page = s().page();
+  const roots = topLevel(page, s().selection);
+  return roots.length ? { dsketch: 1, objects: withDescendants(page, roots), roots } : null;
+}
+
+export function pasteClip(clip: Clip, dx = 16, dy = 16) {
+  const c = cmd.cloneObjects(clip.objects, clip.roots, dx, dy);
+  s().commit((p) => cmd.insert(p, c.objects, c.roots));
+  s().select(c.roots);
+}
+
+export function deleteSelection() {
+  const ids = s().selection.filter((i) => !s().page().objects[i]?.locked);
+  if (!ids.length) return;
+  s().commit((p) => cmd.remove(p, ids));
+}
+
+export function duplicateSelection() {
+  const r = cmd.duplicate(s().page(), s().selection);
+  s().commit(() => r.page);
+  s().select(r.ids);
+}
+
+export function groupSelection() {
+  const r = cmd.group(s().page(), s().selection);
+  if (!r.id) return;
+  s().commit(() => r.page);
+  s().select([r.id]);
+}
+
+export function ungroupSelection() {
+  const r = cmd.ungroup(s().page(), s().selection);
+  s().commit(() => r.page);
+  useEditor.setState({ entered: null });
+  s().select(r.ids);
+}
+
+export const orderSelection = (how: cmd.Order) => s().commit((p) => cmd.reorder(p, s().selection, how));
+
+export function toggleFlag(flag: 'locked' | 'visible') {
+  const sel = s().selection;
+  const page = s().page();
+  if (!sel.length) return;
+  const value = !page.objects[sel[0]][flag];
+  s().commit((p) => cmd.patch(p, sel, () => ({ [flag]: value })));
+}
+
+export function addPage() {
+  const page = createPage(`Page ${s().doc.pages.length + 1}`);
+  s().commitDoc((d) => ({ ...d, pages: [...d.pages, page], activePageId: page.id }));
+  s().select([]);
+}
+
+export function switchPage(id: string) {
+  // Page switching is navigation, not an edit, so it is not an undo step.
+  useEditor.setState({ doc: { ...s().doc, activePageId: id }, selection: [], entered: null, editing: null });
+}
+
+export function deletePage(id: string) {
+  s().commitDoc((d) => {
+    if (d.pages.length < 2) return d;
+    const i = d.pages.findIndex((p) => p.id === id);
+    const pages = d.pages.filter((p) => p.id !== id);
+    return { ...d, pages, activePageId: d.activePageId === id ? pages[Math.max(0, i - 1)].id : d.activePageId };
+  });
+  s().select([]);
+}

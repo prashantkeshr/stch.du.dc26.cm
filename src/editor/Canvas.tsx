@@ -1,0 +1,446 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { center, corners } from '../model/geometry';
+import { boundsOf, hitTest } from '../model/tree';
+import type { Point } from '../model/types';
+import { drawPage } from '../render/renderer';
+import { cssFont, textHeight } from '../render/text';
+import { getImage, onImageReady } from '../storage/assets';
+import * as cmd from '../store/commands';
+import { useEditor } from '../store/editor';
+import { doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
+
+export const RULER = 20;
+export const PAPER = '#fbfbfa';
+const INK = '#2f4fe0';
+const GUIDE = '#1fa6dd';
+
+const niceStep = (zoom: number) => [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((v) => v * zoom >= 56) ?? 10000;
+
+function paintScene(canvas: HTMLCanvasElement) {
+  const { view, size, prefs, editing } = useEditor.getState();
+  const page = useEditor.getState().page();
+  const dpr = window.devicePixelRatio || 1;
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = page.background ?? PAPER;
+  ctx.fillRect(0, 0, size.width, size.height);
+  const k = view.zoom;
+  if (prefs.grid) {
+    let step = GRID;
+    while (step * k < 14) step *= 5;
+    ctx.fillStyle = 'rgba(96,104,130,.28)';
+    for (let x = Math.ceil(view.x / step) * step; x < view.x + size.width / k; x += step)
+      for (let y = Math.ceil(view.y / step) * step; y < view.y + size.height / k; y += step)
+        ctx.fillRect((x - view.x) * k - 0.75, (y - view.y) * k - 0.75, 1.5, 1.5);
+  }
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, -view.x * dpr * k, -view.y * dpr * k);
+  drawPage(ctx, page, {
+    image: getImage,
+    hidden: editing?.id,
+    clip: { x: view.x, y: view.y, width: size.width / k, height: size.height / k },
+  });
+  // Frame names sit above each artboard at a constant screen size.
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = '500 11px "Instrument Sans Variable", sans-serif';
+  ctx.fillStyle = '#6b7085';
+  for (const id of page.order) {
+    const o = page.objects[id];
+    if (o.type === 'frame' && o.visible) {
+      const b = boundsOf(page, id);
+      ctx.fillText(o.name, (b.x - view.x) * k, (b.y - view.y) * k - 6);
+    }
+  }
+}
+
+function paintOverlay(canvas: HTMLCanvasElement) {
+  const { view, size, prefs, selection, tool, editing } = useEditor.getState();
+  const page = useEditor.getState().page();
+  const dpr = window.devicePixelRatio || 1;
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size.width, size.height);
+  const k = view.zoom;
+  const sc = (p: Point) => ({ x: (p.x - view.x) * k, y: (p.y - view.y) * k });
+  const poly = (pts: Point[], close = true) => {
+    ctx.beginPath();
+    pts.map(sc).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    if (close) ctx.closePath();
+    ctx.stroke();
+  };
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = INK;
+  if (overlay.hover && !selection.includes(overlay.hover) && page.objects[overlay.hover]) {
+    const o = page.objects[overlay.hover];
+    ctx.lineWidth = 1.5;
+    poly(o.type === 'group' ? corners(boundsOf(page, o.id)) : corners(o, o.rotation));
+    ctx.lineWidth = 1;
+  }
+  if (selection.length > 1)
+    for (const id of selection) if (page.objects[id]) poly(corners(page.objects[id].type === 'group' ? boundsOf(page, id) : page.objects[id], page.objects[id].type === 'group' ? 0 : page.objects[id].rotation));
+  const frame = !editing && (tool === 'select' || tool === 'lasso') ? selectionFrame(page, selection, k) : null;
+  if (frame) {
+    const locked = selection.some((i) => page.objects[i]?.locked);
+    const line = frame.handles.some((h) => h.id === 'start');
+    if (!line) poly(corners(frame.box, frame.rotation));
+    if (!locked) {
+      const top = frame.handles.find((h) => h.id === 'n');
+      const rot = frame.handles.find((h) => h.id === 'rotate');
+      if (top && rot) poly([top.p, rot.p], false);
+      for (const h of frame.handles) {
+        const p = sc(h.p);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        if (h.id === 'rotate' || line) ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        else ctx.rect(p.x - 3.5, p.y - 3.5, 7, 7);
+        ctx.fill();
+        ctx.stroke();
+      }
+      const c = sc(center(frame.box));
+      const label = `${Math.round(frame.box.width)} × ${Math.round(frame.box.height)}`;
+      const low = Math.max(...corners(frame.box, frame.rotation).map((p) => sc(p).y));
+      ctx.font = '500 11px "Instrument Sans Variable", sans-serif';
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.roundRect(c.x - w / 2, low + 8, w, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, c.x, low + 17.5);
+    }
+  }
+  if (overlay.marquee) {
+    const a = sc(overlay.marquee);
+    ctx.fillStyle = 'rgba(47,79,224,.08)';
+    ctx.fillRect(a.x, a.y, overlay.marquee.width * k, overlay.marquee.height * k);
+    ctx.strokeRect(a.x, a.y, overlay.marquee.width * k, overlay.marquee.height * k);
+  }
+  if (overlay.lasso.length > 1) {
+    ctx.setLineDash([4, 4]);
+    poly(overlay.lasso);
+    ctx.setLineDash([]);
+  }
+  ctx.strokeStyle = GUIDE;
+  for (const g of overlay.guides)
+    poly(g.axis === 'x' ? [{ x: g.at, y: g.from }, { x: g.at, y: g.to }] : [{ x: g.from, y: g.at }, { x: g.to, y: g.at }], false);
+  if (prefs.rulers) paintRulers(ctx);
+}
+
+function paintRulers(ctx: CanvasRenderingContext2D) {
+  const { view, size, selection } = useEditor.getState();
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const k = view.zoom;
+  const step = niceStep(k);
+  ctx.fillStyle = dark ? '#1f2024' : '#f1f1ef';
+  ctx.fillRect(0, 0, size.width, RULER);
+  ctx.fillRect(0, 0, RULER, size.height);
+  const frame = selectionFrame(useEditor.getState().page(), selection, k);
+  if (frame) {
+    ctx.fillStyle = 'rgba(47,79,224,.22)';
+    ctx.fillRect((frame.box.x - view.x) * k, 0, frame.box.width * k, RULER);
+    ctx.fillRect(0, (frame.box.y - view.y) * k, RULER, frame.box.height * k);
+  }
+  ctx.strokeStyle = ctx.fillStyle = dark ? '#7d8090' : '#8a8d99';
+  ctx.font = '9px "Instrument Sans Variable", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.beginPath();
+  for (const axis of ['x', 'y'] as const) {
+    const len = axis === 'x' ? size.width : size.height;
+    const minor = step / 5;
+    for (let i = Math.ceil(view[axis] / minor); i * minor < view[axis] + len / k; i++) {
+      const at = Math.round((i * minor - view[axis]) * k) + 0.5;
+      if (at < RULER) continue;
+      const major = i % 5 === 0;
+      const tick = major ? 9 : 4;
+      if (axis === 'x') { ctx.moveTo(at, RULER); ctx.lineTo(at, RULER - tick); if (major) ctx.fillText(String(Math.round(i * minor)), at + 3, 3); }
+      else {
+        ctx.moveTo(RULER, at); ctx.lineTo(RULER - tick, at);
+        if (major) { ctx.save(); ctx.translate(3, at - 3); ctx.rotate(-Math.PI / 2); ctx.fillText(String(Math.round(i * minor)), 0, 0); ctx.restore(); }
+      }
+    }
+  }
+  ctx.stroke();
+  ctx.fillStyle = dark ? '#1f2024' : '#f1f1ef';
+  ctx.fillRect(0, 0, RULER, RULER);
+}
+
+export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFiles: (f: File[], at: Point) => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLCanvasElement>(null);
+  const over = useRef<HTMLCanvasElement>(null);
+  const space = useRef(false);
+  const [cursor, setCursor] = useState('');
+  const tool = useEditor((s) => s.tool);
+
+  // Layout effect: input and the initial view must be ready before the canvas is first seen.
+  useLayoutEffect(() => {
+    const el = host.current!, a = scene.current!, b = over.current!;
+    let queued = 0;
+    let dirtyScene = true;
+    const flush = () => {
+      queued = 0;
+      if (dirtyScene) paintScene(a);
+      dirtyScene = false;
+      paintOverlay(b);
+    };
+    const request = (sceneToo: boolean) => {
+      dirtyScene ||= sceneToo;
+      queued ||= requestAnimationFrame(flush);
+    };
+    overlay.draw = () => request(false);
+
+    const unsub = useEditor.subscribe((s, prev) => {
+      const sceneChanged = s.doc !== prev.doc || s.view !== prev.view || s.prefs !== prev.prefs || s.editing !== prev.editing || s.size !== prev.size;
+      request(sceneChanged);
+    });
+    const unsubImages = onImageReady(() => request(true));
+    const fontsDone = () => request(true);
+    document.fonts.addEventListener('loadingdone', fontsDone);
+
+    let first = true;
+    const resize = () => {
+      const { width, height } = el.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      for (const c of [a, b]) {
+        c.width = Math.round(width * dpr);
+        c.height = Math.round(height * dpr);
+      }
+      useEditor.setState({ size: { width, height } });
+      if (first && width > 1) { first = false; fitAll(); }
+      request(true);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+
+    // --- pointer input ---
+    const pointers = new Map<number, Point>();
+    let drag: Drag | null = null;
+    let pinch: { dist: number; mid: Point } | null = null;
+    const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const world = (p: Point) => {
+      const { view } = useEditor.getState();
+      return { x: view.x + p.x / view.zoom, y: view.y + p.y / view.zoom };
+    };
+    const ptr = (e: PointerEvent): Ptr => ({
+      screen: local(e), world: world(local(e)), shift: e.shiftKey, alt: e.altKey, button: e.button,
+      pressure: e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5,
+    });
+    const zoomAt = (p: Point, zoom: number) => {
+      const w = world(p);
+      useEditor.getState().setView({ zoom });
+      const z = useEditor.getState().view.zoom;
+      useEditor.getState().setView({ x: w.x - p.x / z, y: w.y - p.y / z });
+    };
+
+    const down = (e: PointerEvent) => {
+      if (e.button === 2) return;
+      // Finish any text being typed before the canvas takes the pointer.
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, local(e));
+      if (pointers.size === 2) {
+        drag = null;
+        useEditor.getState().cancel();
+        const [p, q] = [...pointers.values()];
+        pinch = { dist: Math.hypot(p.x - q.x, p.y - q.y), mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } };
+        return;
+      }
+      overlay.hover = null;
+      drag = pointerDown(ptr(e), space.current);
+      if (drag?.cursor) setCursor(drag.cursor);
+    };
+    const moveEv = (e: PointerEvent) => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, local(e));
+      if (pinch && pointers.size === 2) {
+        const [p, q] = [...pointers.values()];
+        const dist = Math.hypot(p.x - q.x, p.y - q.y);
+        const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+        const { view } = useEditor.getState();
+        useEditor.getState().setView({ x: view.x - (mid.x - pinch.mid.x) / view.zoom, y: view.y - (mid.y - pinch.mid.y) / view.zoom });
+        zoomAt(mid, useEditor.getState().view.zoom * (dist / pinch.dist));
+        pinch = { dist, mid };
+        return;
+      }
+      if (drag) {
+        for (const c of e.getCoalescedEvents?.().length && useEditor.getState().tool === 'pencil' ? e.getCoalescedEvents() : [e]) drag.move(ptr(c));
+        request(false);
+        return;
+      }
+      const s = useEditor.getState();
+      if (s.tool === 'select') {
+        const hit = hitTest(s.page(), world(local(e)), 4 / s.view.zoom, s.entered);
+        if (hit !== overlay.hover) { overlay.hover = hit; request(false); }
+      }
+    };
+    const up = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pinch) { if (pointers.size < 2) pinch = null; return; }
+      drag?.up(ptr(e));
+      drag = null;
+      setCursor(space.current ? 'grab' : '');
+      request(false);
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { view } = useEditor.getState();
+      if (e.ctrlKey || e.metaKey) zoomAt(local(e), view.zoom * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.008));
+      else {
+        const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+        useEditor.getState().setView({ x: view.x + dx / view.zoom, y: view.y + dy / view.zoom });
+      }
+    };
+    const dbl = (e: MouseEvent) => {
+      if (useEditor.getState().tool === 'select') doubleClick(world(local(e)));
+    };
+    const menu = (e: MouseEvent) => {
+      e.preventDefault();
+      const s = useEditor.getState();
+      const hit = hitTest(s.page(), world(local(e)), 4 / s.view.zoom, s.entered);
+      if (hit && !s.selection.includes(hit)) s.select([hit]);
+      if (!hit) s.select([]);
+      onMenu({ x: e.clientX, y: e.clientY });
+    };
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      // A button keeps focus after a mouse click; only keyboard focus should claim Space.
+      if (e.code !== 'Space' || t.closest('input,textarea,select,dialog') || t.matches('button:focus-visible')) return;
+      e.preventDefault();
+      space.current = e.type === 'keydown';
+      setCursor(space.current ? 'grab' : '');
+    };
+    const drop = (e: DragEvent) => {
+      e.preventDefault();
+      if (e.dataTransfer?.files.length) onFiles([...e.dataTransfer.files], world(local(e)));
+    };
+    const over_ = (e: DragEvent) => e.preventDefault();
+
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', moveEv);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('dblclick', dbl);
+    el.addEventListener('contextmenu', menu);
+    el.addEventListener('drop', drop);
+    el.addEventListener('dragover', over_);
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    return () => {
+      unsub();
+      unsubImages();
+      document.fonts.removeEventListener('loadingdone', fontsDone);
+      ro.disconnect();
+      cancelAnimationFrame(queued);
+      for (const [t, f] of [['pointerdown', down], ['pointermove', moveEv], ['pointerup', up], ['pointercancel', up], ['wheel', wheel], ['dblclick', dbl], ['contextmenu', menu], ['drop', drop], ['dragover', over_]] as const)
+        el.removeEventListener(t, f as EventListener);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
+    };
+  }, [onMenu, onFiles]);
+
+  const toolCursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair';
+  return (
+    <div ref={host} className="canvas-host" style={{ cursor: cursor || toolCursor }} role="application" aria-label="Drawing canvas">
+      <canvas ref={scene} />
+      <canvas ref={over} />
+      <TextEditor />
+    </div>
+  );
+}
+
+function TextEditor() {
+  const editing = useEditor((s) => s.editing);
+  return editing ? <TextArea key={editing.id} /> : null;
+}
+
+function TextArea() {
+  const obj = useEditor((s) => s.editing)!;
+  const view = useEditor((s) => s.view);
+  const [value, setValue] = useState(obj.text!.content);
+  const latest = useRef(value);
+  latest.current = value;
+  const finished = useRef(false);
+  const t = obj.text!;
+  const height = Math.max(t.size * t.lineHeight, textHeight({ ...t, content: value }, obj.width));
+
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    const s = useEditor.getState();
+    const content = latest.current.replace(/\s+$/, '');
+    const next = { ...obj, height: textHeight({ ...t, content }, obj.width), text: { ...t, content } };
+    const exists = !!s.page().objects[obj.id];
+    useEditor.setState({ editing: null });
+    if (!content) { if (exists) s.commit((p) => cmd.remove(p, [obj.id])); return; }
+    if (exists) {
+      if (content !== t.content) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text: next.text, height: next.height })));
+    } else s.commit((p) => cmd.addObj(p, next));
+    s.select([obj.id]);
+  };
+
+  return (
+    <textarea
+      autoFocus
+      aria-label="Text content"
+      className="text-editor"
+      value={value}
+      placeholder="Type…"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={finish}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) e.currentTarget.blur();
+      }}
+      style={{
+        left: (obj.x - view.x) * view.zoom,
+        top: (obj.y - view.y) * view.zoom,
+        width: obj.width,
+        height,
+        font: cssFont(t),
+        lineHeight: t.lineHeight,
+        letterSpacing: t.letterSpacing,
+        textAlign: t.align,
+        color: obj.fill ?? '#000',
+        transform: `scale(${view.zoom}) translate(${obj.width / 2}px, ${height / 2}px) rotate(${obj.rotation}deg) translate(${-obj.width / 2}px, ${-height / 2}px)`,
+      }}
+    />
+  );
+}
+
+/** Fits everything (or the selection) into the viewport. */
+export function fitAll(selectionOnly = false) {
+  const s = useEditor.getState();
+  const page = s.page();
+  const ids = selectionOnly && s.selection.length ? s.selection : page.order.filter((i) => page.objects[i].visible);
+  if (!ids.length) return s.setView({ zoom: 1, x: -s.size.width / 2, y: -s.size.height / 2 });
+  const boxes = ids.map((i) => boundsOf(page, i));
+  const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
+  const w = Math.max(...boxes.map((b) => b.x + b.width)) - x, h = Math.max(...boxes.map((b) => b.y + b.height)) - y;
+  const pad = s.size.width < 700 ? 32 : 80;
+  const zoom = Math.min(selectionOnly ? 4 : 1, (s.size.width - pad * 2) / (w || 1), (s.size.height - pad * 2) / (h || 1));
+  s.setView({ zoom });
+  const z = useEditor.getState().view.zoom;
+  s.setView({ x: x + w / 2 - s.size.width / (2 * z), y: y + h / 2 - s.size.height / (2 * z) });
+}
+
+export function zoomTo(zoom: number) {
+  const s = useEditor.getState();
+  const c = { x: s.view.x + s.size.width / (2 * s.view.zoom), y: s.view.y + s.size.height / (2 * s.view.zoom) };
+  s.setView({ zoom });
+  const z = useEditor.getState().view.zoom;
+  s.setView({ x: c.x - s.size.width / (2 * z), y: c.y - s.size.height / (2 * z) });
+}
+
+export const viewCenter = (): Point => {
+  const { view, size } = useEditor.getState();
+  return { x: view.x + size.width / (2 * view.zoom), y: view.y + size.height / (2 * view.zoom) };
+};

@@ -1,0 +1,262 @@
+import {
+  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
+  AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, AlignLeft, AlignCenter, AlignRight,
+  FlipHorizontal2, FlipVertical2, Italic, Underline, Ban,
+} from 'lucide-react';
+import { FONTS } from '../model/factory';
+import { selectionBounds, topLevel } from '../model/tree';
+import type { Obj, TextStyle } from '../model/types';
+import { textHeight } from '../render/text';
+import * as cmd from '../store/commands';
+import { useEditor } from '../store/editor';
+import { IconButton, NumberField } from '../ui/controls';
+import { PAPER } from './Canvas';
+
+const SWATCHES = ['#1c1d21', '#ffffff', '#2f4fe0', '#1fa6dd', '#1f9d6b', '#e0a526', '#d64545', '#8b5cf6', '#dfe4fb', '#fdf0c2'];
+const commit = (ids: string[], fn: (o: Obj) => Partial<Obj>) => useEditor.getState().commit((p) => cmd.patch(p, ids, fn));
+
+export function ColorRow({ label, value, onChange, allowNone = true }: {
+  label: string; value: string | null; onChange: (c: string | null) => void; allowNone?: boolean;
+}) {
+  const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
+  return (
+    <div className="color-row">
+      <span className="row-label">{label}</span>
+      <div className="swatches">
+        {allowNone && (
+          <button type="button" className={`swatch none${value === null ? ' on' : ''}`} aria-label={`${label}: none`} title="None" onClick={() => onChange(null)}>
+            <Ban size={12} aria-hidden />
+          </button>
+        )}
+        {SWATCHES.map((c) => (
+          <button key={c} type="button" className={`swatch${value === c ? ' on' : ''}`} style={{ background: c }} aria-label={`${label} ${c}`} onClick={() => onChange(c)} />
+        ))}
+        {/* uncontrolled and committed on close, so dragging the picker is one undo step */}
+        <input
+          key={hex}
+          type="color"
+          className="swatch custom"
+          aria-label={`${label}: custom colour`}
+          title="Custom colour"
+          defaultValue={hex}
+          onBlur={(e) => e.target.value !== hex && onChange(e.target.value)}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function Inspector() {
+  const selection = useEditor((s) => s.selection);
+  const page = useEditor((s) => s.page());
+  const tool = useEditor((s) => s.tool);
+  const sel = selection.map((i) => page.objects[i]).filter(Boolean);
+
+  if (tool === 'pencil' || tool === 'highlighter') return <PenPanel />;
+  if (!sel.length) return <PagePanel />;
+
+  const ids = sel.map((o) => o.id);
+  const first = sel[0];
+  const box = selectionBounds(page, ids)!;
+  const all = (t: Obj['type'][]) => sel.every((o) => t.includes(o.type));
+  const setBox = (next: Partial<typeof box>) => {
+    const s = useEditor.getState();
+    const roots = topLevel(page, ids);
+    if (sel.length === 1 && first.type !== 'group') return commit(ids, () => next);
+    const to = { ...box, ...next };
+    s.commit((p) => next.width === undefined && next.height === undefined
+      ? cmd.move(p, roots, to.x - box.x, to.y - box.y) : cmd.scaleTo(p, roots, box, to));
+  };
+  const own = sel.length === 1 && first.type !== 'group' ? first : box;
+  const linear = all(['line', 'arrow', 'path']);
+  const hasPaint = !sel.some((o) => o.type === 'group');
+
+  return (
+    <div className="panel-scroll">
+      <section>
+        <h3>{sel.length === 1 ? first.name : `${sel.length} objects`}</h3>
+        <div className="grid-2">
+          <NumberField label="X" value={own.x} onChange={(x) => setBox({ x })} />
+          <NumberField label="Y" value={own.y} onChange={(y) => setBox({ y })} />
+          <NumberField label="W" value={own.width} min={1} onChange={(width) => setBox({ width })} />
+          <NumberField label="H" value={own.height} min={1} onChange={(height) => setBox({ height })} />
+          {sel.length === 1 && first.type !== 'group' && (
+            <NumberField label="Angle" suffix="°" value={first.rotation} onChange={(rotation) => commit(ids, () => ({ rotation: ((rotation % 360) + 360) % 360 }))} />
+          )}
+          <NumberField label="Opacity" suffix="%" min={0} max={100} step={5} value={first.opacity * 100} onChange={(v) => commit(ids, () => ({ opacity: v / 100 }))} />
+        </div>
+      </section>
+
+      <section>
+        <h3>Arrange</h3>
+        <div className="btn-row">
+          {([['left', AlignStartVertical, 'Align left'], ['centerX', AlignCenterVertical, 'Align centre'], ['right', AlignEndVertical, 'Align right'],
+            ['top', AlignStartHorizontal, 'Align top'], ['centerY', AlignCenterHorizontal, 'Align middle'], ['bottom', AlignEndHorizontal, 'Align bottom']] as const).map(([how, icon, label]) => (
+            <IconButton key={how} icon={icon} label={label} disabled={sel.length < 2 && !first.parentId}
+              onClick={() => useEditor.getState().commit((p) => cmd.align(p, ids, how))} />
+          ))}
+          <IconButton icon={AlignHorizontalDistributeCenter} label="Distribute horizontally" disabled={sel.length < 3} onClick={() => useEditor.getState().commit((p) => cmd.distribute(p, ids, 'x'))} />
+          <IconButton icon={AlignVerticalDistributeCenter} label="Distribute vertically" disabled={sel.length < 3} onClick={() => useEditor.getState().commit((p) => cmd.distribute(p, ids, 'y'))} />
+        </div>
+      </section>
+
+      {all(['text']) && <TextPanel sel={sel} />}
+
+      {all(['image']) && <ImagePanel o={first} ids={ids} />}
+
+      {hasPaint && !linear && !all(['image']) && (
+        <section>
+          <ColorRow label={all(['text']) ? 'Text colour' : 'Fill'} value={first.fill} allowNone={!all(['text'])} onChange={(fill) => commit(ids, () => ({ fill }))} />
+        </section>
+      )}
+
+      {hasPaint && !all(['text']) && !all(['image']) && (
+        <section>
+          <ColorRow label="Stroke" value={first.stroke?.color ?? null} allowNone={!linear}
+            onChange={(c) => commit(ids, (o) => ({ stroke: c ? { width: 2, dash: 'solid', ...o.stroke, color: c } : null }))} />
+          {first.stroke && (
+            <div className="grid-2">
+              <NumberField label="Width" min={0} max={200} value={first.stroke.width} onChange={(width) => commit(ids, (o) => ({ stroke: o.stroke && { ...o.stroke, width } }))} />
+              <label className="field">
+                <span>Line</span>
+                <select value={first.stroke.dash} onChange={(e) => commit(ids, (o) => ({ stroke: o.stroke && { ...o.stroke, dash: e.target.value as 'solid' } }))}>
+                  <option value="solid">Solid</option>
+                  <option value="dashed">Dashed</option>
+                  <option value="dotted">Dotted</option>
+                </select>
+              </label>
+            </div>
+          )}
+        </section>
+      )}
+
+      {hasPaint && !linear && (
+        <section>
+          <div className="grid-2">
+            {all(['rect', 'frame', 'image']) && <NumberField label="Radius" min={0} value={first.radius ?? 0} onChange={(radius) => commit(ids, () => ({ radius }))} />}
+            {all(['polygon', 'star']) && <NumberField label={first.type === 'star' ? 'Points' : 'Sides'} min={3} max={64} value={first.sides ?? 3} onChange={(v) => commit(ids, () => ({ sides: Math.round(v) }))} />}
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={!!first.shadow} onChange={(e) => commit(ids, () => ({ shadow: e.target.checked || undefined }))} />
+            Drop shadow
+          </label>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function TextPanel({ sel }: { sel: Obj[] }) {
+  const t = sel[0].text!;
+  const ids = sel.map((o) => o.id);
+  const set = (p: Partial<TextStyle>) => commit(ids, (o) => {
+    const text = { ...o.text!, ...p };
+    return { text, height: textHeight(text, o.width) };
+  });
+  return (
+    <section>
+      <h3>Text</h3>
+      <select aria-label="Font family" value={t.font} onChange={(e) => {
+        const font = e.target.value;
+        // Measure with the real font, not the fallback.
+        void document.fonts.load(`16px "${font}"`).then(() => set({ font }));
+      }}>
+        {!FONTS.includes(t.font) && <option value={t.font}>{t.font} (missing)</option>}
+        {FONTS.map((f) => <option key={f} value={f}>{f.replace(' Variable', '')}</option>)}
+      </select>
+      <div className="grid-2">
+        <label className="field">
+          <span>Weight</span>
+          <select value={t.weight} onChange={(e) => set({ weight: Number(e.target.value) })}>
+            {[300, 400, 500, 600, 700, 800].map((w) => <option key={w} value={w}>{w}</option>)}
+          </select>
+        </label>
+        <NumberField label="Size" min={1} max={1000} value={t.size} onChange={(size) => set({ size })} />
+        <NumberField label="Line" min={0.5} max={5} step={0.1} value={t.lineHeight} onChange={(lineHeight) => set({ lineHeight })} />
+        <NumberField label="Tracking" min={-20} max={200} step={0.5} value={t.letterSpacing} onChange={(letterSpacing) => set({ letterSpacing })} />
+      </div>
+      <div className="btn-row">
+        <IconButton icon={AlignLeft} label="Align text left" active={t.align === 'left'} onClick={() => set({ align: 'left' })} />
+        <IconButton icon={AlignCenter} label="Align text centre" active={t.align === 'center'} onClick={() => set({ align: 'center' })} />
+        <IconButton icon={AlignRight} label="Align text right" active={t.align === 'right'} onClick={() => set({ align: 'right' })} />
+        <IconButton icon={Italic} label="Italic" active={t.italic} onClick={() => set({ italic: !t.italic })} />
+        <IconButton icon={Underline} label="Underline" active={t.underline} onClick={() => set({ underline: !t.underline })} />
+      </div>
+      <label className="field">
+        <span>List</span>
+        <select value={t.list} onChange={(e) => set({ list: e.target.value as TextStyle['list'] })}>
+          <option value="none">None</option>
+          <option value="bullet">Bulleted</option>
+          <option value="number">Numbered</option>
+        </select>
+      </label>
+    </section>
+  );
+}
+
+function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
+  const asset = useEditor((s) => (o.assetId ? s.doc.assets[o.assetId] : undefined));
+  return (
+    <section>
+      <h3>Image</h3>
+      <div className="btn-row">
+        <IconButton icon={FlipHorizontal2} label="Flip horizontally" active={o.flipX} onClick={() => commit(ids, (x) => ({ flipX: !x.flipX }))} />
+        <IconButton icon={FlipVertical2} label="Flip vertically" active={o.flipY} onClick={() => commit(ids, (x) => ({ flipY: !x.flipY }))} />
+      </div>
+      {asset && (
+        <p className="hint">
+          Original {Math.round(asset.width)} × {Math.round(asset.height)}
+          {asset.credit && <><br />By {asset.credit}{asset.source ? `, via ${asset.source}` : ''}</>}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PenPanel() {
+  const pen = useEditor((s) => s.pen);
+  const tool = useEditor((s) => s.tool);
+  const set = useEditor((s) => s.setPen);
+  return (
+    <div className="panel-scroll">
+      <section>
+        <h3>{tool === 'pencil' ? 'Pencil' : 'Highlighter'}</h3>
+        {tool === 'pencil' && <ColorRow label="Ink" value={pen.color} allowNone={false} onChange={(c) => c && set({ color: c })} />}
+        <label className="slider">
+          <span>Width {pen.width}</span>
+          <input type="range" min={1} max={32} value={pen.width} onChange={(e) => set({ width: Number(e.target.value) })} />
+        </label>
+        <label className="slider">
+          <span>Stabiliser {Math.round(pen.smoothing * 100)}%</span>
+          <input type="range" min={0} max={1} step={0.05} value={pen.smoothing} onChange={(e) => set({ smoothing: Number(e.target.value) })} />
+        </label>
+      </section>
+    </div>
+  );
+}
+
+function PagePanel() {
+  const page = useEditor((s) => s.page());
+  const prefs = useEditor((s) => s.prefs);
+  const set = useEditor((s) => s.setPrefs);
+  const count = Object.keys(page.objects).length;
+  return (
+    <div className="panel-scroll">
+      <section>
+        <h3>{page.name}</h3>
+        <ColorRow label="Background" value={page.background ?? PAPER} allowNone={false}
+          onChange={(c) => useEditor.getState().commit((p) => ({ ...p, background: c }))} />
+        <p className="hint">{count} {count === 1 ? 'object' : 'objects'}</p>
+      </section>
+      <section>
+        <h3>Canvas</h3>
+        {([['grid', 'Grid'], ['snap', 'Snap and smart guides'], ['rulers', 'Rulers'], ['minimap', 'Minimap']] as const).map(([k, label]) => (
+          <label className="check" key={k}>
+            <input type="checkbox" checked={prefs[k]} onChange={(e) => set({ [k]: e.target.checked })} />
+            {label}
+          </label>
+        ))}
+      </section>
+    </div>
+  );
+}

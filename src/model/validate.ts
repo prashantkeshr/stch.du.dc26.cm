@@ -1,0 +1,129 @@
+import { createObj, textStyle, uid } from './factory';
+import { SCHEMA, type AssetMeta, type Doc, type Obj, type ObjType, type Page } from './types';
+
+const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group'];
+
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v: unknown, d: number, lo = -1e7, hi = 1e7) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+const str = (v: unknown, d: string, max = 500) => (typeof v === 'string' ? v.slice(0, max) : d);
+/** Colours are limited to hex and rgb/hsl so they are safe to write into SVG and CSS. */
+export const safeColor = (v: unknown, d: string | null): string | null =>
+  v === null ? null
+    : typeof v === 'string' && /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/-]+\)|transparent)$/i.test(v) ? v : d;
+const oneOf = <T extends string>(v: unknown, list: T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
+
+function cleanObj(raw: Raw, id: string): Obj {
+  // Unknown types keep every original field so a newer file survives a round trip.
+  const known = TYPES.includes(raw.type as ObjType);
+  const type = (known ? raw.type : str(raw.type, 'unknown', 40)) as ObjType;
+  const base = createObj(known ? type : 'rect');
+  const o: Obj = {
+    ...(known ? base : (raw as unknown as Obj)),
+    id,
+    type,
+    name: str(raw.name, base.name, 120),
+    parentId: typeof raw.parentId === 'string' ? raw.parentId : null,
+    x: num(raw.x, 0),
+    y: num(raw.y, 0),
+    width: num(raw.width, 100, 0),
+    height: num(raw.height, 100, 0),
+    rotation: num(raw.rotation, 0, -3600, 3600),
+    visible: raw.visible !== false,
+    locked: raw.locked === true,
+    opacity: num(raw.opacity, 1, 0, 1),
+    fill: safeColor(raw.fill, base.fill),
+    stroke: isObj(raw.stroke)
+      ? {
+          color: safeColor(raw.stroke.color, '#1c1d21') ?? '#1c1d21',
+          width: num(raw.stroke.width, 1, 0, 500),
+          dash: oneOf(raw.stroke.dash, ['solid', 'dashed', 'dotted'], 'solid'),
+        }
+      : null,
+  };
+  if (!known) return o;
+  if (raw.radius !== undefined) o.radius = num(raw.radius, 0, 0);
+  if (raw.shadow === true) o.shadow = true;
+  if (o.sides !== undefined) o.sides = Math.round(num(raw.sides, o.sides, 3, 64));
+  if (Array.isArray(raw.points))
+    o.points = raw.points.slice(0, 20000).filter(Array.isArray).map((p: unknown[]) =>
+      [num(p[0], 0), num(p[1], 0), num(p[2], 0.5, 0, 1)]);
+  if (raw.highlight === true) o.highlight = true;
+  if (type === 'text') {
+    const t: Raw = isObj(raw.text) ? raw.text : {};
+    o.text = textStyle({
+      content: str(t.content, '', 100000),
+      font: str(t.font, textStyle().font, 80).replace(/[^\w \-]/g, ''),
+      size: num(t.size, 20, 1, 1000),
+      weight: num(t.weight, 400, 100, 900),
+      italic: t.italic === true,
+      underline: t.underline === true,
+      align: oneOf<'left' | 'center' | 'right'>(t.align, ['left', 'center', 'right'], 'left'),
+      lineHeight: num(t.lineHeight, 1.3, 0.5, 5),
+      letterSpacing: num(t.letterSpacing, 0, -20, 200),
+      list: oneOf<'none' | 'bullet' | 'number'>(t.list, ['none', 'bullet', 'number'], 'none'),
+    });
+  }
+  if (typeof raw.assetId === 'string') o.assetId = raw.assetId;
+  if (raw.flipX === true) o.flipX = true;
+  if (raw.flipY === true) o.flipY = true;
+  if (o.children) o.children = Array.isArray(raw.children) ? raw.children.filter((c): c is string => typeof c === 'string') : [];
+  if (isObj(raw.meta)) o.meta = raw.meta;
+  return o;
+}
+
+function cleanPage(raw: Raw, index: number): Page {
+  const src: Raw = isObj(raw.objects) ? raw.objects : {};
+  const objects: Record<string, Obj> = {};
+  for (const [id, v] of Object.entries(src)) if (isObj(v)) objects[id] = cleanObj(v, id);
+  // Rebuild the tree so every object has exactly one parent and there are no cycles.
+  const placed = new Set<string>();
+  const claim = (ids: unknown, parentId: string | null): string[] =>
+    (Array.isArray(ids) ? ids : []).filter((id): id is string => {
+      if (typeof id !== 'string' || !objects[id] || placed.has(id)) return false;
+      placed.add(id);
+      objects[id].parentId = parentId;
+      if (objects[id].children) objects[id].children = claim(objects[id].children, id);
+      return true;
+    });
+  const order = claim(raw.order, null);
+  const orphans = Object.keys(objects).filter((id) => !placed.has(id));
+  return {
+    id: str(raw.id, uid(), 80),
+    name: str(raw.name, `Page ${index + 1}`, 120),
+    background: safeColor(raw.background, null),
+    objects,
+    order: [...order, ...claim(orphans, null)],
+  };
+}
+
+/** Parses untrusted project data into a valid document, migrating older schemas. */
+export function validateDoc(raw: unknown): Doc {
+  if (!isObj(raw) || !Array.isArray(raw.pages) || !raw.pages.length) throw new Error('This file is not a Dhurta Sketch project.');
+  if (typeof raw.schema === 'number' && raw.schema > SCHEMA)
+    throw new Error('This project was saved by a newer version of Dhurta Sketch. Update the app to open it.');
+  const pages = raw.pages.filter(isObj).map(cleanPage);
+  if (!pages.length) throw new Error('This project has no readable pages.');
+  const assets: Record<string, AssetMeta> = {};
+  for (const [id, a] of Object.entries(isObj(raw.assets) ? raw.assets : {})) {
+    if (!isObj(a)) continue;
+    assets[id] = {
+      id, name: str(a.name, 'Image', 200), mime: str(a.mime, 'image/png', 60),
+      width: num(a.width, 1, 1), height: num(a.height, 1, 1),
+      credit: typeof a.credit === 'string' ? a.credit.slice(0, 200) : undefined,
+      source: typeof a.source === 'string' ? a.source.slice(0, 200) : undefined,
+    };
+  }
+  const now = Date.now();
+  return {
+    schema: SCHEMA,
+    id: str(raw.id, uid(), 80),
+    name: str(raw.name, 'Untitled', 200),
+    createdAt: num(raw.createdAt, now, 0, 1e14),
+    updatedAt: num(raw.updatedAt, now, 0, 1e14),
+    pages,
+    activePageId: pages.some((p) => p.id === raw.activePageId) ? (raw.activePageId as string) : pages[0].id,
+    assets,
+  };
+}
