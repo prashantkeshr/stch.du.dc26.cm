@@ -4,6 +4,7 @@ import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
+import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong } from '../model/textpath';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
@@ -180,7 +181,11 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     if (img) {
       ctx.translate(o.x + o.width / 2, o.y + o.height / 2);
       ctx.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
-      ctx.drawImage(img, -o.width / 2, -o.height / 2, o.width, o.height);
+      const css = filterCss(o.adjust);
+      if (css) ctx.filter = ctx.filter === 'none' ? css : `${ctx.filter} ${css}`;
+      const k = o.crop, src = img as { width: number; height: number };
+      if (k) ctx.drawImage(img, k.x * src.width, k.y * src.height, k.w * src.width, k.h * src.height, -o.width / 2, -o.height / 2, o.width, o.height);
+      else ctx.drawImage(img, -o.width / 2, -o.height / 2, o.width, o.height);
     } else {
       ctx.fillStyle = '#8884';
       ctx.fillRect(o.x, o.y, o.width, o.height);

@@ -1,6 +1,7 @@
 import { createObj, textStyle, uid } from './factory';
 import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
+import { ADJUSTMENTS } from './image';
 import { BLENDS, SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
 const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
@@ -123,6 +124,12 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.blur === 'number') o.blur = num(raw.blur, 0, 0, 100);
   if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
   if (raw.mask === true) o.mask = true;
+  if (isObj(raw.adjust)) {
+    const a = raw.adjust;
+    o.adjust = Object.fromEntries(ADJUSTMENTS.filter(([k]) => typeof a[k] === 'number').map(([k, , neutral, lo, hi]) => [k, num(a[k], neutral, lo, hi)]));
+  }
+  if (isObj(raw.crop))
+    o.crop = { x: num(raw.crop.x, 0, 0, 1), y: num(raw.crop.y, 0, 0, 1), w: num(raw.crop.w, 1, 0.01, 1), h: num(raw.crop.h, 1, 0.01, 1) };
   if (Array.isArray(raw.curve))
     o.curve = raw.curve.slice(0, 5000).filter(Array.isArray).map((p: unknown[]) => [num(p[0], 0), num(p[1], 0)]);
   if (o.children) o.children = Array.isArray(raw.children) ? raw.children.filter((c): c is string => typeof c === 'string') : [];

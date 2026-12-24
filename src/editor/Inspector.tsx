@@ -9,7 +9,10 @@ import type { Obj, TextStyle } from '../model/types';
 import { textHeight } from '../render/text';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
-import { IconButton, NumberField, toast } from '../ui/controls';
+import { useState } from 'react';
+import { ADJUSTMENTS, FILTERS, setCrop } from '../model/image';
+import { cutOutBackground } from './imageActions';
+import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
@@ -306,6 +309,8 @@ function ConnectorPanel({ o, ids }: { o: Obj; ids: string[] }) {
 
 function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   const asset = useEditor((s) => (o.assetId ? s.doc.assets[o.assetId] : undefined));
+  const [tolerance, setTolerance] = useState(12);
+  const [busy, setBusy] = useState(false);
   return (
     <section>
       <h3>Image</h3>
@@ -313,6 +318,47 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
         <IconButton icon={FlipHorizontal2} label="Flip horizontally" active={o.flipX} onClick={() => commit(ids, (x) => ({ flipX: !x.flipX }))} />
         <IconButton icon={FlipVertical2} label="Flip vertically" active={o.flipY} onClick={() => commit(ids, (x) => ({ flipY: !x.flipY }))} />
       </div>
+      <label className="field">
+        <span>Filter</span>
+        <select aria-label="Filter" value={FILTERS.find(([, a]) => JSON.stringify(a) === JSON.stringify(o.adjust))?.[0] ?? 'Custom'}
+          onChange={(e) => commit(ids, () => ({ adjust: FILTERS.find(([name]) => name === e.target.value)?.[1] }))}>
+          {FILTERS.map(([name]) => <option key={name}>{name}</option>)}
+          {!FILTERS.some(([, a]) => JSON.stringify(a) === JSON.stringify(o.adjust)) && <option>Custom</option>}
+        </select>
+      </label>
+      {ADJUSTMENTS.map(([key, name, neutral, min, max]) => (
+        <label className="slider" key={`${o.id}-${key}-${o.adjust?.[key] ?? neutral}`}>
+          <span>{name} {o.adjust?.[key] ?? neutral}</span>
+          {/* committed on release, so one drag is one undo step */}
+          <input type="range" min={min} max={max} defaultValue={o.adjust?.[key] ?? neutral}
+            onPointerUp={(e) => { const v = Number(e.currentTarget.value); commit(ids, (x) => ({ adjust: { ...x.adjust, [key]: v } })); }}
+            onKeyUp={(e) => { const v = Number(e.currentTarget.value); if (v !== (o.adjust?.[key] ?? neutral)) commit(ids, (x) => ({ adjust: { ...x.adjust, [key]: v } })); }} />
+        </label>
+      ))}
+      <h3>Crop</h3>
+      <div className="grid-2">
+        {([['Left', 'x'], ['Top', 'y'], ['Right', 'w'], ['Bottom', 'h']] as const).map(([name, side]) => {
+          const c = o.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+          const trim = { x: c.x, y: c.y, w: 1 - c.x - c.w, h: 1 - c.y - c.h }[side];
+          return <NumberField key={side} label={name} suffix="%" min={0} max={95} value={Math.round(trim * 100)} onChange={(v) => {
+            const t = v / 100;
+            const next = side === 'x' ? { ...c, x: t, w: c.x + c.w - t } : side === 'y' ? { ...c, y: t, h: c.y + c.h - t }
+              : side === 'w' ? { ...c, w: 1 - c.x - t } : { ...c, h: 1 - c.y - t };
+            commit(ids, (x) => setCrop(x, next));
+          }} />;
+        })}
+      </div>
+      {o.crop && <button type="button" className="btn" onClick={() => commit(ids, (x) => setCrop(x, { x: 0, y: 0, w: 1, h: 1 }))}>Reset crop</button>}
+      <h3>Background</h3>
+      <label className="slider">
+        <span>Tolerance {tolerance}</span>
+        <input type="range" min={2} max={60} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} />
+      </label>
+      <button type="button" className="btn" disabled={busy} onClick={() => {
+        setBusy(true);
+        cutOutBackground(o.id, tolerance).then((ok) => { if (!ok) toast('No plain background found at the edges.'); }, fail).finally(() => setBusy(false));
+      }}>{busy ? 'Working…' : 'Remove plain background'}</button>
+      <p className="hint">Works when the background is one even colour.</p>
       {asset && (
         <p className="hint">
           Original {Math.round(asset.width)} × {Math.round(asset.height)}

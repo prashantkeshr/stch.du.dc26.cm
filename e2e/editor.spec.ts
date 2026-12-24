@@ -457,3 +457,26 @@ test.describe('drawing remainders', () => {
     await expect(page.getByRole('button', { name: 'Straighten text' })).toBeVisible();
   });
 });
+
+test.describe('image editing', () => {
+  test('filters, crops and removes a plain background, undoably', async ({ page }) => {
+    await newCanvas(page);
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 200; c.height = 100;
+      const x = c.getContext('2d')!; x.fillStyle = '#ffffff'; x.fillRect(0, 0, 200, 100); x.fillStyle = '#d64545'; x.fillRect(60, 25, 80, 50);
+      return c.toDataURL().split(',')[1];
+    });
+    await page.locator('nav input[type=file]').setInputFiles({ name: 'box.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect(objects(page)).toHaveCount(1);
+    const panel = page.locator('.inspector');
+    await panel.getByLabel('Filter').selectOption('Black and white');
+    await panel.getByLabel(/^Left/).fill('25');
+    await panel.getByLabel(/^Left/).press('Enter');
+    await expect(panel.getByRole('button', { name: 'Reset crop' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Remove plain background' }).click();
+    await expect(panel.getByRole('button', { name: 'Remove plain background' })).toBeEnabled();
+    await expect(page.getByText('No plain background')).toHaveCount(0);
+    await page.keyboard.press('Control+z');
+    await expect(objects(page)).toHaveCount(1);
+  });
+});

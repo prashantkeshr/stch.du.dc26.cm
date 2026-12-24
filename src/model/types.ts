@@ -37,6 +37,9 @@ export interface SubPath { nodes: PathNode[]; closed: boolean }
 export const BLENDS = ['multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'] as const;
 export type Blend = (typeof BLENDS)[number];
 
+export interface Adjust { brightness?: number; contrast?: number; saturation?: number; hue?: number; grayscale?: number; sepia?: number; invert?: number }
+export interface Crop { x: number; y: number; w: number; h: number }
+
 export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
 
 export interface Obj {
@@ -82,6 +85,10 @@ export interface Obj {
   assetId?: string;
   flipX?: boolean;
   flipY?: boolean;
+  /** image only */
+  adjust?: Adjust;
+  /** image only: visible part, as fractions of the original */
+  crop?: Crop;
   /** softening radius in canvas units */
   blur?: number;
   blend?: Blend;

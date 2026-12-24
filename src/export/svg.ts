@@ -4,6 +4,7 @@ import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
+import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong } from '../model/textpath';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
@@ -109,7 +110,13 @@ export function toSvg(page: Page, opt: SvgOptions): string {
         const flip = o.flipX || o.flipY
           ? ` transform="translate(${n(c.x)} ${n(c.y)}) scale(${o.flipX ? -1 : 1} ${o.flipY ? -1 : 1}) translate(${n(-c.x)} ${n(-c.y)})"` : '';
         const clip = o.radius ? (defs.push(`<clipPath id="c-${esc(o.id)}"><rect ${rectAttrs(o)}/></clipPath>`), ` clip-path="url(#c-${esc(o.id)})"`) : '';
-        const img = `<image x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(o.height)}" preserveAspectRatio="none" href="${esc(href)}"${flip}/>`;
+        const css = filterCss(o.adjust);
+        const look = css ? ` style="filter:${css}"` : '';
+        const k = o.crop;
+        // A cropped picture is a viewport onto the unit square the whole image fills.
+        const img = k
+          ? `<g${flip}><svg x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(o.height)}" viewBox="${n(k.x)} ${n(k.y)} ${n(k.w)} ${n(k.h)}" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="${esc(href)}"${look}/></svg></g>`
+          : `<image x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(o.height)}" preserveAspectRatio="none" href="${esc(href)}"${flip}${look}/>`;
         return clip ? `<g${clip}>${img}</g>` : img;
       }
       case 'text':
