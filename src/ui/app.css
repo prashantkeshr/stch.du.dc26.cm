@@ -319,3 +319,7 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .retouch-stage .wrap { position: relative; max-width: 100%; }
 .retouch-stage canvas { display: block; max-width: 100%; max-height: 58vh; touch-action: none; cursor: crosshair; }
 .retouch-stage canvas + canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.retouch-tools .btn.on { border-color: var(--ink); background: var(--ink-soft); color: var(--ink); }
+.workshop .row { display: flex; flex-wrap: wrap; }
+.workshop .clock { margin-right: 4px; }
+.floatbar .font-picker select { width: 132px; }

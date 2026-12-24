@@ -45,7 +45,7 @@ the Pixabay Content License; the creator's name is kept with each image.
 ## Feature status
 
 **Completed**
-- Dashboard: sheet presets, 11 templates, search, sort, categories, rename, duplicate, delete, import, storage use
+- Dashboard: sheet presets, templates, search, sort, categories, rename, duplicate, delete, import, storage use
 - Infinite canvas: pan, zoom, pinch, grid, rulers, minimap, multiple pages, frames (artboards)
 - Select, marquee, lasso, move, resize, rotate, group, lock, hide, layer order, align, distribute
 - Snapping and smart guides, context menu, keyboard shortcuts, clipboard, undo/redo (200 steps)
@@ -77,20 +77,33 @@ the Pixabay Content License; the creator's name is kept with each image.
 - Diagram from text (arrows or indented outline) and colour ideas, both worked out in the browser
 - draw.io import (first page, uncompressed files) and export
 
+- Fonts: add your own font files, use installed fonts (where the browser allows), style single words
+- Tables with paste from spreadsheets; hand-drawn outlines; business process, cloud and floor-plan shapes
+- Comment pins, dot voting and a workshop timer
+- Web links, attached files, audio and video
+- PDF import (each page becomes a frame to draw over, up to 50 pages); PDF export with searchable text
+- SVG as editable shapes; Excalidraw drawings and libraries
+- Frame resize rules, component variants, saved text and spacing styles
+- Slide transitions and entrance animations; 20 templates
+- Picture retouching: paint, erase, clone, heal, box, freehand and colour selections
+
 **Planned**
-- PDF import
-- Retouching tools (clone, heal) and smarter background removal
-- Design tokens for type and spacing
-- Plugins, spatial index and Web Workers for very large documents
+- Smarter background removal
+- Plugins, and Web Workers for very large documents
 
 **Unsupported for now**: real-time collaboration, cloud sync, accounts, AI services that need a server or an
 API key, editable vectors from raster media.
 
 ## Known limitations
-- PDF pages are images, so their text is not selectable.
-- SVG export names fonts but does not embed them.
-- Imported SVG is placed as an image, not as editable paths.
-- Rich text styles apply to a whole text box, not to individual words.
+- An imported PDF page is a picture to draw over; its original words cannot be edited.
+- Searchable text in exported PDFs covers Western characters only; other scripts show but cannot be searched.
+- SVG export embeds fonts you added, but only names the bundled and computer fonts.
+- Editable SVG import keeps shapes, paths and basic text; gradients become one colour, and clips and filters are dropped.
+- Excalidraw files arrive on a new page; libraries are not added to the shape panel.
+- Words can differ in weight, slant, underline, colour and font, but not in size.
+- Component variants match parts by name.
+- Clone and heal work on the picture itself, not on layers above it; undo inside the editor keeps 10 steps.
+- A board of thousands of objects is slower when all of it is on screen at once.
 - Right-angle routing considers up to 40 nearby shapes and does not keep connectors apart from each other.
 - Boolean operations and node editing do not apply to diagram-library shapes, images or text.
 - A linked copy cannot be resized or rotated, and parts added, moved or deleted inside it revert to the main component.

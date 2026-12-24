@@ -84,3 +84,16 @@ object when nothing changed, so undo history only records real edits.
 
 Controls drawn over the canvas (selection toolbar, quick-add, tips) must be listed in `onControl` in
 `Canvas.tsx`, or the canvas's native pointer listeners take their clicks.
+
+## 13. Files inside a project
+
+`doc.assets` lists every stored file: pictures, fonts, sound, video and attachments. The type is read from
+the file's first bytes, never from its name. Fonts load through `FontFace`; sound and video play from
+`blob:` addresses (`media-src blob:`); any other attachment is only ever offered as a download.
+
+## 14. Imports and drawing detail
+
+SVG (`export/svgImport.ts`) and Excalidraw (`export/excalidraw.ts`) are converted to ordinary objects, so
+nothing in the source file runs. PDF pages are rendered by pdf.js, loaded on demand with its worker from
+this origin. The editor canvas passes its zoom to the renderer, which skips wobbly outlines and lettering
+too small to see; exports always draw everything.

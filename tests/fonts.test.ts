@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { createDoc, createObj, createPage, textStyle } from '../src/model/factory';
 import { segments, shiftRuns, styleRange } from '../src/model/runs';
@@ -45,5 +46,20 @@ describe('asset types', () => {
     expect(sniffAsset(head('ID3....'))).toBe('audio/mpeg');
     expect(sniffAsset(head('....ftypisom'))).toBe('video/mp4');
     expect(sniffAsset(head('plain words'))).toBeNull();
+  });
+});
+
+describe('project files', () => {
+  it('keep fonts and attachments, not only pictures, after a round trip', async () => {
+    const { toZipFile, importProject } = await import('../src/export/project');
+    const { storeAsset } = await import('../src/storage/assets');
+    const doc = createDoc();
+    for (const [name, head] of [['My Hand', 'wOF2 font'], ['notes.txt', 'plain notes']]) {
+      const meta = await storeAsset(new Blob([head]), name);
+      doc.assets[meta.id] = meta;
+    }
+    const back = await importProject(await toZipFile(doc));
+    expect(back.missing).toBe(0);
+    expect(Object.values(back.doc.assets).map((a) => [a.name, a.mime])).toEqual([['My Hand', 'font/woff2'], ['notes.txt', 'application/octet-stream']]);
   });
 });
