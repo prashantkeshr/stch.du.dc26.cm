@@ -24,6 +24,8 @@ Open http://localhost:5440.
 
 ## Deploy
 
+Live at https://sketch.dhurta.com.
+
 `dist/` is a static site with relative paths and hash routing, so it works at a domain root or a sub-path.
 `.github/workflows/deploy.yml` publishes `main` to GitHub Pages (set Pages source to "GitHub Actions").
 For Cloudflare Pages use build command `npm run build` and output folder `dist`.
