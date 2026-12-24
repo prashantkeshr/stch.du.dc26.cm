@@ -1,3 +1,5 @@
+import { fromDrawio, toDrawio } from '../export/drawio';
+import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml } from '../export/exporter';
 import { PAPERS, type Paper } from '../export/paper';
 import { slides } from '../model/slides';
@@ -19,7 +21,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, Lightbulb, Play, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, FileUp, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -177,6 +179,17 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const filePick = useRef<HTMLInputElement>(null);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [smart, setSmart] = useState<'text' | 'colours' | null>(null);
+  const drawioPick = useRef<HTMLInputElement>(null);
+  /** An imported diagram arrives on its own page, so nothing already drawn is disturbed. */
+  const importDrawio = async (file: File) => {
+    try {
+      const page = { ...fromDrawio(await file.text()), name: file.name.replace(/\.(drawio|xml)$/i, '').slice(0, 120) };
+      useEditor.getState().commitDoc((d) => ({ ...d, pages: [...d.pages, page], activePageId: page.id }));
+      useEditor.getState().select([]);
+      requestAnimationFrame(() => fitAll());
+    } catch (e) { fail(e); }
+  };
   const present = () => {
     if (slides(useEditor.getState().page()).length) setPlaying(true);
     else toast('Add a frame first (F). Each frame becomes one slide.');
@@ -368,6 +381,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('Create', 'Diagram from text', () => setSmart('text'), undefined, 'flowchart mind map outline generate');
+    add('Create', 'Colour ideas', () => setSmart('colours'), undefined, 'palette suggest harmony');
+    add('File', 'Import draw.io diagram', () => drawioPick.current?.click(), undefined, 'diagrams.net xml');
     add('View', 'Present frames', present, undefined, 'slideshow presentation prototype play');
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
@@ -476,6 +492,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
+          <Item icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
+          <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
+          <Item icon={FileUp} label="Import draw.io diagram" onClick={() => drawioPick.current?.click()} />
+          <Item icon={FileDown} label="Export page for draw.io" onClick={() => download(new Blob([toDrawio(useEditor.getState().page())], { type: 'application/xml' }), `${name}.drawio`)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
         </Menu>
@@ -489,6 +509,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         </Menu>
       )}
       {context && <ContextMenu at={context} onClose={() => setContext(null)} onCopy={clipboardCopy} onExport={() => setDialog('export')} />}
+      <input ref={drawioPick} type="file" hidden aria-label="draw.io file" accept=".drawio,.xml" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDrawio(f); e.target.value = ''; }} />
+      {smart === 'text' && <TextDiagramDialog onClose={() => setSmart(null)} />}
+      {smart === 'colours' && <ColourIdeasDialog onClose={() => setSmart(null)} />}
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}

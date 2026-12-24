@@ -514,3 +514,22 @@ test.describe('design and presentation', () => {
     expect(readFileSync(await pdf.path()).subarray(0, 4).toString()).toBe('%PDF');
   });
 });
+
+test.describe('smart help and draw.io', () => {
+  test('makes a diagram from text, colours it, and round-trips draw.io', async ({ page }) => {
+    await newCanvas(page);
+    const menu = async (name: string) => { await page.getByRole('button', { name: 'Main menu' }).click(); await page.getByRole('menuitem', { name }).click(); };
+    await menu('Diagram from text');
+    await page.getByLabel('Diagram text').fill('Order -> Pay: card\nPay -> Ship');
+    await page.getByRole('button', { name: 'Make diagram' }).click();
+    await expect(objects(page)).toHaveCount(5);
+    await menu('Colour ideas');
+    await page.getByRole('button', { name: 'Apply Triadic' }).click();
+    const download = page.waitForEvent('download');
+    await menu('Export page for draw.io');
+    const path = await (await download).path();
+    await page.getByLabel('draw.io file').setInputFiles({ name: 'flow.drawio', mimeType: 'application/xml', buffer: readFileSync(path) });
+    await expect(page.getByRole('navigation', { name: /Pages/ }).or(page.locator('.page-tabs'))).toContainText('flow');
+    await expect(objects(page)).toHaveCount(5);
+  });
+});

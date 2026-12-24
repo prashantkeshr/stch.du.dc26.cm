@@ -270,3 +270,8 @@ dialog.player[open] { display: flex; flex-direction: column; }
 .row.token input[type=color] { width: 26px; height: 26px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; }
 .token-name { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--raise); color: inherit; font: inherit; }
 .row.token .btn.on { border-color: var(--ink); color: var(--ink); }
+
+textarea.source { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); color: inherit; font: 13px/1.5 ui-monospace, monospace; resize: vertical; }
+.scheme { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 10px; margin: 8px 0; font-size: 13px; }
+.scheme div { display: flex; height: 22px; border-radius: 4px; overflow: hidden; }
+.scheme i { flex: 1; }
