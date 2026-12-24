@@ -695,3 +695,29 @@ test.describe('motion', () => {
     await expect(page.locator('.slide-layers canvas')).toHaveCount(2);
   });
 });
+
+test.describe('retouching', () => {
+  test('paints on a picture and lifts a selection into a new one', async ({ page }) => {
+    await newCanvas(page);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><rect width="200" height="120" fill="#88aacc"/></svg>';
+    await page.locator('input[type=file][accept*="image"]').first().setInputFiles({ name: 'flat.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+    await page.getByRole('button', { name: 'Retouch and select' }).click();
+    const picture = page.getByLabel('Picture', { exact: true });
+    await expect.poll(() => picture.evaluate((c: HTMLCanvasElement) => c.width)).toBe(200);
+    const b = (await picture.boundingBox())!;
+    await page.mouse.move(b.x + b.width * 0.2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.8, b.y + b.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const red = await picture.evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(100, 60, 1, 1).data[0]);
+    expect(red).toBeGreaterThan(180);
+    await page.getByRole('button', { name: 'Select box' }).click();
+    await page.mouse.move(b.x + 10, b.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 3 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Copy as new picture' }).click();
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.locator('.layer')).toHaveCount(2);
+  });
+});

@@ -1,3 +1,4 @@
+import { Retouch } from './Retouch';
 import { insertSvgShapes } from '../store/editor';
 import { db } from '../storage/db';
 import {
@@ -338,9 +339,12 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   const asset = useEditor((s) => (o.assetId ? s.doc.assets[o.assetId] : undefined));
   const [tolerance, setTolerance] = useState(12);
   const [busy, setBusy] = useState(false);
+  const [retouch, setRetouch] = useState(false);
   return (
     <section>
       <h3>Image</h3>
+      <button type="button" className="btn" onClick={() => setRetouch(true)}>Retouch and select</button>
+      {retouch && <Retouch id={o.id} onClose={() => setRetouch(false)} />}
       {asset?.mime === 'image/svg+xml' && (
         <button type="button" className="btn" onClick={async () => {
           try {

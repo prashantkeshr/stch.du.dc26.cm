@@ -310,3 +310,12 @@ dialog audio, dialog video { display: block; width: 100%; max-height: 60vh; }
 
 .slide-layers { display: grid; width: 100%; height: 100%; }
 .slide-layers > canvas { grid-area: 1 / 1; width: 100%; height: 100%; }
+
+dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
+.retouch-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.retouch-tools .btn { width: auto; margin: 0; }
+.retouch-tools label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.retouch-stage { position: relative; display: grid; place-items: center; background: repeating-conic-gradient(#d9d9de 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.retouch-stage .wrap { position: relative; max-width: 100%; }
+.retouch-stage canvas { display: block; max-width: 100%; max-height: 58vh; touch-action: none; cursor: crosshair; }
+.retouch-stage canvas + canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

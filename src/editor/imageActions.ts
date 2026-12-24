@@ -24,16 +24,21 @@ export async function cutOutBackground(id: string, tolerance: number): Promise<b
     if (!removeBackground(data.data, canvas.width, canvas.height, tolerance)) return false;
     ctx.putImageData(data, 0, 0);
     const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('The browser could not save the result.'))), 'image/png'));
-    const old = doc.assets[o.assetId!];
-    const meta = await storeImage(blob, old.name, { credit: old.credit, source: old.source });
-    // The drawing may have changed while the picture was processed.
-    if (useEditor.getState().doc !== doc) return false;
-    useEditor.getState().commitDoc((d) => ({
-      ...d, assets: { ...d.assets, [meta.id]: meta },
-      pages: d.pages.map((p) => (p.id === d.activePageId ? cmd.patch(p, [id], () => ({ assetId: meta.id })) : p)),
-    }));
-    return true;
+    return replacePicture(id, blob, doc);
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Points the object at a new picture, keeping the old one for undo. False if the drawing moved on meanwhile. */
+export async function replacePicture(id: string, blob: Blob, doc = useEditor.getState().doc): Promise<boolean> {
+  const o = useEditor.getState().page().objects[id];
+  const old = doc.assets[o.assetId!];
+  const meta = await storeImage(blob, old.name, { credit: old.credit, source: old.source });
+  if (useEditor.getState().doc !== doc) return false;
+  useEditor.getState().commitDoc((d) => ({
+    ...d, assets: { ...d.assets, [meta.id]: meta },
+    pages: d.pages.map((p) => (p.id === d.activePageId ? cmd.patch(p, [id], () => ({ assetId: meta.id })) : p)),
+  }));
+  return true;
 }
