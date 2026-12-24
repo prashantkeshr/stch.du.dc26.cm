@@ -67,7 +67,27 @@ function obstacles(page: Page, o: Obj, area: Box): Box[] {
   return out;
 }
 
+/** Where a hand-placed bend sits: stored relative to the midpoint of the ends, so it travels with them. */
+export const bendPoint = (a: Point, b: Point, via: { dx: number; dy: number }): Point =>
+  ({ x: (a.x + b.x) / 2 + via.dx, y: (a.y + b.y) / 2 + via.dy });
+
+function throughBend(route: 'straight' | 'elbow' | 'curved', a: Anchor, b: Anchor, via: Point): Point[] {
+  if (route === 'straight') return [a.p, via, b.p];
+  if (route === 'elbow') {
+    // One corner on each side, turning the way each end leaves its shape.
+    const corner = (end: Anchor) => (end.dir.x ? { x: via.x, y: end.p.y } : { x: end.p.x, y: via.y });
+    return [a.p, corner(a), via, corner(b), b.p];
+  }
+  // A quadratic curve whose middle is the bend.
+  const c = { x: 2 * via.x - (a.p.x + b.p.x) / 2, y: 2 * via.y - (a.p.y + b.p.y) / 2 };
+  return Array.from({ length: 33 }, (_, i) => {
+    const t = i / 32, u = 1 - t;
+    return { x: u * u * a.p.x + 2 * u * t * c.x + t * t * b.p.x, y: u * u * a.p.y + 2 * u * t * c.y + t * t * b.p.y };
+  });
+}
+
 function pathFor(page: Page, o: Obj, a: Anchor, b: Anchor, ends: Box[]): Point[] {
+  if (o.conn!.via) return throughBend(o.conn!.route, a, b, bendPoint(a.p, b.p, o.conn!.via));
   if (o.conn!.route === 'straight') return [a.p, b.p];
   if (o.conn!.route === 'curved') {
     const k = Math.max(30, Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y) * 0.4);

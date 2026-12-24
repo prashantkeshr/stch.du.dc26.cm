@@ -4,6 +4,7 @@ import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
+import { curvePoints, glyphsAlong } from '../model/textpath';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
 import { cssFont, LABEL_INK, labelBlocks, layoutText } from './text';
@@ -67,6 +68,21 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
     const y = y0 + lh * i + lh / 2;
     ctx.fillText(line, x, y);
     if (t.underline) ctx.fillRect(x, y + t.size * 0.45, w, Math.max(1, t.size / 16));
+  });
+}
+
+function drawCurved(ctx: CanvasRenderingContext2D, o: Obj) {
+  const t = o.text!, chars = [...t.content.replace(/\n/g, ' ')];
+  ctx.font = cssFont(t);
+  ctx.fillStyle = o.fill ?? '#000';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  glyphsAlong(curvePoints(o), chars.map((c) => ctx.measureText(c).width + t.letterSpacing)).forEach((g, i) => {
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.rotate(g.angle);
+    ctx.fillText(chars[i], 0, 0);
+    ctx.restore();
   });
 }
 
@@ -136,6 +152,7 @@ function fillOf(ctx: CanvasRenderingContext2D, o: Obj): string | CanvasGradient 
 
 function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   if (o.type === 'text') {
+    if (env.hidden !== o.id && o.curve) return drawCurved(ctx, o);
     if (env.hidden !== o.id) drawText(ctx, o.text!, o.x, o.y, o.width, o.fill ?? '#000');
     return;
   }
@@ -211,6 +228,24 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   drawLabel(ctx, o, env);
 }
 
+/** An object's outline in page coordinates, for masking. */
+function clipPath(o: Obj): Path2D {
+  let path: Path2D;
+  if (o.shape) path = new Path2D(shapePath(o.shape, o.x, o.y, o.width, o.height));
+  else if (o.type === 'vector') path = new Path2D(vectorPath(o));
+  else {
+    path = new Path2D();
+    if (o.type === 'ellipse') path.ellipse(o.x + o.width / 2, o.y + o.height / 2, o.width / 2, o.height / 2, 0, 0, Math.PI * 2);
+    else if (o.type === 'polygon' || o.type === 'star') { shapeVertices(o).forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y))); path.closePath(); }
+    else path.roundRect(o.x, o.y, o.width, o.height, Math.min(o.radius ?? 0, o.width / 2, o.height / 2));
+  }
+  if (!o.rotation) return path;
+  const c = center(o);
+  const turned = new Path2D();
+  turned.addPath(path, new DOMMatrix().translate(c.x, c.y).rotate(o.rotation).translate(-c.x, -c.y));
+  return turned;
+}
+
 export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, env: RenderEnv) {
   const o = page.objects[id];
   if (!o || !o.visible) return;
@@ -222,8 +257,16 @@ export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, e
   }
   ctx.save();
   ctx.globalAlpha *= o.opacity;
+  if (o.blend) ctx.globalCompositeOperation = o.blend;
+  if (o.blur) ctx.filter = `blur(${o.blur * ctx.getTransform().a}px)`;
   if (o.type === 'group') {
-    for (const c of o.children ?? []) drawObj(ctx, page, c, env);
+    let children = o.children ?? [];
+    const clipper = o.mask ? page.objects[children[0]] : undefined;
+    if (clipper) {
+      ctx.clip(clipPath(clipper), 'evenodd');
+      children = children.slice(1);
+    }
+    for (const c of children) drawObj(ctx, page, c, env);
     ctx.restore();
     return;
   }

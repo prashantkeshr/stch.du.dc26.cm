@@ -1,7 +1,7 @@
 import { createObj, textStyle, uid } from './factory';
 import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
-import { SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
+import { BLENDS, SCHEMA, type AssetMeta, type Conn, type ConnEnd, type Doc, type Gradient, type Head, type Obj, type ObjType, type Page, type Side, type SubPath } from './types';
 
 const TYPES: ObjType[] = ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'path', 'text', 'image', 'frame', 'group', 'connector', 'vector'];
 
@@ -30,6 +30,7 @@ function cleanConn(raw: unknown): Conn {
   return {
     a: end(c.a), b: end(c.b),
     route: oneOf<Conn['route']>(c.route, ['straight', 'elbow', 'curved'], 'straight'),
+    ...(isObj(c.via) ? { via: { dx: num(c.via.dx, 0), dy: num(c.via.dy, 0) } } : {}),
     startHead: oneOf<Head>(c.startHead, HEADS, 'none'),
     endHead: oneOf<Head>(c.endHead, HEADS, 'none'),
   };
@@ -97,7 +98,7 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.instanceOf === 'string') o.instanceOf = raw.instanceOf;
   if (typeof raw.sourceId === 'string') o.sourceId = raw.sourceId;
   if (Array.isArray(raw.overrides)) o.overrides = raw.overrides.filter((k): k is string => (OVERRIDABLE as readonly unknown[]).includes(k));
-  if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker'], 'pen');
+  if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker', 'taper'], 'pen');
   if (type === 'connector') o.conn = cleanConn(raw.conn);
   if (type === 'vector') o.paths = cleanPaths(raw.paths);
   if (type === 'text' || isObj(raw.text)) {
@@ -119,6 +120,11 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.assetId === 'string') o.assetId = raw.assetId;
   if (raw.flipX === true) o.flipX = true;
   if (raw.flipY === true) o.flipY = true;
+  if (typeof raw.blur === 'number') o.blur = num(raw.blur, 0, 0, 100);
+  if ((BLENDS as readonly unknown[]).includes(raw.blend)) o.blend = raw.blend as Obj['blend'];
+  if (raw.mask === true) o.mask = true;
+  if (Array.isArray(raw.curve))
+    o.curve = raw.curve.slice(0, 5000).filter(Array.isArray).map((p: unknown[]) => [num(p[0], 0), num(p[1], 0)]);
   if (o.children) o.children = Array.isArray(raw.children) ? raw.children.filter((c): c is string => typeof c === 'string') : [];
   if (isObj(raw.meta)) o.meta = raw.meta;
   return o;

@@ -67,3 +67,79 @@ export function layered(page: Page, ids: string[], direction: 'down' | 'right'):
     return { conn: { ...o.conn!, a: { ...o.conn!.a, side: flows ? out_ : 'auto' }, b: { ...o.conn!.b, side: flows ? in_ : 'auto' } } };
   });
 }
+
+/** Parent-to-children links among the chosen nodes, as a forest (each node gets at most one parent). */
+function forest(page: Page, ids: string[]) {
+  const nodes = ids.filter((id) => page.objects[id] && !page.objects[id].conn);
+  const set = new Set(nodes);
+  const links = Object.values(page.objects).flatMap(({ conn }) => (conn?.a.id && conn.b.id && set.has(conn.a.id) && set.has(conn.b.id) ? [[conn.a.id, conn.b.id]] : []));
+  const kids = new Map(nodes.map((id) => [id, [] as string[]]));
+  const seen = new Set<string>();
+  const grow = (id: string) => {
+    seen.add(id);
+    for (const [a, b] of links) if (a === id && !seen.has(b)) { kids.get(id)!.push(b); grow(b); }
+  };
+  const pointed = new Set(links.map(([, b]) => b));
+  const roots: string[] = [];
+  for (const id of [...nodes.filter((i) => !pointed.has(i)), ...nodes]) if (!seen.has(id)) { roots.push(id); grow(id); }
+  return { nodes, kids, roots };
+}
+
+const place = (page: Page, at: Map<string, { x: number; y: number }>) =>
+  [...at].reduce((p, [id, q]) => cmd.move(p, [id], q.x - p.objects[id].x, q.y - p.objects[id].y), page);
+
+/** Tidy tree: every parent sits over the middle of its own children. */
+export function tree(page: Page, ids: string[], direction: 'down' | 'right'): Page {
+  const { nodes, kids, roots } = forest(page, ids);
+  if (nodes.length < 2) return page;
+  const down = direction === 'down';
+  const origin = selectionBounds(page, nodes)!;
+  const main = (id: string) => (down ? page.objects[id].height : page.objects[id].width);
+  const cross = (id: string) => (down ? page.objects[id].width : page.objects[id].height);
+  const level = Math.max(...nodes.map(main)) + GAP_RANK;
+  const at = new Map<string, { x: number; y: number }>();
+  let edge = down ? origin.x : origin.y;
+  /** Returns the node's centre across the flow. */
+  const lay = (id: string, depth: number): number => {
+    const children = kids.get(id)!;
+    let mid: number;
+    if (children.length) {
+      const centres = children.map((c) => lay(c, depth + 1));
+      mid = (centres[0] + centres[centres.length - 1]) / 2;
+    } else {
+      mid = edge + cross(id) / 2;
+      edge += cross(id) + GAP_NODE;
+    }
+    const along = (down ? origin.y : origin.x) + depth * level;
+    at.set(id, down ? { x: mid - cross(id) / 2, y: along } : { x: along, y: mid - cross(id) / 2 });
+    return mid;
+  };
+  roots.forEach((r) => lay(r, 0));
+  return place(page, at);
+}
+
+/** Children on rings around the first root, each branch given room in proportion to its leaves. */
+export function radial(page: Page, ids: string[]): Page {
+  const { nodes, kids, roots } = forest(page, ids);
+  if (nodes.length < 2) return page;
+  const [root, ...others] = roots;
+  kids.get(root)!.push(...others);
+  const leaves = (id: string): number => kids.get(id)!.reduce((s, c) => s + leaves(c), 0) || 1;
+  const size = Math.max(...nodes.map((id) => Math.max(page.objects[id].width, page.objects[id].height)));
+  const ring = Math.max(size + GAP_RANK, (leaves(root) * (size + GAP_NODE)) / (Math.PI * 2));
+  const start = page.objects[root];
+  const cx = start.x + start.width / 2, cy = start.y + start.height / 2;
+  const at = new Map<string, { x: number; y: number }>();
+  const lay = (id: string, depth: number, from: number, to: number) => {
+    const o = page.objects[id], a = (from + to) / 2;
+    at.set(id, { x: cx + Math.cos(a) * ring * depth - o.width / 2, y: cy + Math.sin(a) * ring * depth - o.height / 2 });
+    let next = from;
+    for (const c of kids.get(id)!) {
+      const share = ((to - from) * leaves(c)) / leaves(id);
+      lay(c, depth + 1, next, next + share);
+      next += share;
+    }
+  };
+  lay(root, 0, -Math.PI, Math.PI);
+  return place(page, at);
+}

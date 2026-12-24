@@ -3,7 +3,7 @@
 import * as cmd from '../store/commands';
 import { createObj, uid } from './factory';
 import { descendants, selectionBounds, topLevel, withDescendants } from './tree';
-import type { Obj, Page, Point } from './types';
+import type { Doc, Obj, Page, Point } from './types';
 
 /** Properties a linked copy may change without being overwritten. */
 export const OVERRIDABLE = ['fill', 'stroke', 'text', 'opacity', 'visible', 'gradient'] as const;
@@ -34,10 +34,11 @@ export function createComponent(page: Page, ids: string[]): { page: Page; id: st
   return { page: cmd.patch(next, [id], () => ({ component: true, name })), id };
 }
 
-export function instantiate(page: Page, masterId: string, at: Point): { page: Page; id: string } | null {
-  const master = page.objects[masterId];
+/** `from` is the page holding the main component, when that is not the page being added to. */
+export function instantiate(page: Page, masterId: string, at: Point, from: Page = page): { page: Page; id: string } | null {
+  const master = from.objects[masterId];
   if (!master?.component) return null;
-  const originals = withDescendants(page, [masterId]);
+  const originals = withDescendants(from, [masterId]);
   const copy = cmd.cloneObjects(originals, [masterId], at.x - master.x, at.y - master.y);
   const objects = { ...page.objects };
   copy.objects.forEach((o, i) => { objects[o.id] = { ...o, sourceId: originals[i].id }; });
@@ -57,13 +58,13 @@ export function detach(page: Page, id: string): Page {
 }
 
 /** Rebuilds one linked copy from its main component; returns the page unchanged if already in step. */
-function syncOne(page: Page, rootId: string): Page {
+function syncOne(page: Page, rootId: string, from: Page = page): Page {
   const root = page.objects[rootId];
-  const master = page.objects[root.instanceOf!];
+  const master = from.objects[root.instanceOf!];
   if (!master?.component) return page;
   const dx = root.x - master.x, dy = root.y - master.y;
   const current = new Map(descendants(page, rootId).map((o) => [o.sourceId, o]));
-  const sources = descendants(page, master.id);
+  const sources = descendants(from, master.id);
   const ids = new Map<string, string>([[master.id, rootId], ...sources.map((m): [string, string] => [m.id, current.get(m.id)?.id ?? uid()])]);
 
   const follow = (m: Obj, old: Obj | undefined): Obj => {
@@ -110,3 +111,18 @@ function syncOne(page: Page, rootId: string): Page {
 
 export const syncComponents = (page: Page): Page =>
   Object.values(page.objects).filter(isInstanceRoot).reduce((p, o) => (p.objects[o.id] ? syncOne(p, o.id) : p), page);
+
+/** Brings copies whose main component lives on another page up to date. Unchanged pages are kept as they are. */
+export function syncDoc(doc: Doc): Doc {
+  let changed = false;
+  const pages = doc.pages.map((page) => {
+    const next = Object.values(page.objects).filter(isInstanceRoot).reduce((p, o) => {
+      if (!p.objects[o.id] || p.objects[o.instanceOf!]) return p;
+      const home = doc.pages.find((q) => q.objects[o.instanceOf!]);
+      return home ? syncOne(p, o.id, home) : p;
+    }, page);
+    changed ||= next !== page;
+    return next;
+  });
+  return changed ? { ...doc, pages } : doc;
+}

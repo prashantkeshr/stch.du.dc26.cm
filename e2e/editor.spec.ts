@@ -424,3 +424,36 @@ test.describe('more usability', () => {
     await expect(page.getByText('Untitled canvas').first()).toBeVisible();
   });
 });
+
+test.describe('drawing remainders', () => {
+  test('partial erase, effects, text on a path, bends and tree layout', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('p');
+    await page.getByLabel('Shape assist').selectOption('off');
+    await stroke(page, Array.from({ length: 21 }, (_, i) => [100 + i * 15, 150] as [number, number]));
+    await page.keyboard.press('e');
+    await page.getByLabel('Eraser mode').selectOption('part');
+    await drag(page, [250, 120], [250, 180]);
+    await expect(objects(page)).toHaveCount(2);
+    await page.keyboard.press('r');
+    await drag(page, [100, 260], [180, 320]);
+    await page.locator('.inspector').getByLabel('Blur').fill('4');
+    await page.locator('.inspector').getByLabel('Blur').press('Enter');
+    await page.locator('.inspector').getByLabel('Blend').selectOption('multiply');
+    await page.keyboard.press('t');
+    await drag(page, [400, 260], [400, 260]);
+    await page.getByLabel('Text content').fill('along the curve');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('o');
+    await drag(page, [380, 320], [560, 420]);
+    await page.keyboard.press('v');
+    await page.keyboard.press('Control+a');
+    await page.getByRole('button', { name: 'Layers' }).click();
+    await page.getByRole('button', { name: 'Layers' }).click();
+    await page.locator('.layer', { hasText: 'Ellipse' }).click();
+    await page.locator('.layer', { hasText: /along|Text/ }).click({ modifiers: ['Shift'] });
+    await page.getByRole('button', { name: 'Put text on path' }).click();
+    await expect(objects(page)).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'Straighten text' })).toBeVisible();
+  });
+});

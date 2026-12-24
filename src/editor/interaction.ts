@@ -1,3 +1,5 @@
+import { eraseStroke } from '../model/erase';
+import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
 import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
 import { createObj, textStyle } from '../model/factory';
@@ -9,7 +11,7 @@ import { anchor, bindable, connectorEnds, SIDES } from '../model/connect';
 import { nodeDoubleClick, nodeDown, penDown } from './vectorTools';
 
 export const GRID = 20;
-export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate' | 'start' | 'end';
+export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate' | 'start' | 'end' | 'bend';
 export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const UNIT: Record<string, Point> = {
   nw: { x: 0, y: 0 }, n: { x: 0.5, y: 0 }, ne: { x: 1, y: 0 }, e: { x: 1, y: 0.5 },
@@ -41,7 +43,8 @@ export function selectionFrame(page: Page, ids: string[], zoom: number): Frame |
   if (sel.length === 1 && page.objects[sel[0]].instanceOf) return { box: selectionBounds(page, sel)!, rotation: 0, single: null, handles: [] };
   if (single?.type === 'connector') {
     const [a, b] = connectorEnds(single);
-    return { box, rotation, single, handles: [{ id: 'start', p: a }, { id: 'end', p: b }] };
+    const bend = single.conn!.via ? bendPoint(a, b, single.conn!.via) : midpoint(single);
+    return { box, rotation, single, handles: [{ id: 'bend', p: bend }, { id: 'start', p: a }, { id: 'end', p: b }] };
   }
   if (single && (single.type === 'line' || single.type === 'arrow') && single.points?.length === 2) {
     const c = center(single);
@@ -192,6 +195,15 @@ function handleDrag(handle: Handle, start: Ptr): Drag {
   const frame = selectionFrame(page, ids, s().view.zoom)!;
   const { box, rotation, single } = frame;
   const c = center(box);
+  if (handle === 'bend' && single?.conn) {
+    const [from, to] = connectorEnds(single);
+    return {
+      move: (p) => s().preview(() => cmd.patch(page, [single.id], () => ({
+        conn: { ...single.conn!, via: { dx: p.world.x - (from.x + to.x) / 2, dy: p.world.y - (from.y + to.y) / 2 } },
+      }))),
+      up: () => s().end(),
+    };
+  }
   const done = () => { overlay.guides = []; s().end(); };
 
   if (handle === 'rotate') {
@@ -435,6 +447,29 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
 function eraseDrag(start: Ptr): Drag {
   s().begin();
   const page = s().page();
+  if (s().prefs.erasePart) {
+    let cut = page;
+    const rubPart = (p: Point) => {
+      const radius = 10 / s().view.zoom;
+      for (const o of Object.values(cut.objects)) {
+        // Only freehand strokes can be partly erased; linked copies follow their main component.
+        if (o.locked || !o.visible || o.sourceId || !hitObj(o, p, radius)) continue;
+        const pieces = eraseStroke(o, p, radius);
+        if (!pieces) continue;
+        const list = o.parentId ? cut.objects[o.parentId].children! : cut.order;
+        const at = list.indexOf(o.id);
+        const swapped = [...list.slice(0, at), ...pieces.map((q) => q.id), ...list.slice(at + 1)];
+        const objects = { ...cut.objects };
+        delete objects[o.id];
+        for (const q of pieces) objects[q.id] = q;
+        if (o.parentId) objects[o.parentId] = { ...objects[o.parentId], children: swapped };
+        cut = { ...cut, objects, order: o.parentId ? cut.order : swapped };
+      }
+      s().preview(() => cut);
+    };
+    rubPart(start.world);
+    return { move: (p) => rubPart(p.world), up: () => s().end() };
+  }
   const gone = new Set<string>();
   const rub = (p: Point) => {
     const hit = hitTest(cmd.remove(page, [...gone]), p, 8 / s().view.zoom);
@@ -533,6 +568,14 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
 
 export function doubleClick(world: Point) {
   if (s().nodes && nodeDoubleClick(world)) return;
+  // Double-clicking a bend straightens the connector again.
+  const only = s().selection.length === 1 ? s().page().objects[s().selection[0]] : undefined;
+  if (only?.conn?.via) {
+    const [a, b] = connectorEnds(only);
+    const at = bendPoint(a, b, only.conn.via);
+    if (Math.hypot(at.x - world.x, at.y - world.y) * s().view.zoom <= 8)
+      return s().commit((p) => cmd.patch(p, [only.id], () => ({ conn: { ...only.conn!, via: undefined } })));
+  }
   const { view, entered } = s();
   const page = s().page();
   const hit = hitTest(page, world, 4 / view.zoom, entered);

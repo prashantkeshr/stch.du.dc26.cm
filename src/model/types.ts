@@ -28,11 +28,14 @@ export interface TextStyle {
 export type Side = 'auto' | 't' | 'r' | 'b' | 'l';
 export interface ConnEnd { x: number; y: number; id?: string; side?: Side }
 export type Head = 'none' | 'arrow' | 'triangle' | 'triangle-filled' | 'diamond' | 'diamond-filled' | 'circle' | 'one' | 'many';
-export interface Conn { a: ConnEnd; b: ConnEnd; route: 'straight' | 'elbow' | 'curved'; startHead: Head; endHead: Head }
+export interface Conn { a: ConnEnd; b: ConnEnd; route: 'straight' | 'elbow' | 'curved'; startHead: Head; endHead: Head; via?: { dx: number; dy: number } }
 
 /** Anchor point and optional Bézier handles, all normalised to the object's box. */
 export interface PathNode { u: number; v: number; in?: [number, number]; out?: [number, number] }
 export interface SubPath { nodes: PathNode[]; closed: boolean }
+
+export const BLENDS = ['multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'] as const;
+export type Blend = (typeof BLENDS)[number];
 
 export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
 
@@ -71,7 +74,7 @@ export interface Obj {
   sourceId?: string;
   /** properties changed on a linked copy */
   overrides?: string[];
-  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker';
+  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper';
   conn?: Conn;
   /** vector only */
   paths?: SubPath[];
@@ -79,6 +82,13 @@ export interface Obj {
   assetId?: string;
   flipX?: boolean;
   flipY?: boolean;
+  /** softening radius in canvas units */
+  blur?: number;
+  blend?: Blend;
+  /** group only: its bottom child clips the others */
+  mask?: boolean;
+  /** text only: line the characters follow, normalised to the box */
+  curve?: number[][];
   /** frame and group */
   children?: string[];
   meta?: Record<string, unknown>;

@@ -302,8 +302,8 @@ const stored = (key: string): string[] => {
 };
 
 export function LibraryPanel({ onInsert, onComponent }: { onInsert: (item: LibraryItem) => void; onComponent: (id: string) => void }) {
-  const page = useEditor((s) => s.page());
-  const components = useMemo(() => Object.values(page.objects).filter((o) => o.component), [page]);
+  const pages = useEditor((s) => s.doc.pages);
+  const components = useMemo(() => pages.flatMap((p) => Object.values(p.objects).filter((o) => o.component)), [pages]);
   const [query, setQuery] = useState('');
   const [favourites, setFavourites] = useState(() => stored('dsketch:fav'));
   const [recent, setRecent] = useState(() => stored('dsketch:recent-shapes'));

@@ -1,11 +1,11 @@
 // Deterministic shape recognition: fit a few templates to a stroke and keep the closest, if close enough.
 import { createObj } from './factory';
-import { boxFromPoints, center, lineGeometry, rotate, segmentDistance, simplify } from './geometry';
+import { boxFromPoints, center, lineGeometry, rotate, segmentDistance, simplify , shapeVertices } from './geometry';
 import type { Box, Obj, Point } from './types';
 
-export type ShapeKind = 'line' | 'arrow' | 'ellipse' | 'circle' | 'rect' | 'roundrect' | 'triangle' | 'diamond';
+export type ShapeKind = 'line' | 'arrow' | 'ellipse' | 'circle' | 'rect' | 'roundrect' | 'triangle' | 'pentagon' | 'hexagon' | 'diamond';
 export interface Recognized { kind: ShapeKind; box: Box; rotation: number; points?: Point[] }
-export const SHAPE_NAMES: Record<ShapeKind, string> = {
+export const SHAPE_NAMES: Record<ShapeKind, string> = { pentagon: 'pentagon', hexagon: 'hexagon',
   line: 'line', arrow: 'arrow', ellipse: 'ellipse', circle: 'circle', rect: 'rectangle',
   roundrect: 'rounded rectangle', triangle: 'triangle', diamond: 'diamond',
 };
@@ -120,6 +120,15 @@ export function recognize(raw: Point[]): Recognized | null {
       add('diamond', world, 0, [{ x: m.x, y: b.y }, { x: b.x + b.width, y: m.y }, { x: m.x, y: b.y + b.height }, { x: b.x, y: m.y }], stroke);
       const tri = largestTriangle(resample(pts, 40));
       add('triangle', bounds, 0, tri, pts, tri);
+      for (const [n, kind] of [[5, 'pentagon'], [6, 'hexagon']] as const) {
+        // Drawn either point-up or flat-topped; the box is the shape's own.
+        for (const turn of n === 6 ? [0, 30] : [0]) {
+          const s2 = turn ? pts.map((p) => rotate(p, c, -turn)) : pts;
+          const bb = boxFromPoints(s2), mid = rotate(center(bb), c, turn);
+          const at = { x: mid.x - bb.width / 2, y: mid.y - bb.height / 2, width: bb.width, height: bb.height };
+          add(kind, at, turn, shapeVertices(createObj('polygon', { ...bb, sides: n })), s2);
+        }
+      }
     }
   }
   fits.sort((x, y) => x.err - y.err);
@@ -150,5 +159,7 @@ export function shapeFrom(r: Recognized, source: Obj): Obj {
   }
   if (r.kind === 'ellipse' || r.kind === 'circle') return createObj('ellipse', { ...keep, ...r.box });
   if (r.kind === 'diamond') return createObj('polygon', { ...keep, ...r.box, sides: 4, name: 'Diamond' });
+  if (r.kind === 'pentagon' || r.kind === 'hexagon')
+    return createObj('polygon', { ...keep, ...r.box, sides: r.kind === 'pentagon' ? 5 : 6, name: r.kind === 'pentagon' ? 'Pentagon' : 'Hexagon' });
   return createObj('rect', { ...keep, ...r.box, radius: r.kind === 'roundrect' ? Math.round(0.25 * Math.min(r.box.width, r.box.height)) : undefined });
 }

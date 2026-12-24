@@ -4,6 +4,7 @@ import { strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
+import { curvePoints, glyphsAlong } from '../model/textpath';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
 import { LABEL_INK, labelBlocks, layoutText, type Measure } from '../render/text';
@@ -58,6 +59,12 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       `${t.italic ? ' font-style="italic"' : ''}${t.underline ? ' text-decoration="underline"' : ''}` +
       `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" fill="${esc(color)}">${spans}</text>`;
   };
+  const curvedText = (o: Obj) => {
+    const t = o.text!, chars = [...t.content.replace(/\n/g, ' ')], measure = opt.measure(t);
+    return glyphsAlong(curvePoints(o), chars.map((c) => measure(c) + t.letterSpacing)).map((g, i) =>
+      `<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"${t.italic ? ' font-style="italic"' : ''} text-anchor="middle" fill="${esc(o.fill ?? '#000')}" transform="translate(${n(g.x)} ${n(g.y)}) rotate(${n((g.angle * 180) / Math.PI)})">${esc(chars[i])}</text>`).join('');
+  };
+
   const label = (o: Obj) => {
     if (!o.text?.content || o.type === 'text' || o.type === 'connector') return '';
     const { blocks, rules } = labelBlocks(o, opt.measure(o.text));
@@ -106,7 +113,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
         return clip ? `<g${clip}>${img}</g>` : img;
       }
       case 'text':
-        return textSvg(o.text!, o.x, o.y, o.width, o.fill ?? '#000');
+        return o.curve ? curvedText(o) : textSvg(o.text!, o.x, o.y, o.width, o.fill ?? '#000');
       case 'vector':
         return `<path d="${vectorPath(o)}" fill-rule="evenodd"${paint(o, true)}/>`;
       case 'connector': {
@@ -138,11 +145,26 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   const node = (id: string): string => {
     const o = page.objects[id];
     if (!o || !o.visible) return '';
-    const alpha = o.opacity < 1 ? ` opacity="${n(o.opacity)}"` : '';
-    if (o.type === 'group') return `<g${alpha}>${(o.children ?? []).map(node).join('')}</g>`;
+    const blend = o.blend ? ` style="mix-blend-mode:${o.blend}"` : '';
+    let soft = '';
+    if (o.blur) {
+      defs.push(`<filter id="b-${esc(o.id)}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${n(o.blur)}"/></filter>`);
+      soft = ` filter="url(#b-${esc(o.id)})"`;
+    }
+    const alpha = (o.opacity < 1 ? ` opacity="${n(o.opacity)}"` : '') + blend;
+    if (o.type === 'group') {
+      const [first, ...rest] = o.children ?? [];
+      const clipper = o.mask && first ? page.objects[first] : undefined;
+      if (clipper) {
+        const turnBy = clipper.rotation ? ` transform="rotate(${n(clipper.rotation)} ${n(center(clipper).x)} ${n(center(clipper).y)})"` : '';
+        defs.push(`<clipPath id="m-${esc(o.id)}">${shape(clipper).replace('/>', `${turnBy}/>`)}</clipPath>`);
+        return `<g${alpha}${soft}><g clip-path="url(#m-${esc(o.id)})">${rest.map(node).join('')}</g></g>`;
+      }
+      return `<g${alpha}${soft}>${(o.children ?? []).map(node).join('')}</g>`;
+    }
     const c = center(o);
     const turn = o.rotation ? ` transform="rotate(${n(o.rotation)} ${n(c.x)} ${n(c.y)})"` : '';
-    let filter = '';
+    let filter = soft;
     if (o.shadow) {
       defs.push(`<filter id="s-${esc(o.id)}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#10121e" flood-opacity=".22"/></filter>`);
       filter = ` filter="url(#s-${esc(o.id)})"`;

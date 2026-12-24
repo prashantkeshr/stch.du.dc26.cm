@@ -6,12 +6,13 @@ import type { Doc, Obj, Page } from '../model/types';
 import { reroute } from '../model/connect';
 import { recognize, shapeFrom, SHAPE_NAMES } from '../model/recognize';
 import { pathPoints } from '../model/geometry';
-import { layered } from '../model/layout';
+import { layered, radial, tree } from '../model/layout';
+import { textOnPath } from '../model/textpath';
 import { addMindNode, isMind, layoutMind, mindRoot } from '../model/mind';
 import type { LibraryItem } from '../model/library';
 import { libraryObject } from '../model/library';
 import { booleanOp, type BooleanOp } from '../model/boolean';
-import { createComponent, detach, instantiate, syncComponents } from '../model/components';
+import { createComponent, detach, instantiate, syncComponents, syncDoc } from '../model/components';
 import { toPath } from '../model/path';
 import { quickAdd, type Direction } from '../model/quickAdd';
 import { pasteStyle, styleOf, type Style } from '../model/style';
@@ -22,7 +23,7 @@ export type Tool =
   | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser';
 
 export interface View { x: number; y: number; zoom: number }
-export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean }
 export interface Pen { color: string; width: number; smoothing: number; brush: Brush; assist: 'off' | 'suggest' | 'auto' }
 /** A recognised shape waiting for the user to accept it. */
 export interface Suggestion { id: string; obj: Obj; name: string }
@@ -81,7 +82,7 @@ const onPage = (doc: Doc, fn: (p: Page) => Page): Doc => {
     if (changed) n = reroute(syncComponents(reroute(n)));
     return n;
   });
-  return changed ? { ...doc, pages, updatedAt: Date.now() } : doc;
+  return changed ? syncDoc({ ...doc, pages, updatedAt: Date.now() }) : doc;
 };
 
 const activePage = (doc: Doc) => doc.pages.find((p) => p.id === doc.activePageId) ?? doc.pages[0];
@@ -281,13 +282,13 @@ export function growMind(from: string, as: 'child' | 'sibling'): string | null {
 export const tidyMind = (from: string) => s().commit((p) => layoutMind(p, mindRoot(p, from)));
 
 /** Lays out the selected shapes, or every connected shape on the page. */
-export function autoLayout(direction: 'down' | 'right') {
+export function autoLayout(direction: 'down' | 'right' | 'tree' | 'radial') {
   const page = s().page();
   let ids = s().selection.filter((i) => page.objects[i] && !page.objects[i].conn);
   if (ids.length < 2)
     ids = [...new Set(Object.values(page.objects).flatMap((o) => (o.conn ? [o.conn.a.id, o.conn.b.id] : [])).filter((i): i is string => !!i && !!page.objects[i]))];
   if (ids.length < 2) return false;
-  s().commit((p) => layered(p, ids, direction));
+  s().commit((p) => (direction === 'tree' ? tree(p, ids, 'down') : direction === 'radial' ? radial(p, ids) : layered(p, ids, direction)));
   return true;
 }
 
@@ -325,9 +326,10 @@ export function makeComponent() {
 }
 
 export function insertInstance(masterId: string, at: { x: number; y: number }) {
-  const master = s().page().objects[masterId];
-  if (!master) return;
-  const copy = instantiate(s().page(), masterId, { x: Math.round(at.x - master.width / 2), y: Math.round(at.y - master.height / 2) });
+  const home = s().doc.pages.find((p) => p.objects[masterId]);
+  const master = home?.objects[masterId];
+  if (!home || !master) return;
+  const copy = instantiate(s().page(), masterId, { x: Math.round(at.x - master.width / 2), y: Math.round(at.y - master.height / 2) }, home);
   if (!copy) return;
   s().commit(() => copy.page);
   s().setTool('select');
@@ -356,4 +358,23 @@ export function copyStyle() {
 export function applyCopiedStyle() {
   const style = copiedStyle, ids = s().selection;
   if (style && ids.length) s().commit((p) => pasteStyle(p, ids, style));
+}
+
+/** Groups the selection so that the object at the bottom clips the rest. */
+export function maskSelection(): boolean {
+  const r = cmd.group(s().page(), s().selection);
+  if (!r.id) return false;
+  s().commit(() => cmd.patch(r.page, [r.id!], () => ({ mask: true, name: 'Mask group' })));
+  s().select([r.id]);
+  return true;
+}
+
+export function bendTextOntoPath(): boolean {
+  const page = s().page(), sel = s().selection;
+  const text = sel.find((i) => page.objects[i]?.type === 'text'), path = sel.find((i) => i !== text);
+  const next = sel.length === 2 && text && path ? textOnPath(page, text, path) : null;
+  if (!next) return false;
+  s().commit(() => next);
+  s().select([text!]);
+  return true;
 }

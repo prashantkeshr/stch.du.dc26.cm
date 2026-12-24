@@ -13,7 +13,8 @@ import { IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
-import { applyShape, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
+import { BLENDS } from '../model/types';
+import { applyShape, bendTextOntoPath, maskSelection, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
 import { isMind } from '../model/mind';
 import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
 import { defaultGradient } from '../model/gradient';
@@ -81,6 +82,7 @@ export function Inspector() {
   const sel = selection.map((i) => page.objects[i]).filter(Boolean);
 
   if (tool === 'pencil' || tool === 'highlighter') return <PenPanel />;
+  if (tool === 'eraser') return <EraserPanel />;
   if (!sel.length) return <PagePanel />;
 
   const ids = sel.map((o) => o.id);
@@ -162,6 +164,15 @@ export function Inspector() {
       )}
       <ComponentPanel sel={sel} />
       {all(['connector']) && <ConnectorPanel o={first} ids={ids} />}
+      <EffectsPanel o={first} ids={ids} />
+      {sel.length === 2 && sel.some((o) => o.type === 'text') && (
+        <section>
+          <button type="button" className="btn" onClick={() => { if (!bendTextOntoPath()) toast('Select one text and one line or shape.'); }}>Put text on path</button>
+        </section>
+      )}
+      {sel.length === 1 && first.curve && (
+        <section><button type="button" className="btn" onClick={() => commit(ids, (o) => ({ curve: undefined, height: textHeight(o.text!, o.width) }))}>Straighten text</button></section>
+      )}
       {sel.length === 1 && first.type === 'path' && !first.highlight && (
         <section>
           <button type="button" className="btn" onClick={() => {
@@ -288,7 +299,7 @@ function ConnectorPanel({ o, ids }: { o: Obj; ids: string[] }) {
       </label>
       {head('Start', 'startHead')}
       {head('End', 'endHead')}
-      <p className="hint">Drag an end onto a shape to attach it. Double-click the line to label it.</p>
+      <p className="hint">Drag an end onto a shape to attach it, or the middle handle to bend the line. Double-click the line to label it.</p>
     </section>
   );
 }
@@ -407,13 +418,15 @@ function GradientPanel({ o, ids }: { o: Obj; ids: string[] }) {
 }
 
 function LayoutSection() {
-  const run = (dir: 'down' | 'right') => { if (!autoLayout(dir)) toast('Connect or select at least two shapes first.'); };
+  const run = (dir: 'down' | 'right' | 'tree' | 'radial') => { if (!autoLayout(dir)) toast('Connect or select at least two shapes first.'); };
   return (
     <section>
       <h3>Auto layout</h3>
       <div className="row">
         <button type="button" className="btn" onClick={() => run('down')}>Top to bottom</button>
         <button type="button" className="btn" onClick={() => run('right')}>Left to right</button>
+        <button type="button" className="btn" onClick={() => run('tree')}>Tree</button>
+        <button type="button" className="btn" onClick={() => run('radial')}>Radial</button>
       </div>
     </section>
   );
@@ -441,6 +454,47 @@ function PagePanel() {
             {label}
           </label>
         ))}
+      </section>
+    </div>
+  );
+}
+
+function EffectsPanel({ o, ids }: { o: Obj; ids: string[] }) {
+  return (
+    <section>
+      <h3>Effects</h3>
+      <div className="grid-2">
+        <NumberField label="Blur" min={0} max={100} value={o.blur ?? 0} onChange={(v) => commit(ids, () => ({ blur: v || undefined }))} />
+      </div>
+      <label className="field">
+        <span>Blend</span>
+        <select value={o.blend ?? ''} onChange={(e) => commit(ids, () => ({ blend: (e.target.value || undefined) as Obj['blend'] }))}>
+          <option value="">Normal</option>
+          {BLENDS.map((b) => <option key={b} value={b}>{b.replace('-', ' ')}</option>)}
+        </select>
+      </label>
+      {ids.length > 1 && (
+        <button type="button" className="btn" onClick={() => { if (!maskSelection()) toast('Select at least two objects on the same level.'); }}>Mask with bottom shape</button>
+      )}
+      {o.mask && <button type="button" className="btn" onClick={() => commit(ids, () => ({ mask: undefined }))}>Release mask</button>}
+    </section>
+  );
+}
+
+function EraserPanel() {
+  const part = useEditor((s) => !!s.prefs.erasePart);
+  const set = useEditor((s) => s.setPrefs);
+  return (
+    <div className="panel-scroll">
+      <section>
+        <h3>Eraser</h3>
+        <label className="field">
+          <span>Erases</span>
+          <select aria-label="Eraser mode" value={part ? 'part' : 'object'} onChange={(e) => set({ erasePart: e.target.value === 'part' })}>
+            <option value="object">Whole objects</option>
+            <option value="part">Parts of strokes</option>
+          </select>
+        </label>
       </section>
     </div>
   );
