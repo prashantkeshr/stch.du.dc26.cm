@@ -10,6 +10,7 @@ import * as cmd from '../store/commands';
 import { deleteSelection, duplicateSelection, growMind, quickAddShape, toggleFlag, useEditor } from '../store/editor';
 import { IconButton } from '../ui/controls';
 import { editLabel } from './interaction';
+import { FontPicker } from './FontPicker';
 
 export const SWATCHES = ['#1c1d21', '#ffffff', '#2f4fe0', '#1fa6dd', '#1f9d6b', '#e0a526', '#d64545', '#8b5cf6', '#dfe4fb', '#fdf0c2'];
 
@@ -45,6 +46,7 @@ export function SelectionBar({ onMenu }: { onMenu: (p: Point) => void }) {
   const single = items.length === 1 ? items[0] : null;
   // Clear of the rotate handle and the top quick-add button; below the selection if there is no room.
   const above = rect.top - 70;
+  const half = hasText ? 190 : 130;
   const top = above >= 48 ? above : rect.top + rect.height + 64;
   const resize = (by: number) => patch(ids, (o) => {
     const text = { ...o.text!, size: Math.min(400, Math.max(6, o.text!.size + by)) };
@@ -56,7 +58,7 @@ export function SelectionBar({ onMenu }: { onMenu: (p: Point) => void }) {
   };
 
   return (
-    <div className="floatbar" role="toolbar" aria-label="Selection" style={{ left: Math.min(Math.max(rect.left + rect.width / 2, 130), width - 130), top }}>
+    <div className="floatbar" role="toolbar" aria-label="Selection" style={{ left: Math.min(Math.max(rect.left + rect.width / 2, half), width - half), top }}>
       {locked ? (
         <IconButton icon={LockOpen} label="Unlock" onClick={() => toggleFlag('locked')} />
       ) : (
@@ -73,6 +75,11 @@ export function SelectionBar({ onMenu }: { onMenu: (p: Point) => void }) {
           )}
           {hasText && (
             <>
+              <FontPicker label="Font" value={items.every((o) => o.text!.font === items[0].text!.font) ? items[0].text!.font : ''}
+                onChange={(font) => patch(ids, (o) => {
+                  const text = { ...o.text!, font };
+                  return o.type === 'text' ? { text, height: textHeight(text, o.width) } : { text };
+                })} />
               <button type="button" className="icon-btn" aria-label="Smaller text" title="Smaller text" onClick={() => resize(-2)}>A−</button>
               <button type="button" className="icon-btn" aria-label="Larger text" title="Larger text" onClick={() => resize(2)}>A+</button>
             </>

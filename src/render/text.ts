@@ -1,37 +1,59 @@
 import { SHAPE_DEFS } from '../model/shapes';
+import { segments } from '../model/runs';
 import type { TextStyle } from '../model/types';
 
 export type Measure = (s: string) => number;
 
 export const cssFont = (t: TextStyle) => `${t.italic ? 'italic ' : ''}${t.weight} ${t.size}px "${t.font}", sans-serif`;
 
+export interface Line { text: string; /** position in the whole text of the first character after the list mark */ from: number; prefix: number }
+
 /** Greedy word wrap with list prefixes. Used by the canvas, the SVG exporter and auto-height. */
-export function layoutText(t: TextStyle, width: number, measure: Measure): string[] {
-  const lines: string[] = [];
+export function layoutLines(t: TextStyle, width: number, measure: Measure): Line[] {
+  const lines: Line[] = [];
+  let start = 0;
   t.content.split('\n').forEach((para, i) => {
     const prefix = t.list === 'bullet' ? '•  ' : t.list === 'number' ? `${i + 1}.  ` : '';
+    let mark = prefix.length, from = start;
     let line = prefix;
     let fresh = true;
+    const push = (text: string, used: number) => {
+      lines.push({ text: text.trimEnd(), from, prefix: mark });
+      from += used;
+      mark = 0;
+    };
     for (const word of para.split(/(\s+)/)) {
       if (!word) continue;
       if (fresh || measure(line + word) <= width) {
         line += word;
         fresh = false;
       } else if (word.trim()) {
-        lines.push(line.trimEnd());
+        push(line, line.length - mark);
         line = word;
       } else line += word;
       // Break a single word that is wider than the box.
       while (line.length > 1 && measure(line.trimEnd()) > width) {
         let n = line.length - 1;
         while (n > 1 && measure(line.slice(0, n)) > width) n--;
-        lines.push(line.slice(0, n));
+        push(line.slice(0, n), n - mark);
         line = line.slice(n);
       }
     }
-    lines.push(line.trimEnd());
+    push(line, line.length - mark);
+    start += para.length + 1;
   });
   return lines;
+}
+
+export const layoutText = (t: TextStyle, width: number, measure: Measure): string[] => layoutLines(t, width, measure).map((l) => l.text);
+
+/** The pieces of one line and the full style of each. */
+export function linePieces(t: TextStyle, line: Line): { text: string; style: TextStyle; color?: string }[] {
+  const mark = line.text.slice(0, line.prefix);
+  return [
+    ...(mark ? [{ text: mark, style: t }] : []),
+    ...segments(line.text.slice(line.prefix), line.from, t.runs).map(({ text, color, ...run }) => ({ text, color, style: { ...t, ...run } })),
+  ];
 }
 
 let ctx: CanvasRenderingContext2D | null = null;
@@ -70,9 +92,13 @@ export function labelBlocks(o: Labelled, measure?: Measure): { blocks: LabelBloc
   if (mode === 'compartments') {
     const blocks: LabelBlock[] = [], rules: number[] = [];
     let y = o.y + 6;
+    let at = 0;
     t.content.split(/\n-{3,}(?:\n|$)/).forEach((content, i) => {
       if (i) { rules.push(y + 4); y += 10; }
-      const style: TextStyle = { ...t, content, align: i ? 'left' : 'center', weight: i ? t.weight : 700 };
+      const from = t.content.indexOf(content, at);
+      at = from + content.length;
+      const runs = t.runs?.map((r) => ({ ...r, from: r.from - from, to: r.to - from }));
+      const style: TextStyle = { ...t, content, runs, align: i ? 'left' : 'center', weight: i ? t.weight : 700 };
       blocks.push({ style, x: inner.x, y, width: inner.width });
       y += height(style, inner.width);
     });

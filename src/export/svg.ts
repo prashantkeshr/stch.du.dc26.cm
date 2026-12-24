@@ -8,7 +8,7 @@ import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong } from '../model/textpath';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
-import { LABEL_INK, labelBlocks, layoutText, type Measure } from '../render/text';
+import { LABEL_INK, labelBlocks, layoutLines, linePieces, type Measure } from '../render/text';
 import type { TextStyle } from '../model/types';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -20,6 +20,8 @@ export interface SvgOptions {
   background: string | null;
   /** asset id -> data URL */
   images: Record<string, string>;
+  /** @font-face rules for fonts the user added */
+  fontCss?: string;
   measure: (t: TextStyle) => Measure;
 }
 
@@ -54,8 +56,14 @@ export function toSvg(page: Page, opt: SvgOptions): string {
     const lh = t.size * t.lineHeight;
     const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + width / 2 : x0 + width;
     const anchor = t.align === 'left' ? 'start' : t.align === 'center' ? 'middle' : 'end';
-    const spans = layoutText(t, width, opt.measure(t))
-      .map((l, i) => `<tspan x="${n(x)}" y="${n(y0 + lh * i + lh / 2)}">${esc(l)}</tspan>`).join('');
+    const spans = layoutLines(t, width, opt.measure(t)).map((line, i) => {
+      const at = `x="${n(x)}" y="${n(y0 + lh * i + lh / 2)}"`;
+      if (!t.runs) return `<tspan ${at}>${esc(line.text)}</tspan>`;
+      return linePieces(t, line).map((p, k) => {
+        const s = p.style;
+        return `<tspan ${k ? '' : at} font-family="${esc(`'${s.font}', sans-serif`)}" font-weight="${s.weight}" font-style="${s.italic ? 'italic' : 'normal'}" text-decoration="${s.underline ? 'underline' : 'none'}"${p.color ? ` fill="${esc(p.color)}"` : ''}>${esc(p.text)}</tspan>`;
+      }).join('');
+    }).join('');
     return `<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"` +
       `${t.italic ? ' font-style="italic"' : ''}${t.underline ? ' text-decoration="underline"' : ''}` +
       `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" fill="${esc(color)}">${spans}</text>`;
@@ -184,6 +192,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   };
 
   const { box } = opt;
+  if (opt.fontCss) defs.push(`<style>${opt.fontCss}</style>`);
   const body = opt.ids.map(node).join('');
   const bg = opt.background ? `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" fill="${esc(opt.background)}"/>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(box.width)}" height="${n(box.height)}" viewBox="${n(box.x)} ${n(box.y)} ${n(box.width)} ${n(box.height)}">` +

@@ -10,6 +10,9 @@ export interface Stroke {
   dash: 'solid' | 'dashed' | 'dotted';
 }
 
+export interface RunStyle { weight?: number; italic?: boolean; underline?: boolean; color?: string; font?: string }
+export interface Run extends RunStyle { from: number; to: number }
+
 export interface TextStyle {
   content: string;
   font: string;
@@ -23,6 +26,8 @@ export interface TextStyle {
   list: 'none' | 'bullet' | 'number';
   /** label colour inside shapes; text objects use their fill */
   color?: string;
+  /** parts styled differently from the rest */
+  runs?: Run[];
 }
 
 export type Side = 'auto' | 't' | 'r' | 'b' | 'l';

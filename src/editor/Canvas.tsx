@@ -1,3 +1,8 @@
+import { shiftRuns, styleRange } from '../model/runs';
+import type { RunStyle } from '../model/types';
+import { loadFonts } from '../storage/fonts';
+import { SWATCHES } from './Overlays';
+import { FontPicker } from './FontPicker';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { center, corners } from '../model/geometry';
 import { boundsOf, hitTest } from '../model/tree';
@@ -272,6 +277,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (prev.tool === 'pen' && s.tool !== 'pen' && pen.nodes.length) finishPen(false, parentOf, false);
     });
     const unsubImages = onImageReady(() => request(true));
+    // Fonts added to the project need loading before text can be drawn in them.
+    const fonts = () => void loadFonts(useEditor.getState().doc).then((added) => added && request(true));
+    fonts();
+    const unsubFonts = useEditor.subscribe((s, prev) => s.doc.assets !== prev.doc.assets && fonts());
     const fontsDone = () => request(true);
     document.fonts.addEventListener('loadingdone', fontsDone);
 
@@ -315,7 +324,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
-    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .floatbar, .quick-add, .tour');
+    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .run-bar, .floatbar, .quick-add, .tour');
     const down = (e: PointerEvent) => {
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
@@ -425,6 +434,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     return () => {
       unsub();
       unsubImages();
+      unsubFonts();
       pen.nodes = [];
       document.fonts.removeEventListener('loadingdone', fontsDone);
       ro.disconnect();
@@ -462,7 +472,20 @@ function TextArea() {
   const latest = useRef(value);
   latest.current = value;
   const finished = useRef(false);
+  const [runs, setRuns] = useState(obj.text!.runs);
+  const latestRuns = useRef(runs);
+  latestRuns.current = runs;
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [selected, setSelected] = useState(false);
   const t = obj.text!;
+  /** Styles the selected characters; with `toggle`, a second press takes the style off again. */
+  const styleSelection = (change: RunStyle, toggle?: keyof RunStyle) => {
+    const el = area.current!;
+    const { selectionStart: from, selectionEnd: to } = el;
+    if (from === to) return;
+    const on = toggle && runs?.some((r) => r.from <= from && r.to >= to && r[toggle] === change[toggle]);
+    setRuns(styleRange(runs, from, to, on ? { [toggle]: undefined } : change, value.length));
+  };
   // Text objects edit in place; labels are edited in the middle of their shape or connector.
   const label = obj.type !== 'text';
   const inner = obj.type === 'connector'
@@ -477,37 +500,61 @@ function TextArea() {
     finished.current = true;
     const s = useEditor.getState();
     const content = latest.current.replace(/\s+$/, '');
+    const styles = latestRuns.current;
+    const changed = JSON.stringify(styles) !== JSON.stringify(t.runs);
     const exists = !!s.page().objects[obj.id];
     useEditor.setState({ editing: null });
     if (label) {
       // A shape grows to fit its label (a sticky note never clips); emptying it removes the label only.
-      const text = content ? { ...t, content } : undefined;
+      const text = content ? { ...t, content, runs: styles } : undefined;
       const grow = obj.type === 'connector' || !content ? obj.height : obj.shape && SHAPE_DEFS[obj.shape]?.label === 'below' ? obj.height : Math.max(obj.height, labelBlocks({ ...obj, text: { ...t, content } }).height);
       if (!exists) return;
-      if (content !== (s.page().objects[obj.id].text?.content ?? '')) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text, height: grow })));
+      if (changed || content !== (s.page().objects[obj.id].text?.content ?? '')) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text, height: grow })));
     } else {
-      const next = { ...obj, height: textHeight({ ...t, content }, obj.width), text: { ...t, content } };
+      const next = { ...obj, height: textHeight({ ...t, content }, obj.width), text: { ...t, content, runs: styles } };
       if (!content) { if (exists) s.commit((p) => cmd.remove(p, [obj.id])); return; }
       if (!exists) s.commit((p) => cmd.addObj(p, next));
-      else if (content !== t.content) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text: next.text, height: next.height })));
+      else if (changed || content !== t.content) s.commit((p) => cmd.patch(p, [obj.id], () => ({ text: next.text, height: next.height })));
     }
     s.select([obj.id]);
   };
 
   return (
+    <>
+    {selected && (
+      <div className="floatbar run-bar" role="toolbar" aria-label="Style selected words"
+        style={{ left: (inner.x + width / 2 - view.x) * view.zoom, top: Math.max(8, (top - view.y) * view.zoom - 46) }}
+        onPointerDown={(e) => { e.stopPropagation(); if (!(e.target as Element).closest('select,input')) e.preventDefault(); }}>
+        <button type="button" className="icon-btn" aria-label="Bold words" title="Bold  (Ctrl+B)" onClick={() => styleSelection({ weight: 700 }, 'weight')}>B</button>
+        <button type="button" className="icon-btn" aria-label="Italic words" title="Italic  (Ctrl+I)" onClick={() => styleSelection({ italic: true }, 'italic')}><i>I</i></button>
+        <button type="button" className="icon-btn" aria-label="Underline words" title="Underline  (Ctrl+U)" onClick={() => styleSelection({ underline: true }, 'underline')}><u>U</u></button>
+        {SWATCHES.slice(0, 8).map((c) => (
+          <button key={c} type="button" className="swatch" style={{ background: c }} aria-label={`Colour words ${c}`} onClick={() => styleSelection({ color: c })} />
+        ))}
+        <FontPicker label="Font for words" value="" onChange={(font) => { styleSelection({ font }); area.current?.focus(); }} />
+      </div>
+    )}
     <textarea
+      ref={area}
       autoFocus
       aria-label="Text content"
       className="text-editor"
       value={value}
       placeholder="Type…"
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={finish}
+      onChange={(e) => { setRuns(shiftRuns(runs, value, e.target.value)); setValue(e.target.value); }}
+      onSelect={(e) => setSelected(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)}
+      // Using the style bar must not end the edit.
+      onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest('.run-bar')) finish(); }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) e.currentTarget.blur();
+        const mark = (e.ctrlKey || e.metaKey) && { b: 'weight', i: 'italic', u: 'underline' }[e.key.toLowerCase()];
+        if (mark) {
+          e.preventDefault();
+          styleSelection({ [mark]: mark === 'weight' ? 700 : true }, mark as keyof RunStyle);
+        }
       }}
       style={{
         left: (inner.x - view.x) * view.zoom,
@@ -522,6 +569,7 @@ function TextArea() {
         transform: `scale(${view.zoom}) translate(${width / 2}px, ${height / 2}px) rotate(${obj.rotation}deg) translate(${-width / 2}px, ${-height / 2}px)`,
       }}
     />
+    </>
   );
 }
 

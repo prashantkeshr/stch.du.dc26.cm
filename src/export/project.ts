@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzip, zip, type Zippable } from 'fflate';
 import { uid } from '../model/factory';
 import { validateDoc } from '../model/validate';
 import type { Doc } from '../model/types';
-import { blobToDataUrl, storeImage } from '../storage/assets';
+import { blobToDataUrl, storeAsset } from '../storage/assets';
 import { db } from '../storage/db';
 
 const EXT: Record<string, string> = {
@@ -61,7 +61,7 @@ export async function importProject(file: Blob): Promise<{ doc: Doc; missing: nu
     const newId = uid();
     try {
       if (!blob) throw new Error('missing');
-      assets[newId] = await storeImage(blob, meta.name, { id: newId, credit: meta.credit, source: meta.source });
+      assets[newId] = await storeAsset(blob, meta.name, { id: newId, credit: meta.credit, source: meta.source });
       renamed.set(id, newId);
     } catch {
       // Keep the reference so nothing is silently dropped.

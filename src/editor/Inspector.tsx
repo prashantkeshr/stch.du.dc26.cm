@@ -3,7 +3,7 @@ import {
   AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, AlignLeft, AlignCenter, AlignRight,
   FlipHorizontal2, FlipVertical2, Italic, Underline, Ban, Pipette,
 } from 'lucide-react';
-import { FONTS } from '../model/factory';
+import { AddFontButton, FontPicker } from './FontPicker';
 import { selectionBounds, topLevel } from '../model/tree';
 import type { Obj, TextStyle } from '../model/types';
 import { textHeight } from '../render/text';
@@ -244,14 +244,8 @@ function TextPanel({ sel, label }: { sel: Obj[]; label?: boolean }) {
   return (
     <section>
       <h3>Text</h3>
-      <select aria-label="Font family" value={t.font} onChange={(e) => {
-        const font = e.target.value;
-        // Measure with the real font, not the fallback.
-        void document.fonts.load(`16px "${font}"`).then(() => set({ font }));
-      }}>
-        {!FONTS.includes(t.font) && <option value={t.font}>{t.font} (missing)</option>}
-        {FONTS.map((f) => <option key={f} value={f}>{f.replace(' Variable', '')}</option>)}
-      </select>
+      <FontPicker value={t.font} onChange={(font) => set({ font })} />
+      <AddFontButton onAdded={(font) => set({ font })} />
       <div className="grid-2">
         <label className="field">
           <span>Weight</span>

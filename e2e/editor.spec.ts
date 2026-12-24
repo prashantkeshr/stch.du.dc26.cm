@@ -533,3 +533,27 @@ test.describe('smart help and draw.io', () => {
     await expect(objects(page)).toHaveCount(5);
   });
 });
+
+test.describe('fonts', () => {
+  test('styles single words and uses a font file the user adds', async ({ page }) => {
+    await newCanvas(page);
+    await page.keyboard.press('t');
+    await drag(page, [200, 200], [200, 200]);
+    const box = page.getByLabel('Text content');
+    await box.fill('hello big world');
+    await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 9));
+    await box.press('Shift+ArrowRight');
+    await page.getByRole('toolbar', { name: 'Style selected words' }).getByRole('button', { name: 'Bold words' }).click();
+    await expect(box).toBeFocused();
+    await box.press('Escape');
+    const font = readFileSync('node_modules/@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2');
+    await page.locator('.inspector input[accept=".ttf,.otf,.woff,.woff2"]').setInputFiles({ name: 'My Hand.woff2', mimeType: 'font/woff2', buffer: font });
+    await expect(page.locator('.inspector').getByLabel('Font family')).toHaveValue('My Hand');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByLabel('Format').selectOption('svg');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export SVG' }).click()]);
+    const svg = readFileSync(await file.path(), 'utf8');
+    expect(svg).toContain("@font-face{font-family:'My Hand'");
+    expect(svg).toMatch(/font-weight="700"[^>]*>big/);
+  });
+});

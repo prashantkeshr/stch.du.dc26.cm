@@ -276,3 +276,8 @@ textarea.source { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8
 .scheme div { display: flex; height: 22px; border-radius: 4px; overflow: hidden; }
 .scheme i { flex: 1; }
 .dashboard footer { flex-wrap: wrap; }
+
+.font-picker select { width: 100%; }
+.floatbar .font-picker select { width: 108px; border: 0; background: none; color: inherit; font-size: 12px; }
+.run-bar .swatch { width: 16px; height: 16px; }
+.file-btn { display: block; text-align: center; cursor: pointer; margin: 6px 0; }

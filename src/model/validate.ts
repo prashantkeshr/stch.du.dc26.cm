@@ -117,6 +117,16 @@ function cleanObj(raw: Raw, id: string): Obj {
       list: oneOf<'none' | 'bullet' | 'number'>(t.list, ['none', 'bullet', 'number'], 'none'),
       color: safeColor(t.color, null) ?? undefined,
     });
+    const family = (f: string) => f.replace(/[^\w \-]/g, '');
+    const runs = (Array.isArray(t.runs) ? t.runs : []).slice(0, 2000).filter(isObj).map((r) => ({
+      from: num(r.from, 0, 0, 100000), to: num(r.to, 0, 0, 100000),
+      ...(typeof r.weight === 'number' ? { weight: num(r.weight, 400, 100, 900) } : {}),
+      ...(typeof r.italic === 'boolean' ? { italic: r.italic } : {}),
+      ...(typeof r.underline === 'boolean' ? { underline: r.underline } : {}),
+      ...(safeColor(r.color, null) ? { color: safeColor(r.color, null)! } : {}),
+      ...(typeof r.font === 'string' ? { font: family(str(r.font, '', 80)) } : {}),
+    })).filter((r) => r.to > r.from);
+    if (runs.length) o.text.runs = runs;
   }
   if (typeof raw.assetId === 'string') o.assetId = raw.assetId;
   if (raw.flipX === true) o.flipX = true;

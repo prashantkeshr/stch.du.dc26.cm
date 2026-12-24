@@ -7,6 +7,8 @@ import { drawObj } from '../render/renderer';
 import { measurer } from '../render/text';
 import { blobToDataUrl, getImage, loadImage } from '../storage/assets';
 import { db } from '../storage/db';
+import { fontFaceCss } from '../storage/fonts';
+import { useEditor } from '../store/editor';
 import { toSvg } from './svg';
 
 export type Scope = 'page' | 'selection' | `frame:${string}`;
@@ -59,7 +61,8 @@ export async function exportSvg(t: Target, background: string | null): Promise<B
     if (row) images[id] = await blobToDataUrl(row.blob);
   }
   await document.fonts.ready;
-  return new Blob([toSvg(t.page, { box: t.box, ids: t.ids, background, images, measure: measurer })], { type: 'image/svg+xml' });
+  const fontCss = await fontFaceCss(useEditor.getState().doc);
+  return new Blob([toSvg(t.page, { box: t.box, ids: t.ids, background, images, fontCss, measure: measurer })], { type: 'image/svg+xml' });
 }
 
 export interface Options { format: Format; scale: number; transparent: boolean; paper?: Paper }

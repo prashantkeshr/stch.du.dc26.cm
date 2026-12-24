@@ -8,7 +8,7 @@ import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong } from '../model/textpath';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
-import { cssFont, LABEL_INK, labelBlocks, layoutText } from './text';
+import { cssFont, LABEL_INK, labelBlocks, layoutLines, linePieces } from './text';
 
 export interface RenderEnv {
   image(assetId: string): CanvasImageSource | null;
@@ -63,12 +63,22 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${t.letterSpacing}px`;
   const measure = (s: string) => ctx.measureText(s).width;
   const lh = t.size * t.lineHeight;
-  layoutText(t, width, measure).forEach((line, i) => {
-    const w = measure(line);
-    const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + (width - w) / 2 : x0 + width - w;
+  layoutLines(t, width, measure).forEach((line, i) => {
+    const pieces = linePieces(t, line).map((p) => {
+      ctx.font = cssFont(p.style);
+      return { ...p, width: measure(p.text) };
+    });
+    const w = pieces.reduce((s, p) => s + p.width, 0);
+    let x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + (width - w) / 2 : x0 + width - w;
     const y = y0 + lh * i + lh / 2;
-    ctx.fillText(line, x, y);
-    if (t.underline) ctx.fillRect(x, y + t.size * 0.45, w, Math.max(1, t.size / 16));
+    for (const p of pieces) {
+      ctx.font = cssFont(p.style);
+      ctx.fillStyle = p.color ?? color;
+      ctx.fillText(p.text, x, y);
+      if (p.style.underline) ctx.fillRect(x, y + t.size * 0.45, p.width, Math.max(1, t.size / 16));
+      x += p.width;
+    }
+    ctx.font = cssFont(t);
   });
 }
 

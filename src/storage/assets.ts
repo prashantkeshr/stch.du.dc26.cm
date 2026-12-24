@@ -73,6 +73,35 @@ async function dimensions(blob: Blob): Promise<{ width: number; height: number }
   }
 }
 
+/** Identifies anything that may be kept in a project: pictures, fonts, sound, video and PDF. */
+export function sniffAsset(head: Uint8Array): string | null {
+  const image = sniffImage(head);
+  if (image) return image;
+  const ascii = String.fromCharCode(...head);
+  if (ascii.startsWith('wOF2')) return 'font/woff2';
+  if (ascii.startsWith('wOFF')) return 'font/woff';
+  if (ascii.startsWith('OTTO')) return 'font/otf';
+  if (head[0] === 0 && head[1] === 1 && head[2] === 0 && head[3] === 0) return 'font/ttf';
+  if (ascii.startsWith('%PDF')) return 'application/pdf';
+  if (ascii.startsWith('ID3') || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  if (ascii.startsWith('OggS')) return 'audio/ogg';
+  if (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WAVE') return 'audio/wav';
+  if (ascii.slice(4, 8) === 'ftyp') return ascii.slice(8, 11) === 'M4A' ? 'audio/mp4' : 'video/mp4';
+  if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'video/webm';
+  return null;
+}
+
+/** Stores a file of any supported kind. Anything unrecognised is kept as a plain attachment, never run. */
+export async function storeAsset(file: Blob, name: string, extra: Partial<AssetMeta> = {}): Promise<AssetMeta> {
+  if (file.size > MAX_ASSET) throw new Error(`${name} is larger than 40 MB.`);
+  const mime = sniffAsset(new Uint8Array(await file.slice(0, 64).arrayBuffer()));
+  if (mime?.startsWith('image/')) return storeImage(file, name, extra);
+  const type = mime ?? 'application/octet-stream';
+  const id = extra.id ?? uid();
+  await db.assets.put({ id, blob: new Blob([file], { type }) });
+  return { ...extra, id, name, mime: type, width: 1, height: 1 };
+}
+
 /** Validates, sanitises and stores an image, returning its metadata. */
 export async function storeImage(file: Blob, name: string, extra: Partial<AssetMeta> = {}): Promise<AssetMeta> {
   if (file.size > MAX_ASSET) throw new Error(`${name} is larger than 40 MB.`);
