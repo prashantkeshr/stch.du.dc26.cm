@@ -391,3 +391,9 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .brush-picker li button:hover, .brush-picker li button:focus-visible { background: var(--hover); outline: none; }
 .brush-picker li button[aria-selected='true'] { background: var(--ink-soft); }
 @media (max-width: 600px) { .brush-picker { position: static; } .brush-picker ul { left: 8px; right: 8px; width: auto; } }
+
+.sticker-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sticker-row button { min-width: 42px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; font-weight: 700; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; max-height: 46dvh; overflow-y: auto; }
+.icon-grid button { display: grid; place-items: center; height: 40px; padding: 0; background: none; border: 1px solid transparent; border-radius: 6px; }
+.icon-grid button:hover { border-color: var(--ink); background: var(--hover); }

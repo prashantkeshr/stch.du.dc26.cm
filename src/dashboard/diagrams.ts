@@ -55,6 +55,22 @@ export const DIAGRAMS: Template[] = [
     return build('Entity relationship', [customer, order, line,
       join(customer, order, { startHead: 'one', endHead: 'many' }, 'places'), join(order, line, { startHead: 'one', endHead: 'many' }, 'contains')]);
   }),
+  template('state', 'State diagram', () => {
+    const dot = createObj('ellipse', { name: 'Start', x: 40, y: 0, width: 24, height: 24, fill: '#1c1d21', stroke: null });
+    const idle = make('process', 0, 90, 'Idle', { radius: 18 });
+    const busy = make('process', 260, 90, 'Working', { radius: 18 });
+    const done = make('process', 520, 90, 'Finished', { radius: 18 });
+    const failed = make('process', 260, 270, 'Failed', { radius: 18 });
+    return build('State diagram', [dot, idle, busy, done, failed,
+      join(dot, idle), join(idle, busy, {}, 'start'), join(busy, done, {}, 'success'), join(busy, failed, {}, 'error'), join(failed, idle, {}, 'retry')]);
+  }),
+  template('concept', 'Concept map', () => {
+    const node = (x: number, y: number, label: string) => make('process', x, y, label, { radius: 24 });
+    const centre = node(260, 160, 'Learning'), a = node(0, 0, 'Practice'), b = node(520, 0, 'Feedback'), c = node(0, 320, 'Memory'), d = node(520, 320, 'Motivation');
+    const curved = { route: 'curved' as const };
+    return build('Concept map', [centre, a, b, c, d,
+      join(a, centre, curved, 'builds'), join(b, centre, curved, 'corrects'), join(centre, c, curved, 'fills'), join(d, centre, curved, 'drives')]);
+  }),
   template('network', 'Network', () => {
     const cloud = make('cloud', 200, 0), firewall = make('firewall', 245, 170), router = make('router', 250, 310);
     const sw = make('switch', 240, 460), server = make('server', 60, 600), pc = make('computer', 250, 610), phone = make('phone', 460, 605);

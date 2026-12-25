@@ -21,11 +21,11 @@ import { growMind, insertItem, insertInstance } from '../store/editor';
 import { deleteSelectedNode, finishPen, pen } from './vectorTools';
 import { parentOf } from './interaction';
 import { editLabel } from './interaction';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -46,6 +46,8 @@ import {
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
 import { applyDraft, dropDraft, readDraft } from '../model/draft';
 import { ShareDialog } from './ShareDialog';
+// Loaded when first opened: it carries the whole icon set.
+const IconDialog = lazy(() => import('./IconDialog'));
 import { Canvas, fitAll, viewCenter, zoomTo } from './Canvas';
 import { Inspector } from './Inspector';
 import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
@@ -188,6 +190,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const pdfPick = useRef<HTMLInputElement>(null);
   const svgPick = useRef<HTMLInputElement>(null);
   const [allTools, setAllTools] = useState(false);
+  const [icons, setIcons] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -402,6 +405,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Arrange', 'Auto layout left to right', () => { if (!autoLayout('right')) toast('Connect or select at least two shapes first.'); }, undefined, 'tidy diagram');
     for (const group of LIBRARY)
       for (const item of group.items) add('Shapes', `Add ${item.name}`, () => insertItem(item, viewCenter()), undefined, group.title.toLowerCase());
+    add('Insert', 'Icons and stickers', () => setIcons(true), '', 'symbol clipart badge');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
@@ -492,6 +496,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <div className="tool-group">
           <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />
           <IconButton icon={Shapes} label="Diagram shapes" active={dock === 'shapes'} onClick={() => toggleDock('shapes')} />
+          <IconButton icon={Smile} label="Icons and stickers" onClick={() => setIcons(true)} />
           <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />
           <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
         </div>
@@ -528,6 +533,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             {[...TOOLS.flat().map(([t, icon, label]) => ({ icon, label, run: () => useEditor.getState().setTool(t) })),
               { icon: ImagePlus, label: 'Import image', run: () => filePick.current?.click() },
               { icon: Shapes, label: 'Diagram shapes', run: () => toggleDock('shapes') },
+              { icon: Smile, label: 'Icons', run: () => setIcons(true) },
               { icon: Images, label: 'Media library', run: () => toggleDock('media') },
               { icon: LayersIcon, label: 'Layers', run: () => toggleDock('layers') },
               { icon: PanelRight, label: 'Properties', run: () => setInspector(true) },
@@ -602,6 +608,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <input ref={attachPick} type="file" hidden aria-label="Attach a file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
+      {icons && <Suspense fallback={null}><IconDialog onClose={() => setIcons(false)} /></Suspense>}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} flush={flush} />}

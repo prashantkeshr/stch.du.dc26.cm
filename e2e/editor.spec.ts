@@ -799,3 +799,15 @@ test('guides are pulled from the rulers, and dragged back to remove', async ({ p
   await drag(page, [400, 180], [400, 5]);
   expect(await cursor(400, 180)).toBe('default');
 });
+
+test('icons come in as editable shapes and stickers as shapes with words', async ({ page }) => {
+  await newCanvas(page);
+  await page.getByRole('button', { name: 'Icons and stickers' }).click();
+  await page.getByLabel('Search icons').fill('heart');
+  await page.getByRole('button', { name: 'heart icon', exact: true }).click();
+  await expect(objects(page)).toHaveCount(1);
+  await expect(width(page)).not.toHaveValue('0');
+  await page.getByRole('button', { name: 'Icons and stickers' }).click();
+  await page.getByRole('button', { name: 'Done sticker' }).click();
+  await expect(objects(page)).toHaveCount(2);
+});
