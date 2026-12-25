@@ -109,13 +109,19 @@ export function pdfTargets(doc: Doc, mode: 'pages' | 'frames', page: Page): Targ
   return list.filter((t): t is Target => !!t);
 }
 
-/** Every frame on the page as one self-contained web page. */
-export async function exportHtml(page: Page): Promise<Blob> {
+/** The page's pictures as data addresses, for formats that carry them inside the file. */
+export async function pageImages(page: Page): Promise<Record<string, string>> {
   const images: Record<string, string> = {};
   for (const id of assetIds({ page, ids: page.order, box: { x: 0, y: 0, width: 0, height: 0 }, name: '' })) {
     const row = await db.assets.get(id);
     if (row) images[id] = await blobToDataUrl(row.blob);
   }
+  return images;
+}
+
+/** Every frame on the page as one self-contained web page. */
+export async function exportHtml(page: Page): Promise<Blob> {
+  const images = await pageImages(page);
   await document.fonts.ready;
   const svg = (o: Obj) => toSvg({ ...page, objects: { ...page.objects, [o.id]: { ...o, rotation: 0, opacity: 1, parentId: null } } },
     { box: { x: o.x, y: o.y, width: Math.max(1, o.width), height: Math.max(1, o.height) }, ids: [o.id], background: null, images, measure: measurer });

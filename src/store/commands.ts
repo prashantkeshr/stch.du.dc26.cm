@@ -42,6 +42,22 @@ export function remove(page: Page, ids: string[]): Page {
   return next;
 }
 
+/** A frame drawn around things takes them in; otherwise it would sit on top and hide them. */
+export function adoptInside(page: Page, frameId: string): Page {
+  const frame = page.objects[frameId];
+  if (!frame || frame.type !== 'frame' || frame.parentId !== null) return page;
+  const within = page.order.filter((id) => {
+    const o = page.objects[id];
+    if (id === frameId || o.type === 'frame' || o.locked) return false;
+    const b = boundsOf(page, id);
+    return b.x >= frame.x && b.y >= frame.y && b.x + b.width <= frame.x + frame.width && b.y + b.height <= frame.y + frame.height;
+  });
+  if (!within.length) return page;
+  const next = patch(page, within, () => ({ parentId: frameId }));
+  const order = next.order.filter((id) => !within.includes(id));
+  return { ...patch(next, [frameId], (f) => ({ children: [...(f.children ?? []), ...within] })), order };
+}
+
 export function move(page: Page, ids: string[], dx: number, dy: number): Page {
   return patch(page, withDescendants(page, ids).map((o) => o.id), (o) => shifted(o, dx, dy));
 }

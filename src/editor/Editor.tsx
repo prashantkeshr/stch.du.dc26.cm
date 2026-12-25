@@ -5,7 +5,7 @@ import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
 import { fromDrawio, toDrawio } from '../export/drawio';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
-import { exportHtml } from '../export/exporter';
+import { exportHtml, pageImages } from '../export/exporter';
 import { PAPERS, type Paper } from '../export/paper';
 import { slides } from '../model/slides';
 import { Player } from './Player';
@@ -530,7 +530,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
           <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
           <Item icon={FileUp} label="Import draw.io or Excalidraw" onClick={() => drawioPick.current?.click()} />
-          <Item icon={FileDown} label="Export page for draw.io" onClick={() => download(new Blob([toDrawio(useEditor.getState().page())], { type: 'application/xml' }), `${name}.drawio`)} />
+          <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
         </Menu>

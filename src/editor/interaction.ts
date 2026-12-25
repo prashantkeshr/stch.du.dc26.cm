@@ -383,6 +383,7 @@ function createDrag(tool: Tool, start: Ptr): Drag {
         made = build({ x: origin.x + w, y: origin.y + h }, false, false);
         s().preview(() => cmd.addObj(page, made!));
       }
+      if (tool === 'frame') { const id = made.id; s().preview(() => cmd.adoptInside(cmd.addObj(page, made!), id)); }
       s().end();
       s().select([made.id]);
       s().setTool('select');

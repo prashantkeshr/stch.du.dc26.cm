@@ -16,12 +16,18 @@ const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, e: strin
 /** Labels may be HTML; only their words are kept. */
 const plain = (value: string) => decode(value.replace(/<br\s*\/?>|<\/(div|p)>/gi, '\n').replace(/<[^>]*>/g, '')).replace(/\n+$/, '').trim();
 
-export function toDrawio(page: Page): string {
+export function toDrawio(page: Page, images: Record<string, string> = {}): string {
   const cells: string[] = [];
   const paint = (o: Obj) => `fillColor=${o.fill ?? 'none'};strokeColor=${o.stroke?.color ?? 'none'};strokeWidth=${o.stroke?.width ?? 1};` +
     (o.stroke && o.stroke.dash !== 'solid' ? 'dashed=1;' : '');
   for (const o of Object.values(page.objects)) {
-    if (o.type === 'group' || o.type === 'path' || o.type === 'image' || !o.visible) continue;
+    if (o.type === 'group' || o.type === 'path' || !o.visible) continue;
+    if (o.type === 'image') {
+      // draw.io takes a data address without the ";base64" part inside a style string.
+      const src = images[o.assetId ?? '']?.replace(';base64,', ',');
+      if (src) cells.push(`<mxCell id="${o.id}" value="" style="shape=image;imageAspect=0;image=${xml(src)};${o.rotation ? `rotation=${o.rotation};` : ''}" vertex="1" parent="1"><mxGeometry x="${o.x}" y="${o.y}" width="${o.width}" height="${o.height}" as="geometry"/></mxCell>`);
+      continue;
+    }
     const label = xml(o.text?.content ?? (o.type === 'frame' ? o.name : ''));
     if (o.conn) {
       const { a, b, route } = o.conn;
