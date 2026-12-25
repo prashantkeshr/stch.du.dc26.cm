@@ -9,20 +9,23 @@ import '@fontsource-variable/caveat';
 import './ui/app.css';
 import { Dashboard } from './dashboard/Dashboard';
 import { Editor } from './editor/Editor';
+import { OpenShared } from './dashboard/OpenShared';
 import { loadDoc } from './storage/db';
 import { useEditor } from './store/editor';
 import { fail, Toasts, useTheme } from './ui/controls';
 
+const shared = () => (location.hash.startsWith('#/s/') ? location.hash.slice(4) : null);
 const route = () => /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
 
 function App() {
   const [theme, setTheme] = useTheme();
   const [id, setId] = useState(route);
+  const [code, setCode] = useState(shared);
   const [ready, setReady] = useState<{ id: string; rev: number } | null>(null);
   const [update, setUpdate] = useState<ServiceWorker | null>(null);
 
   useEffect(() => {
-    const on = () => setId(route());
+    const on = () => { setId(route()); setCode(shared()); };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
@@ -62,7 +65,7 @@ function App() {
 
   return (
     <>
-      {!id ? (
+      {code ? <OpenShared key={code} code={code} /> : !id ? (
         <Dashboard theme={theme} setTheme={setTheme} onOpen={(pid, tool) => {
           if (tool) sessionStorage.setItem('dsketch:tool', tool);
           location.hash = `#/p/${pid}`;

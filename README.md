@@ -121,3 +121,9 @@ API key, editable vectors from raster media.
 - draw.io import keeps words and basic styles; special draw.io shapes arrive as rectangles.
 - Tested in Edge/Chromium. Firefox, Safari, real touch devices and stylus are not yet verified.
 - The canvas itself is not readable by screen readers; the layers panel is the text view of the document.
+
+## Sharing and drawing
+
+- **Share** packs the whole board into the part of the link after `#`, which browsers do not send to any server. It offers a QR code for small boards and an optional password. Anyone holding an unlocked link can open a copy.
+- Pencil brushes include pressure, calligraphy, tapered, pencil grain, crayon, airbrush and neon. Brush, thickness, strength and eraser size sit on the canvas while the tool is active.
+- In dark mode an unpainted page is black and near-black ink is shown light; exports are unchanged.

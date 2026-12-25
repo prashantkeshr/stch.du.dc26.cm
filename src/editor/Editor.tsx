@@ -25,7 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -45,6 +45,7 @@ import {
 } from '../store/editor';
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
 import { applyDraft, dropDraft, readDraft } from '../model/draft';
+import { ShareDialog } from './ShareDialog';
 import { Canvas, fitAll, viewCenter, zoomTo } from './Canvas';
 import { Inspector } from './Inspector';
 import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
@@ -187,6 +188,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const pdfPick = useRef<HTMLInputElement>(null);
   const svgPick = useRef<HTMLInputElement>(null);
   const [allTools, setAllTools] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [workshop, setWorkshop] = useState(false);
@@ -400,6 +402,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Arrange', 'Auto layout left to right', () => { if (!autoLayout('right')) toast('Connect or select at least two shapes first.'); }, undefined, 'tidy diagram');
     for (const group of LIBRARY)
       for (const item of group.items) add('Shapes', `Add ${item.name}`, () => insertItem(item, viewCenter()), undefined, group.title.toLowerCase());
+    add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
     add('File', 'Version history', () => setDialog('history'), undefined, 'restore');
@@ -473,6 +476,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         </span>
         <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`} onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
         <IconButton icon={PanelRight} label="Properties panel" active={inspector} onClick={() => setInspector(!inspector)} />
+        <span className="wide-only"><IconButton icon={Share2} label="Share" onClick={() => setSharing(true)} /></span>
         <button type="button" className="btn primary" onClick={() => setDialog('export')}><Download size={15} strokeWidth={1.8} aria-hidden /><span>Export</span></button>
       </header>
 
@@ -529,6 +533,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
               { icon: PanelRight, label: 'Properties', run: () => setInspector(true) },
               { icon: Table, label: 'Table', run: () => insertTable(undefined, viewCenter()) },
               { icon: Play, label: 'Present', run: present },
+              { icon: Share2, label: 'Share', run: () => setSharing(true) },
               { icon: Search, label: 'Search commands', run: () => setPalette(true) },
             ].map(({ icon: Icon, label, run }) => (
               <button key={label} type="button" onClick={() => { setAllTools(false); run(); }}>
@@ -552,6 +557,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             toast('You are now editing the copy.');
           }} />
           <hr />
+          <Item icon={Share2} label="Share by link or QR" onClick={() => setSharing(true)} />
           <Item icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
           <Item icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
           <hr />
@@ -596,6 +602,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <input ref={attachPick} type="file" hidden aria-label="Attach a file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
+      {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} flush={flush} />}
       {dialog === 'keys' && <ShortcutsDialog onClose={() => setDialog(null)} />}

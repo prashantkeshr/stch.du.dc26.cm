@@ -721,3 +721,34 @@ test.describe('retouching', () => {
     await expect(page.locator('.layer')).toHaveCount(2);
   });
 });
+
+test('sharing: a link carries the board to another visitor, and pictures survive an export', async ({ page, browser }) => {
+  await newCanvas(page);
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await expect(objects(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Link ready' })).toBeVisible();
+  await expect(page.getByAltText('QR code that opens this board')).toBeVisible();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toContain('#/s/p.');
+
+  const other = await (await browser.newContext()).newPage();
+  await other.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
+  await other.goto(link);
+  await other.getByRole('button', { name: 'Open a copy' }).click();
+  await expect(other.locator('.layer')).toHaveCount(1);
+  await other.context().close();
+});
+
+test('words being typed survive closing the tab mid-sentence', async ({ page }) => {
+  await newCanvas(page);
+  await saved(page);
+  await page.keyboard.press('t');
+  await page.getByLabel('Drawing canvas').click({ position: { x: 200, y: 200 } });
+  await page.getByLabel('Text content').fill('half a thought');
+  await page.reload();
+  await expect(page.getByText('Restored the words you were typing.')).toBeVisible();
+  await expect(objects(page)).toHaveCount(1);
+});
