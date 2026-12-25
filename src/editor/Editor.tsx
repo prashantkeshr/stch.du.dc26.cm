@@ -25,7 +25,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, Signature, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, Palette, Signature, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -47,6 +47,7 @@ import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../
 import { applyDraft, dropDraft, readDraft } from '../model/draft';
 import { ShareDialog } from './ShareDialog';
 import { BoardCheck } from './BoardCheck';
+import { BrandDialog, ChartDialog } from './StudioDialogs';
 // Loaded when first opened: it carries the whole icon set.
 const IconDialog = lazy(() => import('./IconDialog'));
 import { Canvas, fitAll, viewCenter, zoomTo } from './Canvas';
@@ -192,6 +193,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const svgPick = useRef<HTMLInputElement>(null);
   const [allTools, setAllTools] = useState(false);
   const [icons, setIcons] = useState(false);
+  const [studio, setStudio] = useState<'chart' | 'brand' | null>(null);
   const [checking, setChecking] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -416,6 +418,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Insert', 'Icons and stickers', () => setIcons(true), '', 'symbol clipart badge');
     add('Tools', 'Check board', () => setChecking(true), '', 'spelling grammar layout fonts fit tips');
     add('Insert', 'Handwrite into a text box', writeByHand, '', 'handwriting pen write stylus recognise');
+    add('Insert', 'Chart from data', () => setStudio('chart'), '', 'graph column bar pie donut line');
+    add('Tools', 'Brand kit', () => setStudio('brand'), '', 'colours fonts logo');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
@@ -595,6 +599,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
           <Item icon={FileUp} label="Import draw.io or Excalidraw" onClick={() => drawioPick.current?.click()} />
           <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
+          <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
+          <Item icon={Palette} label="Brand kit" onClick={() => setStudio('brand')} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
@@ -622,6 +628,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {playing && <Player onClose={() => setPlaying(false)} />}
       {palette && <CommandPalette commands={commands()} onClose={() => setPalette(false)} />}
       {icons && <Suspense fallback={null}><IconDialog onClose={() => setIcons(false)} /></Suspense>}
+      {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
+      {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
       {checking && <BoardCheck onClose={() => setChecking(false)} />}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}

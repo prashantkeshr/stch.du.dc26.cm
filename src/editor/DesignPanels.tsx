@@ -1,5 +1,7 @@
 // Inspector sections for interface work: frame auto layout, prototype links and colour styles.
 import { uid } from '../model/factory';
+import { resizeCopy } from '../model/resize';
+import { FORMATS } from './StudioDialogs';
 import { slides } from '../model/slides';
 import { swapVariant } from '../model/components';
 import { recolourToken, setSpace, setTypeStyle, typeOf } from '../model/tokens';
@@ -60,6 +62,27 @@ export function AutoLayoutPanel({ o }: { o: Obj }) {
           <label className="check"><input type="checkbox" checked={l.hug} onChange={(e) => set({ hug: e.target.checked })} />Shrink frame to fit</label>
         </>
       )}
+    </section>
+  );
+}
+
+/** Speaker notes and copies in other sizes. */
+export function FramePanel({ o }: { o: Obj }) {
+  return (
+    <section>
+      <h3>Slide and format</h3>
+      <textarea className="notes-box" aria-label="Speaker notes" rows={3} placeholder="Speaker notes" defaultValue={o.notes ?? ''} key={o.id}
+        onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => { if (e.target.value !== (o.notes ?? '')) commit([o.id], () => ({ notes: e.target.value || undefined })); }} />
+      <select aria-label="Make a copy in another size" value="" onChange={(e) => {
+        const [name, w, h] = FORMATS[Number(e.target.value)];
+        const s = useEditor.getState();
+        let id = '';
+        s.commit((p) => { const made = resizeCopy(p, o.id, w, h, `${o.name} · ${name}`); id = made.id; return made.page; });
+        s.select([id]);
+      }}>
+        <option value="">Copy in another size…</option>
+        {FORMATS.map(([name, w, h], i) => <option key={name} value={i}>{name} {w} × {h}</option>)}
+      </select>
     </section>
   );
 }

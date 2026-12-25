@@ -160,6 +160,7 @@ function cleanObj(raw: Raw, id: string): Obj {
     if (rows.length) o.table = { header: raw.table.header === true, cells: rows.map((r) => Array.from({ length: cols }, (_, i) => str(r[i], '', 2000))) };
   }
   if (typeof raw.fillToken === 'string') o.fillToken = raw.fillToken;
+  if (typeof raw.notes === 'string') o.notes = raw.notes.slice(0, 4000);
   if (safeColor(raw.hoverFill, null)) o.hoverFill = safeColor(raw.hoverFill, null)!;
   if (typeof raw.link === 'string') o.link = raw.link;
   if (type === 'frame' && isObj(raw.grid))

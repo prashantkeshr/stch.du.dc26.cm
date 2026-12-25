@@ -1,6 +1,6 @@
 // Plays frames full screen: as slides to present, or as a clickable prototype.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize, Smartphone, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, NotebookText, Smartphone, X } from 'lucide-react';
 import { renderCanvas, target } from '../export/exporter';
 import { DURATION, entrance, STAGGER } from '../model/motion';
 import { slides } from '../model/slides';
@@ -18,6 +18,7 @@ export function Player({ onClose }: { onClose: () => void }) {
   const [seconds, setSeconds] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
   const [device, setDevice] = useState(false);
+  const [notes, setNotes] = useState(false);
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
   const dialog = useRef<HTMLDialogElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -52,7 +53,7 @@ export function Player({ onClose }: { onClose: () => void }) {
 
   // A device body needs room around the screen.
   const margin = device ? 48 : 0;
-  const scale = Math.min((size.w - 32 - margin) / frame.width, (size.h - 88 - margin) / frame.height);
+  const scale = Math.min((size.w - 32 - margin) / frame.width, (size.h - 88 - margin - (notes ? size.h * 0.22 : 0)) / frame.height);
   const shown = useRef('');
   useEffect(() => {
     let live = true;
@@ -96,12 +97,14 @@ export function Player({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
+      {notes && <div className="player-notes" aria-label="Speaker notes">{frame.notes || 'No notes for this slide.'}</div>}
       <div className="player-bar">
         <IconButton icon={ChevronLeft} label="Previous slide" disabled={index <= 0} onClick={() => step(-1)} />
         <span>{index + 1} of {list.length} · {frame.name}</span>
         <IconButton icon={ChevronRight} label="Next slide" disabled={index >= list.length - 1} onClick={() => step(1)} />
         <span className="spacer" />
         <span aria-label="Time presenting">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+        <IconButton icon={NotebookText} label="Speaker notes" active={notes} onClick={() => setNotes(!notes)} />
         <IconButton icon={Smartphone} label="Device frame" active={device} onClick={() => setDevice(!device)} />
         <IconButton icon={Maximize} label="Full screen" onClick={() => void dialog.current!.requestFullscreen?.().catch(() => {})} />
         <IconButton icon={X} label="Stop presenting" onClick={() => dialog.current!.close()} />

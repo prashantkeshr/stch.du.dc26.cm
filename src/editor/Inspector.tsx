@@ -20,7 +20,7 @@ import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
 import { DevelopDialog } from './DevelopDialog';
-import { AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
+import { FramePanel, AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
 import { ENTRANCES, TRANSITIONS } from '../model/motion';
@@ -200,6 +200,7 @@ export function Inspector() {
       )}
       {sel.length === 1 && first.type === 'frame' && <AutoLayoutPanel o={first} />}
       {sel.length === 1 && first.type === 'frame' && <ColumnGridPanel o={first} />}
+      {sel.length === 1 && first.type === 'frame' && <FramePanel o={first} />}
       {sel.length === 1 && !first.conn && <LinkPanel o={first} />}
       {sel.length === 1 && page.objects[first.parentId ?? '']?.type === 'frame' && !page.objects[first.parentId!].layout && <PinPanel o={first} />}
       {sel.every((o) => o.text && !o.table) && <TypeStyles sel={sel} />}
