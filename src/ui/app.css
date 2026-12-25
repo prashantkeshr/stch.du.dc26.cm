@@ -400,3 +400,12 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 
 .develop-view { display: block; max-width: 100%; max-height: 40dvh; margin: 0 auto 10px; }
 .develop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 14px; margin-bottom: 10px; }
+
+.tips-list { max-height: 36dvh; overflow-y: auto; margin-bottom: 8px; }
+.tips-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.tips-list .link { flex: 1; padding: 0; border: 0; background: none; text-align: left; }
+.check-head { margin: 16px 0 8px; }
+.pairs { gap: 6px; }
+.player-frame.device { border: solid #05060a; border-width: 14px; border-radius: 34px; box-sizing: content-box; box-shadow: 0 0 0 2px #3a3d48, 0 24px 60px rgb(0 0 0 / .5); }
+.player-frame.device.wide { border-width: 12px 12px 30px; border-radius: 16px; }
+.player-frame.device .slide-layers { overflow: hidden; border-radius: 6px; }

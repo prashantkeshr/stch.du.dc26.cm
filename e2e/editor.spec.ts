@@ -821,3 +821,25 @@ test('photo adjustments make a new picture that undo reverses', async ({ page })
   await page.getByRole('button', { name: 'Apply to picture' }).click();
   await expect(page.getByText('Picture updated.', { exact: false })).toBeVisible();
 });
+
+test('check board finds a near miss and fixes it, and presenting offers a device frame', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('r');
+  await drag(page, [200, 100], [300, 160]);
+  await page.keyboard.press('r');
+  await drag(page, [204, 300], [304, 360]);
+  // Snapping lines new shapes up, so nudge one off by three.
+  const x = page.getByRole('textbox', { name: 'X', exact: true });
+  await x.fill(String(Math.round(Number(await x.inputValue())) + 3));
+  await x.press('Enter');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Check board' }).click();
+  await page.getByRole('button', { name: /^Fix all/ }).click();
+  await expect(page.getByText('No alignment, readability or writing problems')).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('f');
+  await drag(page, [420, 100], [520, 300]);
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByRole('button', { name: 'Device frame' }).click();
+  await expect(page.locator('.player-frame.device')).toBeVisible();
+});

@@ -67,7 +67,7 @@ export function AutoLayoutPanel({ o }: { o: Obj }) {
 export function LinkPanel({ o }: { o: Obj }) {
   const page = useEditor((s) => s.page());
   const frames = slides(page).filter((id) => id !== o.id);
-  if (!frames.length && !o.link) return null;
+  if (!frames.length && !o.link && !o.hoverFill) return null;
   return (
     <section>
       <h3>Prototype</h3>
@@ -78,6 +78,11 @@ export function LinkPanel({ o }: { o: Obj }) {
           <option value="back">Go back</option>
           {frames.map((id) => <option key={id} value={id}>Open {page.objects[id].name}</option>)}
         </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={!!o.hoverFill} onChange={(e) => commit([o.id], () => ({ hoverFill: e.target.checked ? '#ffd84d' : undefined }))} />
+        Change colour on hover
+        {o.hoverFill && <input type="color" aria-label="Hover colour" value={o.hoverFill} onChange={(e) => commit([o.id], () => ({ hoverFill: e.target.value }))} />}
       </label>
     </section>
   );

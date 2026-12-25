@@ -1,6 +1,6 @@
 // Plays frames full screen: as slides to present, or as a clickable prototype.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Smartphone, X } from 'lucide-react';
 import { renderCanvas, target } from '../export/exporter';
 import { DURATION, entrance, STAGGER } from '../model/motion';
 import { slides } from '../model/slides';
@@ -16,6 +16,8 @@ export function Player({ onClose }: { onClose: () => void }) {
     return [picked ?? list[0]];
   });
   const [seconds, setSeconds] = useState(0);
+  const [hover, setHover] = useState<string | null>(null);
+  const [device, setDevice] = useState(false);
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
   const dialog = useRef<HTMLDialogElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -48,7 +50,9 @@ export function Player({ onClose }: { onClose: () => void }) {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  const scale = Math.min((size.w - 32) / frame.width, (size.h - 88) / frame.height);
+  // A device body needs room around the screen.
+  const margin = device ? 48 : 0;
+  const scale = Math.min((size.w - 32 - margin) / frame.width, (size.h - 88 - margin) / frame.height);
   const shown = useRef('');
   useEffect(() => {
     let live = true;
@@ -59,6 +63,8 @@ export function Player({ onClose }: { onClose: () => void }) {
     // Animated objects are drawn on their own layers, above everything that stays still.
     const still = { ...page, objects: { ...page.objects } };
     for (const i of moving) still.objects[i] = { ...still.objects[i], visible: false };
+    const over = hover ? still.objects[hover] : undefined;
+    if (over?.hoverFill) still.objects[over.id] = { ...over, fill: over.hoverFill, gradient: undefined };
     Promise.all([renderCanvas({ ...t, page: still }, k, null), ...moving.map((i) => renderCanvas({ ...t, ids: [i] }, k, null))]).then((layers) => {
       if (!live || !holder.current) return;
       holder.current.replaceChildren(...layers);
@@ -73,19 +79,20 @@ export function Player({ onClose }: { onClose: () => void }) {
       moving.forEach((i, n) => run(layers[n + 1], page.objects[i].anim, STAGGER * (n + 1)));
     }, fail);
     return () => { live = false; };
-  }, [page, current, scale]);
+  }, [page, current, scale, hover]);
 
-  const spots = withDescendants(page, [current]).filter((o) => o.visible && o.link && (o.link === 'back' || list.includes(o.link)));
+  const spots = withDescendants(page, [current]).filter((o) => o.visible && (o.hoverFill || (o.link && (o.link === 'back' || list.includes(o.link)))));
 
   return (
     <dialog ref={dialog} className="player" aria-label="Presentation" onClose={onClose}>
       <div className="player-stage" tabIndex={-1} autoFocus>
-        <div className="player-frame" style={{ width: frame.width * scale, height: frame.height * scale }}>
+        <div className={`player-frame${device ? (frame.width > frame.height ? ' device wide' : ' device') : ''}`} style={{ width: frame.width * scale, height: frame.height * scale }}>
           <div ref={holder} className="slide-layers" />
           {spots.map((o) => (
             <button key={o.id} type="button" className="hotspot" aria-label={o.text?.content || o.name}
               style={{ left: (o.x - frame.x) * scale, top: (o.y - frame.y) * scale, width: o.width * scale, height: o.height * scale }}
-              onClick={() => (o.link === 'back' ? setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h)) : go(o.link!))} />
+              onPointerEnter={() => o.hoverFill && setHover(o.id)} onPointerLeave={() => setHover(null)}
+              onClick={() => o.link && (o.link === 'back' ? setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h)) : go(o.link!))} />
           ))}
         </div>
       </div>
@@ -95,6 +102,7 @@ export function Player({ onClose }: { onClose: () => void }) {
         <IconButton icon={ChevronRight} label="Next slide" disabled={index >= list.length - 1} onClick={() => step(1)} />
         <span className="spacer" />
         <span aria-label="Time presenting">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+        <IconButton icon={Smartphone} label="Device frame" active={device} onClick={() => setDevice(!device)} />
         <IconButton icon={Maximize} label="Full screen" onClick={() => void dialog.current!.requestFullscreen?.().catch(() => {})} />
         <IconButton icon={X} label="Stop presenting" onClick={() => dialog.current!.close()} />
       </div>

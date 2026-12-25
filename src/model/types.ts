@@ -111,6 +111,8 @@ export interface Obj {
   variant?: { set: string; name: string };
   /** colour style the fill follows */
   fillToken?: string;
+  /** prototype: fill shown while the pointer is over this */
+  hoverFill?: string;
   /** prototype: frame shown when this is clicked */
   link?: string;
   /** rect only: a grid of words */

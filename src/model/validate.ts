@@ -157,6 +157,7 @@ function cleanObj(raw: Raw, id: string): Obj {
     if (rows.length) o.table = { header: raw.table.header === true, cells: rows.map((r) => Array.from({ length: cols }, (_, i) => str(r[i], '', 2000))) };
   }
   if (typeof raw.fillToken === 'string') o.fillToken = raw.fillToken;
+  if (safeColor(raw.hoverFill, null)) o.hoverFill = safeColor(raw.hoverFill, null)!;
   if (typeof raw.link === 'string') o.link = raw.link;
   if (type === 'frame' && isObj(raw.grid))
     o.grid = { columns: Math.round(num(raw.grid.columns, 12, 1, 48)), gutter: num(raw.grid.gutter, 16, 0, 1000), margin: num(raw.grid.margin, 24, 0, 5000) };
