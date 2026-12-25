@@ -31,7 +31,7 @@ export type Tool =
   | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser';
 
 export interface View { x: number; y: number; zoom: number }
-export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black' }
 export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto' }
 /** A recognised shape waiting for the user to accept it. */
 export interface Suggestion { id: string; obj: Obj; name: string }

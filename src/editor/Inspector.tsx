@@ -535,6 +535,21 @@ function PagePanel() {
       <StylesPanel sel={[]} />
       <section>
         <h3>Canvas</h3>
+        <label className="field">
+          <span>Grid style</span>
+          <select aria-label="Grid style" value={prefs.gridStyle ?? 'auto'} onChange={(e) => set({ gridStyle: e.target.value === 'auto' ? undefined : (e.target.value as 'lines' | 'dots') })}>
+            <option value="auto">Automatic</option>
+            <option value="lines">Graph lines</option>
+            <option value="dots">Dots</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Dark page</span>
+          <select aria-label="Dark page colour" value={prefs.darkShade ?? 'charcoal'} onChange={(e) => set({ darkShade: e.target.value as 'charcoal' | 'black' })}>
+            <option value="charcoal">Charcoal grey</option>
+            <option value="black">Pure black</option>
+          </select>
+        </label>
         {([['grid', 'Grid'], ['snap', 'Snap and smart guides'], ['rulers', 'Rulers'], ['minimap', 'Minimap']] as const).map(([k, label]) => (
           <label className="check" key={k}>
             <input type="checkbox" checked={prefs[k]} onChange={(e) => set({ [k]: e.target.checked })} />

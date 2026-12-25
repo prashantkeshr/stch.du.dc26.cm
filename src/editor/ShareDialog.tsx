@@ -1,45 +1,55 @@
 // Share a board as a link, a QR code or a file. Nothing is uploaded: the board travels inside the link.
 import { Copy, FileDown, Mail, MessageCircle, Send, Share2 } from 'lucide-react';
 import qrcode from 'qrcode-generator';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { download } from '../export/exporter';
 import { toJsonFile, toZipFile } from '../export/project';
+import { packForQr } from '../export/qrCopy';
 import { packShare } from '../export/share';
 import { useEditor } from '../store/editor';
 import { Dialog, fail, toast } from '../ui/controls';
 
-/** Longest link a QR code can hold. */
-const QR_MAX = 2900;
+/** Longest link whose QR code a phone camera can still read off a screen. */
+const QR_MAX = 2300;
 const LINK_MAX = 1_500_000;
 
 export function ShareDialog({ onClose }: { onClose: () => void }) {
   const [pictures, setPictures] = useState(true);
   const [password, setPassword] = useState('');
   const [link, setLink] = useState<string | null>(null);
+  /** null: still working or too big. `note` says what the code leaves out. */
+  const [qr, setQr] = useState<{ image: string; note: string } | 'too-big' | null>(null);
+  const [large, setLarge] = useState(false);
   const hasPictures = useEditor((s) => Object.keys(s.doc.assets).length > 0);
 
   useEffect(() => {
     let live = true;
     setLink(null);
+    setQr(null);
     // Waits for typing in the password box to pause.
     const timer = setTimeout(async () => {
       try {
         const data = JSON.parse(await (await toJsonFile(useEditor.getState().doc)).text());
         if (!pictures) data.assetData = {};
         const code = await packShare(JSON.stringify(data), password);
-        if (live) setLink(`${location.origin}${location.pathname}#/s/${code}`);
+        const base = `${location.origin}${location.pathname}#/s/`;
+        if (live) setLink(base + code);
+        let text = base + code, note = '';
+        if (text.length > QR_MAX) {
+          const light = await packForQr(useEditor.getState().doc, QR_MAX - base.length, password);
+          if (!light) { if (live) setQr('too-big'); return; }
+          text = base + light.code;
+          note = ['The code carries a lighter copy', light.pictures ? 'without pictures or files' : '',
+            light.pages ? 'of this page only' : '', 'with strokes smoothed if needed.'].filter(Boolean).join(', ');
+        }
+        const made = qrcode(0, 'L');
+        made.addData(text);
+        made.make();
+        if (live) setQr({ image: made.createDataURL(4, 16), note });
       } catch (e) { fail(e); }
     }, 300);
     return () => { live = false; clearTimeout(timer); };
   }, [pictures, password]);
-
-  const qr = useMemo(() => {
-    if (!link || link.length > QR_MAX) return null;
-    const code = qrcode(0, 'L');
-    code.addData(link);
-    code.make();
-    return code.createDataURL(4, 12);
-  }, [link]);
 
   const name = useEditor.getState().doc.name;
   const usable = !!link && link.length <= LINK_MAX;
@@ -66,8 +76,15 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
           : link.length > 8000 ? `Link ready, ${Math.ceil(link.length / 1000)} thousand characters. Some chat apps cut long links, so a file is safer.`
           : 'Link ready.'}
       </p>
-      {qr && <img className="qr" src={qr} alt="QR code that opens this board" />}
-      {usable && !qr && <p className="hint">Too much on this board for a QR code, which holds only small drawings.</p>}
+      {qr && qr !== 'too-big' && (
+        <>
+          <button type="button" className={`qr-button${large ? ' large' : ''}`} aria-label={large ? 'Shrink the QR code' : 'Enlarge the QR code'} onClick={() => setLarge(!large)}>
+            <img className="qr" src={qr.image} alt="QR code that opens this board" />
+          </button>
+          <p className="hint">{qr.note || 'Scan with a phone camera. Tap the code to enlarge it.'}</p>
+        </>
+      )}
+      {qr === 'too-big' && <p className="hint">This page holds too much for any QR code. Send it as a file instead.</p>}
       <div className="share-grid">
         <button type="button" className="btn primary" disabled={!usable} onClick={async () => { try { await navigator.clipboard.writeText(link!); toast('Link copied.'); } catch { fail(new Error('The browser did not allow copying.')); } }}><Copy size={15} aria-hidden /> Copy link</button>
         {'share' in navigator && <button type="button" className="btn" disabled={!usable} onClick={nativeShare}><Share2 size={15} aria-hidden /> Other apps</button>}

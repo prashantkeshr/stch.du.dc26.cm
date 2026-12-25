@@ -33,6 +33,20 @@ const GUIDE = '#1fa6dd';
 
 const niceStep = (zoom: number) => [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((v) => v * zoom >= 56) ?? 10000;
 
+const CHARCOAL = '#1c1c1e';
+
+/** Fine lines every grid step, a stronger one every fifth. */
+function graphLines(ctx: CanvasRenderingContext2D, step: number, view: { x: number; y: number; zoom: number }, size: { width: number; height: number }, dark: boolean) {
+  const k = view.zoom;
+  for (const major of [false, true]) {
+    ctx.fillStyle = dark ? `rgba(180,186,210,${major ? 0.16 : 0.07})` : `rgba(96,104,130,${major ? 0.22 : 0.1})`;
+    for (let i = Math.ceil(view.x / step); i * step < view.x + size.width / k; i++)
+      if ((i % 5 === 0) === major) ctx.fillRect(Math.round((i * step - view.x) * k), 0, 1, size.height);
+    for (let i = Math.ceil(view.y / step); i * step < view.y + size.height / k; i++)
+      if ((i % 5 === 0) === major) ctx.fillRect(0, Math.round((i * step - view.y) * k), size.width, 1);
+  }
+}
+
 function paintScene(canvas: HTMLCanvasElement) {
   const { view, size, prefs, editing } = useEditor.getState();
   const page = useEditor.getState().page();
@@ -41,16 +55,20 @@ function paintScene(canvas: HTMLCanvasElement) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // In dark mode an unpainted page is black, and dark ink is shown light.
   const dark = document.documentElement.dataset.theme === 'dark' && !page.background;
-  ctx.fillStyle = page.background ?? (dark ? '#000000' : PAPER);
+  ctx.fillStyle = page.background ?? (dark ? (prefs.darkShade === 'black' ? '#000000' : CHARCOAL) : PAPER);
   ctx.fillRect(0, 0, size.width, size.height);
   const k = view.zoom;
   if (prefs.grid) {
     let step = GRID;
     while (step * k < 14) step *= 5;
+    // Graph paper on a dark page, dots on a light one, unless chosen otherwise.
+    if ((prefs.gridStyle ?? (dark ? 'lines' : 'dots')) === 'lines') graphLines(ctx, step, view, size, dark);
+    else {
     ctx.fillStyle = dark ? 'rgba(170,176,200,.26)' : 'rgba(96,104,130,.28)';
     for (let x = Math.ceil(view.x / step) * step; x < view.x + size.width / k; x += step)
       for (let y = Math.ceil(view.y / step) * step; y < view.y + size.height / k; y += step)
         ctx.fillRect((x - view.x) * k - 0.75, (y - view.y) * k - 0.75, 1.5, 1.5);
+    }
   }
   ctx.setTransform(dpr * k, 0, 0, dpr * k, -view.x * dpr * k, -view.y * dpr * k);
   drawPage(ctx, dark ? nightPage(page) : page, {

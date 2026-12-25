@@ -124,6 +124,6 @@ API key, editable vectors from raster media.
 
 ## Sharing and drawing
 
-- **Share** packs the whole board into the part of the link after `#`, which browsers do not send to any server. It offers a QR code for small boards and an optional password. Anyone holding an unlocked link can open a copy.
+- **Share** packs the whole board into the part of the link after `#`, which browsers do not send to any server. It offers a QR code (a lighter copy without pictures when the board is large) and an optional password. Anyone holding an unlocked link can open a copy.
 - Pencil brushes include pressure, calligraphy, tapered, pencil grain, crayon, airbrush and neon. Brush, thickness, strength and eraser size sit on the canvas while the tool is active.
-- In dark mode an unpainted page is black and near-black ink is shown light; exports are unchanged.
+- In dark mode an unpainted page is charcoal graph paper (pure black and dots are choices under Canvas) and near-black ink is shown light; exports are unchanged.
