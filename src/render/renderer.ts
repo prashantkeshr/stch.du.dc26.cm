@@ -1,6 +1,6 @@
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
-import { strokeOutline } from '../model/stroke';
+import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
@@ -257,6 +257,23 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
       ctx.beginPath();
       outlinePts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.fill();
+      return;
+    }
+    const layers = o.type === 'path' ? strokeLayers(o.brush, s.width) : null;
+    if (layers) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const l of layers) {
+        ctx.save();
+        ctx.globalAlpha *= l.alpha;
+        ctx.translate(l.dx, l.dy);
+        ctx.strokeStyle = l.color ?? s.color;
+        ctx.lineWidth = l.width;
+        ctx.setLineDash(l.dash ?? []);
+        strokePath(ctx, o);
+        ctx.stroke();
+        ctx.restore();
+      }
       return;
     }
     const wobbly = o.type !== 'path' ? sketched(o, env.zoom) : null;

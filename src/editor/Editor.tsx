@@ -25,7 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -44,6 +44,7 @@ import {
   ungroupSelection, useEditor, type Clip, type Tool,
 } from '../store/editor';
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
+import { applyDraft, dropDraft, readDraft } from '../model/draft';
 import { Canvas, fitAll, viewCenter, zoomTo } from './Canvas';
 import { Inspector } from './Inspector';
 import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
@@ -185,6 +186,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const attachPick = useRef<HTMLInputElement>(null);
   const pdfPick = useRef<HTMLInputElement>(null);
   const svgPick = useRef<HTMLInputElement>(null);
+  const [allTools, setAllTools] = useState(false);
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [workshop, setWorkshop] = useState(false);
@@ -349,6 +351,17 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     };
   }, [addFiles, saveNow]);
 
+  // Words that were being typed when the tab closed come back.
+  useEffect(() => {
+    const draft = readDraft();
+    if (!draft) return;
+    const s = useEditor.getState();
+    if (draft.doc !== s.doc.id) return;
+    const next = applyDraft(s.doc, draft);
+    dropDraft();
+    if (next) { s.commitDoc(() => next); toast('Restored the words you were typing.'); }
+  }, []);
+
   const below = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: r.left, y: r.bottom + 6 };
@@ -464,6 +477,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       </header>
 
       <nav className="toolbar" aria-label="Tools">
+        <button type="button" className="icon-btn phone-only" aria-label="All tools" title="All tools" onClick={() => setAllTools(true)}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden /></button>
         {TOOLS.map((group, i) => (
           <div className="tool-group" key={i}>
             {group.map(([t, icon, label]) => (
@@ -498,7 +512,33 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         {tips && <Tips onClose={closeTips} />}
       </main>
 
-      {inspector && <aside className="inspector" aria-label="Properties"><Inspector /></aside>}
+      {inspector && (
+        <aside className="inspector" aria-label="Properties">
+          <header className="sheet-head"><h3>Properties</h3><IconButton icon={X} label="Close properties" onClick={() => setInspector(false)} /></header>
+          <Inspector />
+        </aside>
+      )}
+      {allTools && (
+        <Dialog title="All tools" onClose={() => setAllTools(false)}>
+          <div className="tool-sheet">
+            {[...TOOLS.flat().map(([t, icon, label]) => ({ icon, label, run: () => useEditor.getState().setTool(t) })),
+              { icon: ImagePlus, label: 'Import image', run: () => filePick.current?.click() },
+              { icon: Shapes, label: 'Diagram shapes', run: () => toggleDock('shapes') },
+              { icon: Images, label: 'Media library', run: () => toggleDock('media') },
+              { icon: LayersIcon, label: 'Layers', run: () => toggleDock('layers') },
+              { icon: PanelRight, label: 'Properties', run: () => setInspector(true) },
+              { icon: Table, label: 'Table', run: () => insertTable(undefined, viewCenter()) },
+              { icon: Play, label: 'Present', run: present },
+              { icon: Search, label: 'Search commands', run: () => setPalette(true) },
+            ].map(({ icon: Icon, label, run }) => (
+              <button key={label} type="button" onClick={() => { setAllTools(false); run(); }}>
+                <Icon size={20} strokeWidth={1.7} aria-hidden /><span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+      {dock && <button type="button" className="sheet-close phone-only" aria-label={`Close ${dockName}`} onClick={() => setDock(null)}><X size={16} aria-hidden /></button>}
 
       {mainMenu && (
         <Menu at={mainMenu} onClose={() => setMainMenu(null)}>

@@ -1,7 +1,21 @@
 import type { Point } from './types';
 
-export type Brush = 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper';
-export const BRUSHES: [Brush, string][] = [['pen', 'Pen'], ['brush', 'Brush (pressure)'], ['calligraphy', 'Calligraphy'], ['marker', 'Marker'], ['taper', 'Tapered ink']];
+export type Brush = 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper' | 'pencil' | 'crayon' | 'airbrush' | 'neon';
+export const BRUSHES: [Brush, string][] = [['pen', 'Pen'], ['brush', 'Brush (pressure)'], ['calligraphy', 'Calligraphy'], ['marker', 'Marker'], ['taper', 'Tapered ink'], ['pencil', 'Pencil grain'], ['crayon', 'Crayon'], ['airbrush', 'Airbrush'], ['neon', 'Neon glow']];
+
+/** One pass of a textured brush: width and offset scale with the stroke, `color` overrides the ink. */
+export interface Layer { width: number; alpha: number; dx: number; dy: number; color?: string; dash?: number[] }
+const pass = (width: number, alpha: number, dx = 0, dy = 0, extra: Partial<Layer> = {}): Layer => ({ width, alpha, dx, dy, ...extra });
+
+export function strokeLayers(brush: Brush | undefined, w: number): Layer[] | null {
+  switch (brush) {
+    case 'pencil': return [pass(w * 0.8, 0.55), pass(w * 0.45, 0.45, w * 0.35, -w * 0.2), pass(w * 0.25, 0.35, -w * 0.3, w * 0.25)];
+    case 'crayon': return [pass(w, 0.55, 0, 0, { dash: [w * 1.6, w * 0.3] }), pass(w * 0.9, 0.4, w * 0.25, w * 0.2, { dash: [w * 0.9, w * 0.6] }), pass(w * 0.6, 0.45, -w * 0.3, -w * 0.15)];
+    case 'airbrush': return [pass(w * 3, 0.07), pass(w * 2.2, 0.1), pass(w * 1.5, 0.16), pass(w * 0.8, 0.25)];
+    case 'neon': return [pass(w * 3.2, 0.14), pass(w * 1.8, 0.35), pass(w, 1), pass(w * 0.35, 0.95, 0, 0, { color: '#ffffff' })];
+    default: return null;
+  }
+}
 
 const NIB = -Math.PI / 4;
 

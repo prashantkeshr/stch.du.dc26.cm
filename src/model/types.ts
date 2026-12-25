@@ -89,7 +89,7 @@ export interface Obj {
   sourceId?: string;
   /** properties changed on a linked copy */
   overrides?: string[];
-  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper';
+  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper' | 'pencil' | 'crayon' | 'airbrush' | 'neon';
   conn?: Conn;
   /** vector only */
   paths?: SubPath[];

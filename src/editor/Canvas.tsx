@@ -6,7 +6,7 @@ import type { RunStyle } from '../model/types';
 import { loadFonts } from '../storage/fonts';
 import { SWATCHES } from './Overlays';
 import { FontPicker } from './FontPicker';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { center, corners } from '../model/geometry';
 import { boundsOf, hitTest } from '../model/tree';
 import type { Point } from '../model/types';
@@ -15,13 +15,16 @@ import { cssFont, LABEL_INK, labelBlocks, textHeight } from '../render/text';
 import { anchor, midpoint, SIDES } from '../model/connect';
 import { SHAPE_DEFS } from '../model/shapes';
 import { getImage, onImageReady } from '../storage/assets';
+import { nightPage, NIGHT_INK } from '../model/night';
+import { dropDraft, keepDraft } from '../model/draft';
+import { ToolOptions } from './ToolOptions';
 import * as cmd from '../store/commands';
 import { applyShape, insertItem, useEditor } from '../store/editor';
 import { ITEM_TYPE, libraryItem } from '../model/library';
 import { worldPaths, type WPath } from '../model/path';
 import { finishPen, pen } from './vectorTools';
 import { EmptyHint, QuickAdd, SelectionBar } from './Overlays';
-import { bindTarget, parentOf, doubleClick, GRID, overlay, pointerDown, selectionFrame, type Drag, type Ptr } from './interaction';
+import { bindTarget, parentOf, doubleClick, GRID, overlay, pointerDown, selectionFrame, handleAt, type Drag, type Ptr } from './interaction';
 
 export const RULER = 20;
 export const PAPER = '#fbfbfa';
@@ -36,19 +39,21 @@ function paintScene(canvas: HTMLCanvasElement) {
   const dpr = window.devicePixelRatio || 1;
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = page.background ?? PAPER;
+  // In dark mode an unpainted page is black, and dark ink is shown light.
+  const dark = document.documentElement.dataset.theme === 'dark' && !page.background;
+  ctx.fillStyle = page.background ?? (dark ? '#000000' : PAPER);
   ctx.fillRect(0, 0, size.width, size.height);
   const k = view.zoom;
   if (prefs.grid) {
     let step = GRID;
     while (step * k < 14) step *= 5;
-    ctx.fillStyle = 'rgba(96,104,130,.28)';
+    ctx.fillStyle = dark ? 'rgba(170,176,200,.26)' : 'rgba(96,104,130,.28)';
     for (let x = Math.ceil(view.x / step) * step; x < view.x + size.width / k; x += step)
       for (let y = Math.ceil(view.y / step) * step; y < view.y + size.height / k; y += step)
         ctx.fillRect((x - view.x) * k - 0.75, (y - view.y) * k - 0.75, 1.5, 1.5);
   }
   ctx.setTransform(dpr * k, 0, 0, dpr * k, -view.x * dpr * k, -view.y * dpr * k);
-  drawPage(ctx, page, {
+  drawPage(ctx, dark ? nightPage(page) : page, {
     image: getImage,
     hidden: editing?.id,
     zoom: k,
@@ -65,6 +70,28 @@ function paintScene(canvas: HTMLCanvasElement) {
       ctx.fillText(o.name, (b.x - view.x) * k, (b.y - view.y) * k - 6);
     }
   }
+}
+
+/** A round button with a circular arrow, so turning is recognisable at a glance. */
+function drawRotateKnob(ctx: CanvasRenderingContext2D, p: Point) {
+  ctx.save();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 5, -Math.PI * 0.35, Math.PI * 1.35);
+  ctx.stroke();
+  const end = { x: p.x + 5 * Math.cos(-Math.PI * 0.35), y: p.y + 5 * Math.sin(-Math.PI * 0.35) };
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.moveTo(end.x + 2.6, end.y + 1.4);
+  ctx.lineTo(end.x - 3, end.y + 0.6);
+  ctx.lineTo(end.x + 0.4, end.y - 3.6);
+  ctx.fill();
+  ctx.restore();
 }
 
 /** Outlines, anchors and (for the chosen node) handles, in screen space. */
@@ -163,15 +190,16 @@ function paintOverlay(canvas: HTMLCanvasElement) {
       if (top && rot) poly([top.p, rot.p], false);
       for (const h of frame.handles) {
         const p = sc(h.p);
+        if (h.id === 'rotate') { drawRotateKnob(ctx, p); continue; }
         ctx.fillStyle = '#fff';
         ctx.beginPath();
-        if (h.id === 'rotate' || line) ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        if (line) ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
         else ctx.rect(p.x - 3.5, p.y - 3.5, 7, 7);
         ctx.fill();
         ctx.stroke();
       }
       const c = sc(center(frame.box));
-      const label = `${Math.round(frame.box.width)} × ${Math.round(frame.box.height)}`;
+      const label = overlay.angle !== null ? `${overlay.angle}°` : `${Math.round(frame.box.width)} × ${Math.round(frame.box.height)}`;
       const low = Math.max(...corners(frame.box, frame.rotation).map((p) => sc(p).y));
       ctx.font = '500 11px "Instrument Sans Variable", sans-serif';
       const w = ctx.measureText(label).width + 12;
@@ -184,6 +212,15 @@ function paintOverlay(canvas: HTMLCanvasElement) {
       ctx.textBaseline = 'middle';
       ctx.fillText(label, c.x, low + 17.5);
     }
+  }
+  if (tool === 'eraser' && overlay.rubber) {
+    const p = sc(overlay.rubber);
+    ctx.save();
+    ctx.strokeStyle = document.documentElement.dataset.theme === 'dark' ? '#f2f2f5' : '#5b5f6b';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, (useEditor.getState().prefs.eraserSize ?? 20) / 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
   if (overlay.marquee) {
     const a = sc(overlay.marquee);
@@ -369,6 +406,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         return;
       }
       const s = useEditor.getState();
+      if (s.tool === 'eraser') { overlay.rubber = world(local(e)); request(false); }
       if (s.tool === 'connector') {
         const id = bindTarget(s.page(), world(local(e)));
         if (id !== overlay.anchors) { overlay.anchors = id; request(false); }
@@ -376,6 +414,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (s.tool === 'select') {
         const hit = hitTest(s.page(), world(local(e)), 4 / s.view.zoom, s.entered);
         if (hit !== overlay.hover) { overlay.hover = hit; request(false); }
+        const handle = handleAt(world(local(e)));
+        if (!space.current) setCursor(handle === 'rotate' ? 'grab' : '');
       }
     };
     const up = (e: PointerEvent) => {
@@ -424,6 +464,9 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
     const over_ = (e: DragEvent) => e.preventDefault();
 
+    // Switching light and dark repaints the canvas at once.
+    const themes = new MutationObserver(() => request(true));
+    themes.observe(document.documentElement, { attributeFilter: ['data-theme'] });
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', moveEv);
     el.addEventListener('pointerup', up);
@@ -436,6 +479,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
     return () => {
+      themes.disconnect();
       unsub();
       unsubImages();
       unsubFonts();
@@ -463,6 +507,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       <EmptyHint />
       <QuickAdd />
       <SelectionBar onMenu={onMenu} />
+      <ToolOptions />
     </div>
   );
 }
@@ -505,6 +550,7 @@ function TextArea() {
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
+    dropDraft();
     const s = useEditor.getState();
     const content = latest.current.replace(/\s+$/, '');
     const styles = latestRuns.current;
@@ -525,6 +571,13 @@ function TextArea() {
     }
     s.select([obj.id]);
   };
+
+  // Kept on every keystroke until the box is placed.
+  useEffect(() => {
+    if (finished.current || label) return;
+    const s = useEditor.getState();
+    keepDraft({ doc: s.doc.id, page: s.doc.activePageId, obj, content: value, runs });
+  }, [value, runs, obj, label]);
 
   return (
     <>
@@ -548,6 +601,10 @@ function TextArea() {
       className="text-editor"
       value={value}
       placeholder="Type…"
+      // The device keyboard's spelling help: correction, capitals and suggestions.
+      spellCheck
+      autoCorrect="on"
+      autoCapitalize="sentences"
       onChange={(e) => { setRuns(shiftRuns(runs, value, e.target.value)); setValue(e.target.value); }}
       onSelect={(e) => setSelected(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)}
       // Using the style bar must not end the edit.
@@ -572,12 +629,18 @@ function TextArea() {
         lineHeight: t.lineHeight,
         letterSpacing: t.letterSpacing,
         textAlign: t.align,
-        color: label ? t.color ?? LABEL_INK : obj.fill ?? '#000',
+        color: nightInk(label ? t.color ?? LABEL_INK : obj.fill ?? '#000', label && !!obj.fill),
         transform: `scale(${view.zoom}) translate(${width / 2}px, ${height / 2}px) rotate(${obj.rotation}deg) translate(${-width / 2}px, ${-height / 2}px)`,
       }}
     />
     </>
   );
+}
+
+/** Matches the canvas: dark words being typed on a black canvas are shown light. */
+function nightInk(color: string, onFill: boolean) {
+  const night = !onFill && document.documentElement.dataset.theme === 'dark' && !useEditor.getState().page().background;
+  return night && ['#000', '#000000', '#1c1d21'].includes(color) ? NIGHT_INK : color;
 }
 
 function CellEditor() {

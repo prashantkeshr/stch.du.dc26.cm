@@ -330,3 +330,45 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .wordmark h1 span { background: linear-gradient(90deg, var(--brand-gold), var(--brand-rose)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .wordmark p { margin: 0; color: var(--muted); font-size: 12px; }
 @media (max-width: 560px) { .wordmark p { display: none; } .wordmark h1 { font-size: 16px; } }
+
+/* settings of the active drawing tool, on the canvas itself */
+.tool-options { position: absolute; z-index: 8; left: 50%; top: 28px; translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; width: max-content; max-width: calc(100% - 40px); padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgb(10 12 24 / 0.14); cursor: default; }
+.tool-options .swatches { flex-wrap: nowrap; }
+.tool-options .swatch { width: 22px; height: 22px; }
+.tool-options .seg button { display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 5px 10px; }
+.opt-range { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.opt-range input { width: 96px; accent-color: var(--ink); }
+.opt-range output { min-width: 34px; font-variant-numeric: tabular-nums; color: var(--text); }
+:root[data-theme='dark'] .empty-hint { color: #9b9eac; }
+:root[data-theme='dark'] .empty-hint p:first-child { color: #ececf0; }
+
+/* short screens: the tool rail becomes two columns so every tool stays in view */
+@media (min-width: 601px) and (max-height: 900px) {
+  .editor { grid-template-columns: 70px auto minmax(0, 1fr) auto; }
+  .tool-group { display: grid; grid-template-columns: repeat(2, 30px); }
+}
+@media (min-width: 601px) and (max-width: 900px) and (max-height: 900px) {
+  .editor { grid-template-columns: 70px minmax(0, 1fr); }
+  .dock { left: 70px; }
+}
+@media (max-width: 600px) {
+  .tool-options { top: 8px; max-width: calc(100% - 16px); width: calc(100% - 16px); }
+  .tool-options .swatches { flex-wrap: wrap; justify-content: center; }
+  .tool-options .swatch { width: 28px; height: 28px; }
+}
+@media (pointer: coarse) { .opt-range input { height: 30px; } }
+
+/* panel headers, and the labelled grid of every tool for small screens */
+.inspector { display: flex; flex-direction: column; }
+.inspector > .panel-scroll { flex: 1; min-height: 0; }
+.sheet-head { display: none; align-items: center; justify-content: space-between; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line); }
+.phone-only { display: none !important; }
+.tool-sheet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 65dvh; overflow-y: auto; }
+.tool-sheet button { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 10px 2px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; font-size: 11px; line-height: 1.2; text-align: center; }
+.tool-sheet button:hover { border-color: var(--ink); }
+@media (max-width: 900px) { .sheet-head { display: flex; } }
+@media (max-width: 600px) {
+  .phone-only { display: inline-grid !important; }
+  .toolbar > .phone-only { position: sticky; left: 0; z-index: 1; align-self: center; margin-left: 4px; background: var(--ink-soft); color: var(--ink); }
+  .sheet-close { position: absolute; z-index: 11; right: 6px; top: calc(45% + 4px); place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: var(--panel); }
+}

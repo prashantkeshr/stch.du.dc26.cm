@@ -1,6 +1,6 @@
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
-import { strokeOutline } from '../model/stroke';
+import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
@@ -134,6 +134,8 @@ export function toSvg(page: Page, opt: SvgOptions): string {
           d += `Q${n(p[i].x)} ${n(p[i].y)} ${n((p[i].x + p[i + 1].x) / 2)} ${n((p[i].y + p[i + 1].y) / 2)}`;
         const last = p[p.length - 1];
         d += `L${n(last.x + (p.length === 1 ? 0.01 : 0))} ${n(last.y)}`;
+        const layers = o.type === 'path' && o.stroke ? strokeLayers(o.brush, o.stroke.width) : null;
+        if (layers) return layers.map((l) => `<path d="${d}" fill="none" stroke="${esc(l.color ?? o.stroke!.color)}" stroke-width="${n(l.width)}" stroke-opacity="${l.alpha}" stroke-linecap="round" stroke-linejoin="round"${l.dash ? ` stroke-dasharray="${l.dash.map(n).join(' ')}"` : ''}${l.dx || l.dy ? ` transform="translate(${n(l.dx)} ${n(l.dy)})"` : ''}/>`).join('');
         const blend = o.highlight ? ' style="mix-blend-mode:multiply"' : '';
         const head = o.type === 'arrow' ? `<polyline points="${points(arrowHead(o))}"${paint({ ...o, stroke: o.stroke && { ...o.stroke, dash: 'solid' } }, false)}/>` : '';
         return `<path d="${d}"${paint(o, false)}${blend}/>${head}`;

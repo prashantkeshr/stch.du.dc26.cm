@@ -45,7 +45,7 @@ export function SelectionBar({ onMenu }: { onMenu: (p: Point) => void }) {
   const hasText = items.every((o) => o.text);
   const single = items.length === 1 ? items[0] : null;
   // Clear of the rotate handle and the top quick-add button; below the selection if there is no room.
-  const above = rect.top - 70;
+  const above = rect.top - 112;
   const half = hasText ? 190 : 130;
   const top = above >= 48 ? above : rect.top + rect.height + 64;
   const resize = (by: number) => patch(ids, (o) => {
@@ -113,7 +113,7 @@ export function QuickAdd() {
   if (!mind && !canQuickAdd(o)) return null;
   const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
   const at: Record<Direction, Point> = {
-    t: { x: cx, y: rect.top - 44 }, r: { x: rect.left + rect.width + 22, y: cy },
+    t: { x: cx, y: rect.top - 60 }, r: { x: rect.left + rect.width + 22, y: cy },
     b: { x: cx, y: rect.top + rect.height + 44 }, l: { x: rect.left - 22, y: cy },
   };
   const add = (side: Direction) => {

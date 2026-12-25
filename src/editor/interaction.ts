@@ -22,9 +22,12 @@ const UNIT: Record<string, Point> = {
 import { spacingSnap, type Mark } from '../model/spacing';
 export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
 /** Transient visuals drawn on the overlay canvas. */
-export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; draw: () => void } = {
-  marks: [], guides: [], marquee: null, lasso: [], hover: null, anchors: null, draw: () => {},
+export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; angle: number | null; rubber: Point | null; draw: () => void } = {
+  marks: [], guides: [], marquee: null, lasso: [], hover: null, anchors: null, angle: null, rubber: null, draw: () => {},
 };
+
+/** How far the rotate handle stands above the selection, in screen pixels. */
+export const ROTATE_OFFSET = 32;
 
 export interface Frame {
   box: Box;
@@ -55,7 +58,7 @@ export function selectionFrame(page: Page, ids: string[], zoom: number): Frame |
   const c = center(box);
   const at = (u: Point) => rotate({ x: box.x + u.x * box.width, y: box.y + u.y * box.height }, c, rotation);
   const handles: Frame['handles'] = HANDLES.map((id) => ({ id, p: at(UNIT[id]) }));
-  handles.push({ id: 'rotate', p: rotate({ x: c.x, y: box.y - 24 / zoom }, c, rotation) });
+  handles.push({ id: 'rotate', p: rotate({ x: c.x, y: box.y - ROTATE_OFFSET / zoom }, c, rotation) });
   return { box, rotation, single, handles };
 }
 
@@ -104,6 +107,17 @@ export function snapBox(page: Page, box: Box, exclude: Set<string>, zoom: number
     return 0;
   };
   return { dx: solve('x'), dy: solve('y'), guides };
+}
+
+/** The handle under the pointer; the rotate handle and fingers get a wider target. */
+export function handleAt(world: Point): Handle | null {
+  const { view, selection } = s();
+  const page = s().page();
+  const frame = selectionFrame(page, selection, view.zoom);
+  if (!frame || selection.some((i) => page.objects[i]?.locked)) return null;
+  const wide = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 2 : 1;
+  const h = [...frame.handles].reverse().find((x) => Math.hypot(x.p.x - world.x, x.p.y - world.y) * view.zoom <= (x.id === 'rotate' ? 13 : 8) * wide);
+  return h?.id ?? null;
 }
 
 /** The frame new content at this point belongs to. */
@@ -210,10 +224,11 @@ function handleDrag(handle: Handle, start: Ptr): Drag {
   if (handle === 'rotate') {
     const a0 = Math.atan2(start.world.y - c.y, start.world.x - c.x);
     return {
-      cursor: 'grabbing', up: done,
+      cursor: 'grabbing', up: () => { overlay.angle = null; done(); },
       move: (p) => {
         let deg = ((Math.atan2(p.world.y - c.y, p.world.x - c.x) - a0) * 180) / Math.PI;
         if (p.shift) deg = Math.round((rotation + deg) / 15) * 15 - rotation;
+        overlay.angle = Math.round((((rotation + deg) % 360) + 360) % 360);
         s().preview(() => cmd.rotateBy(page, ids, deg, c));
       },
     };
@@ -401,7 +416,7 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   const base = createObj('path', {
     name: marker ? 'Highlight' : 'Stroke',
     brush: brush === 'pen' ? undefined : brush,
-    opacity: brush === 'marker' ? 0.75 : 1,
+    opacity: (brush === 'marker' ? 0.75 : 1) * (marker ? 1 : pen.opacity ?? 1),
     parentId: frameAt(page, start.world),
     stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
     highlight: marker || undefined,
@@ -452,7 +467,8 @@ function eraseDrag(start: Ptr): Drag {
   if (s().prefs.erasePart) {
     let cut = page;
     const rubPart = (p: Point) => {
-      const radius = 10 / s().view.zoom;
+      overlay.rubber = p;
+      const radius = (s().prefs.eraserSize ?? 20) / 2 / s().view.zoom;
       for (const o of Object.values(cut.objects)) {
         // Only freehand strokes can be partly erased; linked copies follow their main component.
         if (o.locked || !o.visible || o.sourceId || !hitObj(o, p, radius)) continue;
@@ -474,7 +490,8 @@ function eraseDrag(start: Ptr): Drag {
   }
   const gone = new Set<string>();
   const rub = (p: Point) => {
-    const hit = hitTest(cmd.remove(page, [...gone]), p, 8 / s().view.zoom);
+    overlay.rubber = p;
+    const hit = hitTest(cmd.remove(page, [...gone]), p, (s().prefs.eraserSize ?? 20) / 2 / s().view.zoom);
     // The eraser removes whole objects, but never a frame by accident.
     if (hit && page.objects[hit].type !== 'frame') {
       gone.add(hit);
@@ -548,10 +565,8 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   if (tool === 'lasso') return selectArea(p, true);
 
   const frame = selectionFrame(page, selection, view.zoom);
-  if (frame && !selection.some((i) => page.objects[i]?.locked)) {
-    const h = [...frame.handles].reverse().find((x) => Math.hypot(x.p.x - p.world.x, x.p.y - p.world.y) * view.zoom <= 8);
-    if (h) return handleDrag(h.id, p);
-  }
+  const handle = handleAt(p.world);
+  if (handle) return handleDrag(handle, p);
   const hit = hitTest(page, p.world, 4 / view.zoom, entered);
   // Dragging inside the current selection moves it, even over empty parts of a group.
   if (!hit && frame && selection.length > 1 && contains(frame.box, p.world)) return moveDrag(p, p.alt);
