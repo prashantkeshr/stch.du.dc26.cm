@@ -25,7 +25,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, Palette, Signature, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -600,7 +600,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={FileUp} label="Import draw.io or Excalidraw" onClick={() => drawioPick.current?.click()} />
           <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
           <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
-          <Item icon={Palette} label="Brand kit" onClick={() => setStudio('brand')} />
+          <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />

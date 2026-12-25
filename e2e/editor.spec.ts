@@ -886,3 +886,25 @@ test('mirrored drawing makes two strokes, and the bucket colours a shape', async
   await drag(page, [420, 300], [500, 340]);
   await expect(objects(page)).toHaveCount(3);
 });
+
+test('a chart from typed data, a brand font, a resized frame and speaker notes', async ({ page }) => {
+  await newCanvas(page);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Chart from data' }).click();
+  await page.getByLabel('Chart type').selectOption('pie');
+  await page.getByRole('button', { name: 'Add chart with 4 rows' }).click();
+  await expect(page.locator('.layer', { hasText: 'Chart' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Brand kit' }).click();
+  await page.getByRole('button', { name: 'Apply fonts to this page' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('f');
+  await drag(page, [120, 80], [260, 220]);
+  await page.getByLabel('Speaker notes').fill('Say hello');
+  await page.getByLabel('Speaker notes').press('Tab');
+  await page.getByLabel('Make a copy in another size').selectOption({ index: 2 });
+  await expect(page.locator('.layer', { hasText: 'Story' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByRole('button', { name: 'Speaker notes' }).click();
+  await expect(page.locator('.player-notes')).toContainText('Say hello');
+});
