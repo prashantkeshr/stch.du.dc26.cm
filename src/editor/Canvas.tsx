@@ -15,6 +15,7 @@ import { cssFont, LABEL_INK, labelBlocks, textHeight } from '../render/text';
 import { anchor, midpoint, SIDES } from '../model/connect';
 import { SHAPE_DEFS } from '../model/shapes';
 import { getImage, onImageReady } from '../storage/assets';
+import { columnEdges } from '../model/guides';
 import { nightPage, NIGHT_INK } from '../model/night';
 import { dropDraft, keepDraft } from '../model/draft';
 import { ToolOptions } from './ToolOptions';
@@ -25,9 +26,8 @@ import { ITEM_TYPE, libraryItem } from '../model/library';
 import { worldPaths, type WPath } from '../model/path';
 import { finishPen, pen } from './vectorTools';
 import { EmptyHint, QuickAdd, SelectionBar } from './Overlays';
-import { bindTarget, parentOf, doubleClick, GRID, overlay, pointerDown, selectionFrame, handleAt, type Drag, type Ptr } from './interaction';
+import { bindTarget, parentOf, doubleClick, GRID, RULER, guideAt, overlay, pointerDown, selectionFrame, handleAt, type Drag, type Ptr } from './interaction';
 
-export const RULER = 20;
 export const PAPER = '#fbfbfa';
 const INK = '#c0164a';
 const GUIDE = '#1fa6dd';
@@ -262,7 +262,27 @@ function paintOverlay(canvas: HTMLCanvasElement) {
       { x: x - (vertical ? 4 / k : 0), y: y - (vertical ? 0 : 4 / k) }, { x: x + (vertical ? 4 / k : 0), y: y + (vertical ? 0 : 4 / k) },
     ])]) poly([a, b], false);
   }
+  paintAids(ctx, page, view, size);
   if (prefs.rulers) paintRulers(ctx);
+}
+
+/** Column grids and ruler guides are drawing aids: they never appear in an export. */
+function paintAids(ctx: CanvasRenderingContext2D, page: Page, view: { x: number; y: number; zoom: number }, size: { width: number; height: number }) {
+  const k = view.zoom;
+  ctx.save();
+  ctx.fillStyle = 'rgba(214,69,90,.09)';
+  for (const id of page.order) {
+    const o = page.objects[id];
+    if (o.type !== 'frame' || !o.visible) continue;
+    const edges = columnEdges(o);
+    for (let i = 0; i < edges.length; i += 2) ctx.fillRect((edges[i] - view.x) * k, (o.y - view.y) * k, (edges[i + 1] - edges[i]) * k, o.height * k);
+  }
+  ctx.fillStyle = GUIDE;
+  for (const g of page.guides ?? []) {
+    if (g.axis === 'x') ctx.fillRect(Math.round((g.at - view.x) * k), 0, 1, size.height);
+    else ctx.fillRect(0, Math.round((g.at - view.y) * k), size.width, 1);
+  }
+  ctx.restore();
 }
 
 function paintRulers(ctx: CanvasRenderingContext2D) {
@@ -436,8 +456,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         if (hit !== overlay.hover) { overlay.hover = hit; request(false); }
         const at = world(local(e));
         const handle = handleAt(at);
+        const spot = local(e), ruled = s.prefs.rulers ? (spot.y <= RULER ? 'row-resize' : spot.x <= RULER ? 'col-resize' : '') : '';
+        const line = !handle && !hit ? guideAt(at) : -1;
         const turned = handle ? selectionFrame(s.page(), s.selection, s.view.zoom)!.rotation : 0;
-        if (!space.current) setCursor(onControl(e) ? '' : handle ? handleCursor(handle, turned) : hit ? (s.page().objects[hit].locked ? 'not-allowed' : 'move') : '');
+        if (!space.current) setCursor(onControl(e) ? '' : ruled ? ruled : line >= 0 ? (s.page().guides![line].axis === 'x' ? 'col-resize' : 'row-resize') : handle ? handleCursor(handle, turned) : hit ? (s.page().objects[hit].locked ? 'not-allowed' : 'move') : '');
       }
     };
     const up = (e: PointerEvent) => {

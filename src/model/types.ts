@@ -127,6 +127,8 @@ export interface Obj {
   adjust?: Adjust;
   /** image only: visible part, as fractions of the original */
   crop?: Crop;
+  /** frame only: columns to line things up against */
+  grid?: { columns: number; gutter: number; margin: number };
   /** softening radius in canvas units */
   blur?: number;
   blend?: Blend;
@@ -145,6 +147,8 @@ export interface Page {
   id: string;
   name: string;
   background: string | null;
+  /** lines pulled from the rulers */
+  guides?: { axis: 'x' | 'y'; at: number }[];
   objects: Record<string, Obj>;
   order: string[];
   comments?: Comment[];

@@ -17,7 +17,7 @@ import { ADJUSTMENTS, FILTERS, setCrop } from '../model/image';
 import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
-import { AutoLayoutPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
+import { AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
 import { ENTRANCES, TRANSITIONS } from '../model/motion';
@@ -195,6 +195,7 @@ export function Inspector() {
         </section>
       )}
       {sel.length === 1 && first.type === 'frame' && <AutoLayoutPanel o={first} />}
+      {sel.length === 1 && first.type === 'frame' && <ColumnGridPanel o={first} />}
       {sel.length === 1 && !first.conn && <LinkPanel o={first} />}
       {sel.length === 1 && page.objects[first.parentId ?? '']?.type === 'frame' && !page.objects[first.parentId!].layout && <PinPanel o={first} />}
       {sel.every((o) => o.text && !o.table) && <TypeStyles sel={sel} />}

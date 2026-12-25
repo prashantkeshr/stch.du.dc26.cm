@@ -784,3 +784,18 @@ test('the pointer shows what dragging will do', async ({ page }) => {
   expect(await cursor(260, 168)).toContain('url(');
   expect(await cursor(500, 420)).toBe('default');
 });
+
+test('guides are pulled from the rulers, and dragged back to remove', async ({ page }) => {
+  await newCanvas(page);
+  await drag(page, [200, 8], [200, 180]);
+  await drag(page, [8, 200], [260, 200]);
+  const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  const cursor = async (x: number, y: number) => {
+    await page.mouse.move(box.x + x, box.y + y);
+    return page.locator('.canvas-host').evaluate((el) => (el as HTMLElement).style.cursor);
+  };
+  expect(await cursor(400, 180)).toBe('row-resize');
+  expect(await cursor(260, 330)).toBe('col-resize');
+  await drag(page, [400, 180], [400, 5]);
+  expect(await cursor(400, 180)).toBe('default');
+});

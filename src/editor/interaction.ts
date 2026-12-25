@@ -3,6 +3,7 @@ import { eraseStroke } from '../model/erase';
 import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
 import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
+import { columnEdges } from '../model/guides';
 import { createObj, textStyle } from '../model/factory';
 import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
 import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
@@ -12,6 +13,8 @@ import { anchor, bindable, connectorEnds, SIDES } from '../model/connect';
 import { nodeDoubleClick, nodeDown, penDown } from './vectorTools';
 
 export const GRID = 20;
+/** Ruler thickness in screen pixels. */
+export const RULER = 20;
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate' | 'start' | 'end' | 'bend';
 export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const UNIT: Record<string, Point> = {
@@ -75,8 +78,12 @@ function snapTargets(page: Page, exclude: Set<string>) {
   for (const id of page.order) {
     const o = page.objects[id];
     add(id);
-    if (o?.type === 'frame') o.children?.forEach(add);
+    if (o?.type === 'frame') {
+      o.children?.forEach(add);
+      if (!exclude.has(id) && o.visible) for (const v of columnEdges(o)) xs.push({ v, b: o });
+    }
   }
+  for (const g of page.guides ?? []) (g.axis === 'x' ? xs : ys).push({ v: g.at, b: { x: g.at, y: g.at, width: 0, height: 0 } });
   return { xs, ys };
 }
 
@@ -544,11 +551,35 @@ export function textDraft(world: Point): Obj {
   });
 }
 
+/** The ruler guide under the pointer, if any. */
+export function guideAt(world: Point): number {
+  const zoom = s().view.zoom;
+  return (s().page().guides ?? []).findIndex((g) => Math.abs((g.axis === 'x' ? world.x : world.y) - g.at) * zoom <= 4);
+}
+
+/** Pulls a new guide from a ruler, or moves one; letting go over a ruler removes it. */
+function guideDrag(axis: 'x' | 'y', index: number): Drag {
+  s().begin();
+  const page = s().page();
+  const rest = (page.guides ?? []).filter((_, i) => i !== index);
+  const place = (p: Ptr) => {
+    const gone = (axis === 'x' ? p.screen.x : p.screen.y) <= RULER;
+    const at = Math.round(axis === 'x' ? p.world.x : p.world.y);
+    s().preview(() => ({ ...page, guides: gone ? rest : [...rest, { axis, at }] }));
+  };
+  return { cursor: axis === 'x' ? 'col-resize' : 'row-resize', move: place, up: (p) => { place(p); s().end(); } };
+}
+
 export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   const { tool, view, selection, entered } = s();
   const page = s().page();
   if (p.button === 1 || spaceHeld || tool === 'pan') return panDrag(p);
   if (p.button !== 0) return null;
+  if (s().prefs.rulers) {
+    // The top ruler gives level guides, the left ruler upright ones.
+    if (p.screen.y <= RULER && p.screen.x > RULER) return guideDrag('y', -1);
+    if (p.screen.x <= RULER && p.screen.y > RULER) return guideDrag('x', -1);
+  }
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
   if (tool === 'eraser') return eraseDrag(p);
   if (tool === 'connector') return connectDrag(p);
@@ -567,6 +598,8 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   const frame = selectionFrame(page, selection, view.zoom);
   const handle = handleAt(p.world);
   if (handle) return handleDrag(handle, p);
+  const guide = tool === 'select' ? guideAt(p.world) : -1;
+  if (guide >= 0 && !hitTest(page, p.world, 4 / view.zoom, entered)) return guideDrag(page.guides![guide].axis, guide);
   const hit = hitTest(page, p.world, 4 / view.zoom, entered);
   // Dragging inside the current selection moves it, even over empty parts of a group.
   if (!hit && frame && selection.length > 1 && contains(frame.box, p.world)) return moveDrag(p, p.alt);

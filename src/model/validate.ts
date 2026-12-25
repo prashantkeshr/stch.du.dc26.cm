@@ -158,6 +158,8 @@ function cleanObj(raw: Raw, id: string): Obj {
   }
   if (typeof raw.fillToken === 'string') o.fillToken = raw.fillToken;
   if (typeof raw.link === 'string') o.link = raw.link;
+  if (type === 'frame' && isObj(raw.grid))
+    o.grid = { columns: Math.round(num(raw.grid.columns, 12, 1, 48)), gutter: num(raw.grid.gutter, 16, 0, 1000), margin: num(raw.grid.margin, 24, 0, 5000) };
   if (type === 'frame' && isObj(raw.layout)) {
     const l = raw.layout;
     o.layout = {
@@ -203,6 +205,9 @@ function cleanPage(raw: Raw, index: number): Page {
     background: safeColor(raw.background, null),
     objects,
     order: [...order, ...claim(orphans, null)],
+    ...(Array.isArray(raw.guides) ? {
+      guides: raw.guides.slice(0, 200).filter(isObj).map((g) => ({ axis: oneOf<'x' | 'y'>(g.axis, ['x', 'y'], 'x'), at: num(g.at, 0, -1e7, 1e7) })),
+    } : {}),
     ...(Array.isArray(raw.comments) ? {
       comments: raw.comments.slice(0, 2000).filter(isObj).map((c) => ({
         id: str(c.id, uid(), 80), x: num(c.x, 0), y: num(c.y, 0), text: str(c.text, '', 4000), at: num(c.at, 0, 0, 1e14), done: c.done === true,

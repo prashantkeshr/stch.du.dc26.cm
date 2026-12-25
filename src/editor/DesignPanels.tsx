@@ -12,6 +12,23 @@ import { NumberField } from '../ui/controls';
 const commit = (ids: string[], fn: (o: Obj) => Partial<Obj>) => useEditor.getState().commit((p) => cmd.patch(p, ids, fn));
 const DEFAULT_LAYOUT: AutoLayout = { direction: 'column', gap: 12, padding: 16, align: 'start', hug: false };
 
+export function ColumnGridPanel({ o }: { o: Obj }) {
+  const set = (grid: Obj['grid']) => useEditor.getState().commit((p) => cmd.patch(p, [o.id], () => ({ grid })));
+  return (
+    <section>
+      <h3>Column grid</h3>
+      <label className="check"><input type="checkbox" checked={!!o.grid} onChange={(e) => set(e.target.checked ? { columns: 12, gutter: 16, margin: 24 } : undefined)} />Show columns</label>
+      {o.grid && (
+        <div className="grid-2">
+          <NumberField label="Columns" min={1} max={48} value={o.grid.columns} onChange={(columns) => set({ ...o.grid!, columns })} />
+          <NumberField label="Gutter" min={0} value={o.grid.gutter} onChange={(gutter) => set({ ...o.grid!, gutter })} />
+          <NumberField label="Margin" min={0} value={o.grid.margin} onChange={(margin) => set({ ...o.grid!, margin })} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function AutoLayoutPanel({ o }: { o: Obj }) {
   const l = o.layout;
   const set = (p: Partial<AutoLayout> | null) => commit([o.id], (x) => ({ layout: p === null ? undefined : { ...(x.layout ?? DEFAULT_LAYOUT), ...p } }));
