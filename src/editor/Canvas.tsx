@@ -9,7 +9,7 @@ import { FontPicker } from './FontPicker';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { center, corners } from '../model/geometry';
 import { boundsOf, hitTest } from '../model/tree';
-import type { Point } from '../model/types';
+import type { Page, Point } from '../model/types';
 import { drawPage } from '../render/renderer';
 import { cssFont, LABEL_INK, labelBlocks, textHeight } from '../render/text';
 import { anchor, midpoint, SIDES } from '../model/connect';
