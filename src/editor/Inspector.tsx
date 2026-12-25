@@ -440,8 +440,8 @@ function PenPanel() {
               </select>
             </label>
             <label className="field">
-              <span>My brushes</span>
-              <select aria-label="Saved brushes" value="" onChange={(e) => {
+              <span>My pens</span>
+              <select aria-label="Saved pens" value="" onChange={(e) => {
                 const saved = pen.saved ?? [];
                 if (e.target.value === '+') set({ saved: [...saved, { name: `${pen.brush} ${pen.width}px ${saved.length + 1}`, brush: pen.brush, color: pen.color, width: pen.width, opacity: pen.opacity ?? 1, smoothing: pen.smoothing }].slice(-12) });
                 else if (e.target.value === '-') set({ saved: [] });
