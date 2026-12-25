@@ -18,6 +18,7 @@ import { getImage, onImageReady } from '../storage/assets';
 import { nightPage, NIGHT_INK } from '../model/night';
 import { dropDraft, keepDraft } from '../model/draft';
 import { ToolOptions } from './ToolOptions';
+import { handleCursor, toolCursor } from './cursors';
 import * as cmd from '../store/commands';
 import { applyShape, insertItem, useEditor } from '../store/editor';
 import { ITEM_TYPE, libraryItem } from '../model/library';
@@ -310,6 +311,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
   const space = useRef(false);
   const [cursor, setCursor] = useState('');
   const tool = useEditor((s) => s.tool);
+  useEffect(() => setCursor(''), [tool]);
 
   // Layout effect: input and the initial view must be ready before the canvas is first seen.
   useLayoutEffect(() => {
@@ -383,7 +385,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
-    const onControl = (e: Event) => !!(e.target as Element).closest('.suggest, textarea, .badge, dialog, .pin-wrap, .votes, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
+    const onControl = (e: Event) => !!(e.target as Element).closest('button, input, select, a, label, .tool-options, .suggest, textarea, .badge, dialog, .pin-wrap, .votes, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
     const down = (e: PointerEvent) => {
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
@@ -432,8 +434,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (s.tool === 'select') {
         const hit = hitTest(s.page(), world(local(e)), 4 / s.view.zoom, s.entered);
         if (hit !== overlay.hover) { overlay.hover = hit; request(false); }
-        const handle = handleAt(world(local(e)));
-        if (!space.current) setCursor(handle === 'rotate' ? 'grab' : '');
+        const at = world(local(e));
+        const handle = handleAt(at);
+        const turned = handle ? selectionFrame(s.page(), s.selection, s.view.zoom)!.rotation : 0;
+        if (!space.current) setCursor(onControl(e) ? '' : handle ? handleCursor(handle, turned) : hit ? (s.page().objects[hit].locked ? 'not-allowed' : 'move') : '');
       }
     };
     const up = (e: PointerEvent) => {
@@ -512,9 +516,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
   }, [onMenu, onFiles]);
 
-  const toolCursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair';
   return (
-    <div ref={host} className="canvas-host" style={{ cursor: cursor || toolCursor }} role="application" aria-label="Drawing canvas">
+    <div ref={host} className="canvas-host" style={{ cursor: cursor || toolCursor(tool) }} role="application" aria-label="Drawing canvas">
       <canvas ref={scene} />
       <canvas ref={over} />
       <TextEditor />

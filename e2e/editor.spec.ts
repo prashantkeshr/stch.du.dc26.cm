@@ -752,3 +752,35 @@ test('words being typed survive closing the tab mid-sentence', async ({ page }) 
   await expect(page.getByText('Restored the words you were typing.')).toBeVisible();
   await expect(objects(page)).toHaveCount(1);
 });
+
+test('the pen and eraser settings on the canvas respond to real clicks', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('p');
+  const bar = page.getByRole('toolbar', { name: 'Tool options' });
+  await bar.getByRole('button', { name: /^Nib:/ }).click();
+  await bar.getByRole('option', { name: 'Crayon' }).click();
+  await expect(bar.getByRole('button', { name: /^Nib:/ })).toContainText('Crayon');
+  await bar.getByRole('button', { name: 'Ink #2f4fe0' }).click();
+  await expect(bar.getByRole('button', { name: 'Ink #2f4fe0' })).toHaveClass(/on/);
+  await page.keyboard.press('e');
+  await bar.getByRole('button', { name: 'Part of a stroke' }).click();
+  await expect(bar.getByRole('button', { name: 'Part of a stroke' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(objects(page)).toHaveCount(0);
+});
+
+test('the pointer shows what dragging will do', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('r');
+  await drag(page, [200, 200], [320, 300]);
+  const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  const cursor = async (x: number, y: number) => {
+    await page.mouse.move(box.x + x, box.y + y);
+    return page.locator('.canvas-host').evaluate((el) => (el as HTMLElement).style.cursor);
+  };
+  expect(await cursor(320, 300)).toBe('nwse-resize');
+  expect(await cursor(320, 250)).toBe('ew-resize');
+  expect(await cursor(260, 200)).toBe('ns-resize');
+  expect(await cursor(260, 250)).toBe('move');
+  expect(await cursor(260, 168)).toContain('url(');
+  expect(await cursor(500, 420)).toBe('default');
+});

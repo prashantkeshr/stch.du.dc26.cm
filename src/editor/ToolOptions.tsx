@@ -1,9 +1,9 @@
 // The active tool's settings sit on the canvas, so brushes and erasers are reachable on any screen.
 import { Eraser, Trash2 } from 'lucide-react';
-import { BRUSHES, type Brush } from '../model/stroke';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { toast } from '../ui/controls';
+import { BrushPicker } from './BrushPicker';
 import { SWATCHES } from './Overlays';
 
 function Range({ label, value, min, max, step = 1, show, onChange }: { label: string; value: number; min: number; max: number; step?: number; show?: string; onChange: (v: number) => void }) {
@@ -47,9 +47,7 @@ export function ToolOptions() {
       ) : (
         <>
           {tool === 'pencil' && (
-            <select aria-label="Nib" value={pen.brush} onChange={(e) => setPen({ brush: e.target.value as Brush })}>
-              {BRUSHES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
-            </select>
+            <BrushPicker value={pen.brush} onChange={(brush) => setPen({ brush })} />
           )}
           {tool === 'pencil' && (
             <div className="swatches" role="group" aria-label="Ink colour">
