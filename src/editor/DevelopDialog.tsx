@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { CONTROLS, develop, NEUTRAL, type Develop } from '../model/develop';
+import { useEditor } from '../store/editor';
+import { db } from '../storage/db';
+import { Dialog, fail, toast } from '../ui/controls';
+import { replacePicture } from './imageActions';
+
+async function load(assetId: string): Promise<HTMLImageElement> {
+  const row = await db.assets.get(assetId);
+  if (!row) throw new Error('The picture file is missing.');
+  const url = URL.createObjectURL(row.blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Draws the picture no larger than `limit` on its long side, developed. */
+function paint(canvas: HTMLCanvasElement, img: HTMLImageElement, limit: number, settings: Develop) {
+  const w = img.naturalWidth || 1024, h = img.naturalHeight || 1024;
+  const k = Math.min(1, limit / Math.max(w, h));
+  canvas.width = Math.max(1, Math.round(w * k));
+  canvas.height = Math.max(1, Math.round(h * k));
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  develop(data.data, canvas.width, canvas.height, settings);
+  ctx.putImageData(data, 0, 0);
+}
+
+export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const [settings, setSettings] = useState<Develop>(NEUTRAL);
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const view = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    load(useEditor.getState().page().objects[id].assetId!).then(setImg, (e) => { fail(e); onClose(); });
+  }, [id, onClose]);
+  useEffect(() => {
+    if (!img) return;
+    const frame = requestAnimationFrame(() => view.current && paint(view.current, img, 640, settings));
+    return () => cancelAnimationFrame(frame);
+  }, [img, settings]);
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const out = document.createElement('canvas');
+      paint(out, img!, 4096, settings);
+      const blob = await new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('The browser could not save the result.'))), 'image/png'));
+      if (await replacePicture(id, blob)) toast('Picture updated. Undo brings the old one back.');
+      onClose();
+    } catch (e) { fail(e); setBusy(false); }
+  };
+
+  return (
+    <Dialog title="Light, colour and detail" onClose={onClose} wide>
+      <canvas ref={view} className="develop-view" role="img" aria-label="Preview" />
+      <div className="develop-grid">
+        {CONTROLS.map(([key, name, min, max, step]) => (
+          <label className="slider" key={key}>
+            <span>{name} {settings[key]}</span>
+            <input type="range" aria-label={name} min={min} max={max} step={step} value={settings[key]} onChange={(e) => setSettings({ ...settings, [key]: Number(e.target.value) })} />
+          </label>
+        ))}
+      </div>
+      <div className="btn-row">
+        <button type="button" className="btn" onClick={() => setSettings(NEUTRAL)}>Reset</button>
+        <span className="spacer" />
+        <button type="button" className="btn primary" disabled={!img || busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply to picture'}</button>
+      </div>
+    </Dialog>
+  );
+}

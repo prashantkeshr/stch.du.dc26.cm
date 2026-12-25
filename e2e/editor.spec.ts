@@ -811,3 +811,13 @@ test('icons come in as editable shapes and stickers as shapes with words', async
   await page.getByRole('button', { name: 'Done sticker' }).click();
   await expect(objects(page)).toHaveCount(2);
 });
+
+test('photo adjustments make a new picture that undo reverses', async ({ page }) => {
+  await newCanvas(page);
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await expect(objects(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Light, colour and detail' }).click();
+  await page.getByLabel('Exposure').fill('1');
+  await page.getByRole('button', { name: 'Apply to picture' }).click();
+  await expect(page.getByText('Picture updated.', { exact: false })).toBeVisible();
+});

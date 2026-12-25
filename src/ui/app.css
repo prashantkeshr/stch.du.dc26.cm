@@ -397,3 +397,6 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; max-height: 46dvh; overflow-y: auto; }
 .icon-grid button { display: grid; place-items: center; height: 40px; padding: 0; background: none; border: 1px solid transparent; border-radius: 6px; }
 .icon-grid button:hover { border-color: var(--ink); background: var(--hover); }
+
+.develop-view { display: block; max-width: 100%; max-height: 40dvh; margin: 0 auto 10px; }
+.develop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 14px; margin-bottom: 10px; }

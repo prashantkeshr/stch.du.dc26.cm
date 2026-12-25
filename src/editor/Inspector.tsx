@@ -12,11 +12,12 @@ import type { Obj, TextStyle } from '../model/types';
 import { textHeight } from '../render/text';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ADJUSTMENTS, FILTERS, setCrop } from '../model/image';
 import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
+import { DevelopDialog } from './DevelopDialog';
 import { AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
@@ -341,10 +342,14 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   const [tolerance, setTolerance] = useState(12);
   const [busy, setBusy] = useState(false);
   const [retouch, setRetouch] = useState(false);
+  const [tuning, setTuning] = useState(false);
+  const closeTuning = useCallback(() => setTuning(false), []);
   return (
     <section>
       <h3>Image</h3>
       <button type="button" className="btn" onClick={() => setRetouch(true)}>Retouch and select</button>
+      <button type="button" className="btn" onClick={() => setTuning(true)}>Light, colour and detail</button>
+      {tuning && <DevelopDialog id={o.id} onClose={closeTuning} />}
       {retouch && <Retouch id={o.id} onClose={() => setRetouch(false)} />}
       {asset?.mime === 'image/svg+xml' && (
         <button type="button" className="btn" onClick={async () => {
