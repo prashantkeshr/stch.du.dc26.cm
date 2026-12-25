@@ -20,12 +20,12 @@ import { isMind } from '../model/mind';
 import { growMind, insertItem, insertInstance } from '../store/editor';
 import { deleteSelectedNode, finishPen, pen } from './vectorTools';
 import { parentOf } from './interaction';
-import { editLabel } from './interaction';
+import { editLabel, textDraft } from './interaction';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, Signature, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -369,6 +369,12 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     if (next) { s.commitDoc(() => next); toast('Restored the words you were typing.'); }
   }, []);
 
+  /** Opens a text box in the middle of the view with the writing pad under it. */
+  const writeByHand = () => {
+    const c = viewCenter();
+    useEditor.setState({ handwriting: true, editing: textDraft({ x: c.x - 130, y: c.y - 80 }), tool: 'select', selection: [] });
+  };
+
   const below = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: r.left, y: r.bottom + 6 };
@@ -409,6 +415,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       for (const item of group.items) add('Shapes', `Add ${item.name}`, () => insertItem(item, viewCenter()), undefined, group.title.toLowerCase());
     add('Insert', 'Icons and stickers', () => setIcons(true), '', 'symbol clipart badge');
     add('Tools', 'Check board', () => setChecking(true), '', 'spelling grammar layout fonts fit tips');
+    add('Insert', 'Handwrite into a text box', writeByHand, '', 'handwriting pen write stylus recognise');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
@@ -499,6 +506,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <div className="tool-group">
           <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />
           <IconButton icon={Shapes} label="Diagram shapes" active={dock === 'shapes'} onClick={() => toggleDock('shapes')} />
+          <IconButton icon={Signature} label="Handwrite into a text box" onClick={writeByHand} />
           <IconButton icon={Smile} label="Icons and stickers" onClick={() => setIcons(true)} />
           <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />
           <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
@@ -536,6 +544,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             {[...TOOLS.flat().map(([t, icon, label]) => ({ icon, label, run: () => useEditor.getState().setTool(t) })),
               { icon: ImagePlus, label: 'Import image', run: () => filePick.current?.click() },
               { icon: Shapes, label: 'Diagram shapes', run: () => toggleDock('shapes') },
+              { icon: Signature, label: 'Handwriting', run: writeByHand },
               { icon: Smile, label: 'Icons', run: () => setIcons(true) },
               { icon: Images, label: 'Media library', run: () => toggleDock('media') },
               { icon: LayersIcon, label: 'Layers', run: () => toggleDock('layers') },

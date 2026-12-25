@@ -19,6 +19,8 @@ import { columnEdges } from '../model/guides';
 import { nightPage, NIGHT_INK } from '../model/night';
 import { dropDraft, keepDraft } from '../model/draft';
 import { ToolOptions } from './ToolOptions';
+import { HandPad } from './HandPad';
+import { Signature } from 'lucide-react';
 import { handleCursor, toolCursor } from './cursors';
 import * as cmd from '../store/commands';
 import { applyShape, insertItem, useEditor } from '../store/editor';
@@ -405,7 +407,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
-    const onControl = (e: Event) => !!(e.target as Element).closest('button, input, select, a, label, .tool-options, .suggest, textarea, .badge, dialog, .pin-wrap, .votes, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
+    const onControl = (e: Event) => !!(e.target as Element).closest('.hand-pad, button, input, select, a, label, .tool-options, .suggest, textarea, .badge, dialog, .pin-wrap, .votes, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
     const down = (e: PointerEvent) => {
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
@@ -573,6 +575,17 @@ function TextArea() {
   const area = useRef<HTMLTextAreaElement>(null);
   const [selected, setSelected] = useState(false);
   const t = obj.text!;
+  const hand = useEditor((s) => s.handwriting);
+  /** Replaces the selected words, or adds at the cursor, as the keyboard would. */
+  const type = (insert: string, erase = 0) => {
+    const el = area.current!;
+    const from = Math.max(0, el.selectionStart - erase), to = el.selectionEnd;
+    const next = latest.current.slice(0, from) + insert + latest.current.slice(to);
+    setRuns(shiftRuns(latestRuns.current, latest.current, next));
+    latest.current = next;
+    setValue(next);
+    requestAnimationFrame(() => el.setSelectionRange(from + insert.length, from + insert.length));
+  };
   /** Styles the selected characters; with `toggle`, a second press takes the style off again. */
   const styleSelection = (change: RunStyle, toggle?: keyof RunStyle) => {
     const el = area.current!;
@@ -637,6 +650,26 @@ function TextArea() {
         <FontPicker label="Font for words" value="" onChange={(font) => { styleSelection({ font }); area.current?.focus(); }} />
       </div>
     )}
+    {hand ? (
+      <HandPad
+        onText={type}
+        onBackspace={() => type('', area.current!.selectionStart === area.current!.selectionEnd ? 1 : 0)}
+        onReplace={(old, by) => {
+          const at = latest.current.lastIndexOf(old);
+          if (at < 0) return;
+          const next = latest.current.slice(0, at) + by + latest.current.slice(at + old.length);
+          setRuns(shiftRuns(latestRuns.current, latest.current, next));
+          latest.current = next;
+          setValue(next);
+        }}
+        onClose={() => { useEditor.setState({ handwriting: false }); area.current?.focus(); }}
+      />
+    ) : (
+      <button type="button" className="btn hand-toggle" style={{ left: (inner.x - view.x) * view.zoom, top: (top - view.y + height) * view.zoom + 10 }}
+        onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); }} onClick={() => useEditor.setState({ handwriting: true })}>
+        <Signature size={14} aria-hidden /> Write by hand
+      </button>
+    )}
     <textarea
       ref={area}
       autoFocus
@@ -651,7 +684,7 @@ function TextArea() {
       onChange={(e) => { setRuns(shiftRuns(runs, value, e.target.value)); setValue(e.target.value); }}
       onSelect={(e) => setSelected(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)}
       // Using the style bar must not end the edit.
-      onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest('.run-bar')) finish(); }}
+      onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest('.run-bar, .hand-pad, .hand-toggle')) finish(); }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {

@@ -127,3 +127,11 @@ API key, editable vectors from raster media.
 - **Share** packs the whole board into the part of the link after `#`, which browsers do not send to any server. It offers a QR code (a lighter copy without pictures when the board is large) and an optional password. Anyone holding an unlocked link can open a copy.
 - Pencil brushes include pressure, calligraphy, tapered, pencil grain, crayon, airbrush and neon. Brush, thickness, strength and eraser size sit on the canvas while the tool is active.
 - In dark mode an unpainted page is charcoal graph paper (pure black and dots are choices under Canvas) and near-black ink is shown light; exports are unchanged.
+
+## Writing, pictures and checks
+
+- **Write by hand:** a writing pad under any text box (or the signature button in the tool rail) types what you write. Where the browser has its own handwriting recogniser it is used; otherwise a built-in reader handles printed letters and digits written with a small gap between them. It does not read joined-up writing, it only knows English letters, digits, hyphen and full stop, and correcting a word teaches it your shapes (stored on this device).
+- **Icons and stickers:** searchable icons arrive as editable shapes.
+- **Light, colour and detail:** exposure, tone curve, temperature, tint, sharpening, noise reduction and grain on any picture.
+- **Check board:** near-miss alignment, tiny or faint text, simple writing slips, font pairs and fitting text to a box.
+- **Presenting:** optional device frame, and a hover colour for clickable shapes.

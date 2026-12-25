@@ -843,3 +843,28 @@ test('check board finds a near miss and fixes it, and presenting offers a device
   await page.getByRole('button', { name: 'Device frame' }).click();
   await expect(page.locator('.player-frame.device')).toBeVisible();
 });
+
+test('handwriting on the pad becomes typed words in the text box', async ({ page }) => {
+  await newCanvas(page);
+  await page.getByRole('button', { name: 'Handwrite into a text box' }).click();
+  const pad = page.getByLabel('Write here');
+  const box = (await pad.boundingBox())!;
+  const stroke = async (points: [number, number][]) => {
+    await page.mouse.move(box.x + points[0][0], box.y + points[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of points.slice(1)) await page.mouse.move(box.x + x, box.y + y, { steps: 8 });
+    await page.mouse.up();
+  };
+  // H, then I
+  await stroke([[60, 40], [60, 130]]);
+  await stroke([[110, 40], [110, 130]]);
+  await stroke([[60, 85], [110, 85]]);
+  await stroke([[150, 40], [150, 130]]);
+  await expect(page.getByLabel('Text content')).toHaveValue('hi', { timeout: 5000 });
+  await page.getByRole('button', { name: 'Space' }).click();
+  await page.getByRole('button', { name: 'Delete letter' }).click();
+  await expect(page.getByLabel('Text content')).toHaveValue('hi');
+  await page.getByRole('button', { name: 'Close pad' }).click();
+  await page.keyboard.press('Escape');
+  await expect(objects(page)).toHaveCount(1);
+});

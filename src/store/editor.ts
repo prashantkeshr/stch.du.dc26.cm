@@ -59,6 +59,8 @@ interface State {
   pen: Pen;
   /** draft of the text object open in the on-canvas editor */
   editing: Obj | null;
+  /** the handwriting pad is open for the text being edited */
+  handwriting?: boolean;
   /** comment pin that is open */
   comment: string | null;
   voting: boolean;
