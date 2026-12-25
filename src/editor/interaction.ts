@@ -1,4 +1,7 @@
 import { cellAt } from '../model/table';
+import { fillAt } from '../model/bucket';
+import { toast } from '../ui/controls';
+import { mirrors } from '../model/symmetry';
 import { eraseStroke } from '../model/erase';
 import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
@@ -25,8 +28,8 @@ const UNIT: Record<string, Point> = {
 import { spacingSnap, type Mark } from '../model/spacing';
 export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
 /** Transient visuals drawn on the overlay canvas. */
-export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; angle: number | null; rubber: Point | null; draw: () => void } = {
-  marks: [], guides: [], marquee: null, lasso: [], hover: null, anchors: null, angle: null, rubber: null, draw: () => {},
+export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; angle: number | null; rubber: Point | null; laser: (Point & { t: number })[]; draw: () => void } = {
+  marks: [], guides: [], marquee: null, lasso: [], hover: null, anchors: null, angle: null, rubber: null, laser: [], draw: () => {},
 };
 
 /** How far the rotate handle stands above the selection, in screen pixels. */
@@ -437,7 +440,12 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
       points: list.map(([x, y, pr]) => [box.width ? (x - box.x) / box.width : 0, box.height ? (y - box.y) / box.height : 0, pr]),
     };
   };
-  const show = (list: number[][]) => s().preview(() => cmd.addObj(page, build(list)));
+  // Mirrored copies are ordinary strokes, so each can be edited on its own afterwards.
+  const mode = pen.symmetry ?? 'off';
+  const centre = pen.axis ?? { x: 0, y: 0 };
+  const twins = mirrors([[start.world.x, start.world.y, 0.5]], mode, centre).map(() => createObj('path', { ...base, id: undefined }).id);
+  const show = (list: number[][]) => s().preview(() => mirrors(list, mode, centre).reduce(
+    (next, copy, i) => cmd.addObj(next, { ...build(copy), id: twins[i] }), cmd.addObj(page, build(list))));
   show(pts);
   return {
     move: (p) => {
@@ -459,7 +467,7 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
       // Variable-width brushes need their samples; uniform ones can be thinned.
       show(brush === 'brush' || brush === 'calligraphy' ? pts : simplify(pts, 0.4 / view.zoom));
       s().end();
-      if (marker || pen.assist === 'off') return;
+      if (marker || pen.assist === 'off' || mode !== 'off') return;
       const found = recognizeStroke(base.id);
       if (!found) return;
       // Auto converts as a second step, so one Undo returns the hand-drawn stroke.
@@ -582,6 +590,17 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   }
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
   if (tool === 'eraser') return eraseDrag(p);
+  if (tool === 'bucket') {
+    const next = fillAt(page, p.world, s().pen.color);
+    if (next) s().commit(() => next);
+    else toast('Click inside a shape, or inside a drawing whose ends meet.');
+    return null;
+  }
+  if (tool === 'laser') {
+    const point = (at: Point) => { overlay.laser.push({ ...at, t: performance.now() }); overlay.draw(); };
+    point(p.world);
+    return { move: (q) => point(q.world), up: () => {} };
+  }
   if (tool === 'connector') return connectDrag(p);
   if (tool === 'pen') return penDown(p, parentOf);
   if (tool === 'select' && s().nodes) {

@@ -25,7 +25,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, Signature, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, Signature, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -55,7 +55,7 @@ import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
 
 const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['select', MousePointer2, 'Select', 'V'], ['lasso', Lasso, 'Lasso select', 'Q'], ['pan', Hand, 'Pan', 'H']],
-  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Object eraser', 'E']],
+  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Object eraser', 'E'], ['bucket', PaintBucket, 'Fill bucket', 'K'], ['laser', Pointer, 'Laser pointer', 'J']],
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];

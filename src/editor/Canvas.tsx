@@ -235,6 +235,44 @@ function paintOverlay(canvas: HTMLCanvasElement) {
       ctx.fillText(label, c.x, low + 17.5);
     }
   }
+  // Mirror lines, shown while drawing with symmetry on.
+  const { pen: ink } = useEditor.getState();
+  if (tool === 'pencil' && ink.symmetry && ink.symmetry !== 'off') {
+    const c = sc(ink.axis ?? { x: 0, y: 0 });
+    const spokes = ink.symmetry === 'x' ? [90] : ink.symmetry === 'y' ? [0] : ink.symmetry === 'both' ? [0, 90] : Array.from({ length: Number(ink.symmetry) }, (_, i) => (i * 180) / Number(ink.symmetry));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(194,24,75,.45)';
+    ctx.setLineDash([6, 6]);
+    for (const deg of spokes) {
+      const a = (deg * Math.PI) / 180, far = size.width + size.height;
+      ctx.beginPath();
+      ctx.moveTo(c.x - Math.cos(a) * far, c.y - Math.sin(a) * far);
+      ctx.lineTo(c.x + Math.cos(a) * far, c.y + Math.sin(a) * far);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // The laser trail fades away and is never saved.
+  const now = performance.now();
+  overlay.laser = overlay.laser.filter((p) => now - p.t < 900);
+  if (overlay.laser.length) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.shadowColor = '#ff2d55';
+    ctx.shadowBlur = 8;
+    overlay.laser.forEach((p, i) => {
+      if (!i || p.t - overlay.laser[i - 1].t > 200) return;
+      const a = sc(overlay.laser[i - 1]), b = sc(p), life = 1 - (now - p.t) / 900;
+      ctx.strokeStyle = `rgba(255,45,85,${life})`;
+      ctx.lineWidth = 2 + 3 * life;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    });
+    ctx.restore();
+    requestAnimationFrame(overlay.draw);
+  }
   if (tool === 'eraser' && overlay.rubber) {
     const p = sc(overlay.rubber);
     ctx.save();

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Symmetry } from '../model/symmetry';
 import { createDoc, createPage } from '../model/factory';
 import { topLevel, withDescendants } from '../model/tree';
 import type { Brush } from '../model/stroke';
@@ -28,11 +29,13 @@ import * as cmd from './commands';
 
 export type Tool =
   | 'select' | 'lasso' | 'pan' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
-  | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser';
+  | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser' | 'bucket' | 'laser';
 
 export interface View { x: number; y: number; zoom: number }
 export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black' }
-export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto' }
+export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto';
+  symmetry?: Symmetry; /** where the mirror lines cross */ axis?: { x: number; y: number };
+  saved?: { name: string; brush: Brush; color: string; width: number; opacity: number; smoothing: number }[] }
 /** A recognised shape waiting for the user to accept it. */
 export interface Suggestion { id: string; obj: Obj; name: string }
 

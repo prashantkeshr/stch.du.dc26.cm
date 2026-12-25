@@ -868,3 +868,21 @@ test('handwriting on the pad becomes typed words in the text box', async ({ page
   await page.keyboard.press('Escape');
   await expect(objects(page)).toHaveCount(1);
 });
+
+test('mirrored drawing makes two strokes, and the bucket colours a shape', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('p');
+  await page.getByLabel('Symmetry').selectOption('x');
+  await drag(page, [250, 120], [330, 180]);
+  await expect(objects(page)).toHaveCount(2);
+  await page.getByLabel('Symmetry').selectOption('off');
+  await page.keyboard.press('r');
+  await drag(page, [200, 300], [320, 380]);
+  await page.keyboard.press('k');
+  await page.getByRole('button', { name: 'Fill with #d64545' }).click();
+  const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.click(box.x + 260, box.y + 340);
+  await page.keyboard.press('j');
+  await drag(page, [420, 300], [500, 340]);
+  await expect(objects(page)).toHaveCount(3);
+});
