@@ -3,7 +3,7 @@ import { slides } from '../model/slides';
 import type { Box, Doc, Obj, Page } from '../model/types';
 import { toHtml } from './html';
 import { fitOnPaper, type Paper } from './paper';
-import { drawObj } from '../render/renderer';
+import { drawPaper, drawObj } from '../render/renderer';
 import { measurer } from '../render/text';
 import { blobToDataUrl, getImage, loadImage } from '../storage/assets';
 import { db } from '../storage/db';
@@ -47,6 +47,7 @@ export async function renderCanvas(t: Target, scale: number, background: string 
   const ctx = canvas.getContext('2d')!;
   if (background) { ctx.fillStyle = background; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   ctx.setTransform(k, 0, 0, k, -t.box.x * k, -t.box.y * k);
+  if (background) drawPaper(ctx, t.page, t.box);
   for (const id of t.ids) drawObj(ctx, t.page, id, { image: getImage });
   return canvas;
 }

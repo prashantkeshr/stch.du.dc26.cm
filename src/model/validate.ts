@@ -1,4 +1,5 @@
 import type { Pin } from './types';
+import { isPaper, isPattern } from './patterns';
 import { createObj, textStyle, uid } from './factory';
 import { OVERRIDABLE } from './components';
 import { SHAPE_DEFS } from './shapes';
@@ -99,6 +100,8 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (raw.highlight === true) o.highlight = true;
   if (typeof raw.shape === 'string' && Object.hasOwn(SHAPE_DEFS, raw.shape)) o.shape = raw.shape;
   if (isObj(raw.gradient)) o.gradient = cleanGradient(raw.gradient);
+  if (isObj(raw.pattern) && isPattern(raw.pattern.kind))
+    o.pattern = { kind: raw.pattern.kind, color: safeColor(raw.pattern.color, '#1c1d21') ?? '#1c1d21', scale: num(raw.pattern.scale, 1, 0.25, 8) };
   if (raw.component === true) o.component = true;
   if (typeof raw.instanceOf === 'string') o.instanceOf = raw.instanceOf;
   if (typeof raw.sourceId === 'string') o.sourceId = raw.sourceId;
@@ -204,6 +207,7 @@ function cleanPage(raw: Raw, index: number): Page {
     id: str(raw.id, uid(), 80),
     name: str(raw.name, `Page ${index + 1}`, 120),
     background: safeColor(raw.background, null),
+    ...(isPaper(raw.paper) ? { paper: raw.paper } : {}),
     objects,
     order: [...order, ...claim(orphans, null)],
     ...(Array.isArray(raw.guides) ? {

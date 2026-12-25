@@ -29,6 +29,7 @@ import { applyShape, bendTextOntoPath, maskSelection, detachInstance, editPath, 
 import { isMind } from '../model/mind';
 import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
 import { defaultGradient } from '../model/gradient';
+import { PAPER_STYLES, PATTERNS, type PaperKind, type PatternKind } from '../model/patterns';
 import { toPath } from '../model/path';
 import type { Gradient } from '../model/types';
 import type { Conn, Head } from '../model/types';
@@ -155,7 +156,7 @@ export function Inspector() {
         </section>
       )}
       {sel.filter((o) => !o.conn).length > 1 && <LayoutSection />}
-      {sel.every((o) => ['rect', 'ellipse', 'polygon', 'star', 'vector', 'frame'].includes(o.type)) && <GradientPanel o={first} ids={ids} />}
+      {sel.every((o) => ['rect', 'ellipse', 'polygon', 'star', 'vector', 'frame'].includes(o.type)) && <><GradientPanel o={first} ids={ids} /><PatternPanel o={first} ids={ids} /></>}
       {booleanOperands(page, ids) && (
         <section>
           <h3>Combine shapes</h3>
@@ -470,6 +471,29 @@ function ComponentPanel({ sel }: { sel: Obj[] }) {
   return <section><button type="button" className="btn" onClick={() => { if (!makeComponent()) toast('Those objects cannot become a component.'); }}>Create component</button></section>;
 }
 
+function PatternPanel({ o, ids }: { o: Obj; ids: string[] }) {
+  const p = o.pattern;
+  const set = (pattern: Obj['pattern']) => commit(ids, () => ({ pattern }));
+  return (
+    <section>
+      <h3>Pattern and texture</h3>
+      <label className="field">
+        <span>Marks</span>
+        <select aria-label="Pattern" value={p?.kind ?? ''} onChange={(e) => set(e.target.value ? { color: '#1c1d21', scale: 1, ...p, kind: e.target.value as PatternKind } : undefined)}>
+          <option value="">None</option>
+          {Object.entries(PATTERNS).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+        </select>
+      </label>
+      {p && (
+        <>
+          <ColorRow label="Mark colour" value={p.color} allowNone={false} onChange={(color) => color && set({ ...p, color })} />
+          <NumberField label="Size %" value={Math.round(p.scale * 100)} onChange={(v) => set({ ...p, scale: Math.min(8, Math.max(0.25, v / 100)) })} />
+        </>
+      )}
+    </section>
+  );
+}
+
 function GradientPanel({ o, ids }: { o: Obj; ids: string[] }) {
   const g = o.gradient;
   const set = (gradient: Gradient | undefined) => commit(ids, () => ({ gradient }));
@@ -535,6 +559,13 @@ function PagePanel() {
         <h3>{page.name}</h3>
         <ColorRow label="Background" value={page.background ?? PAPER} allowNone={false}
           onChange={(c) => useEditor.getState().commit((p) => ({ ...p, background: c }))} />
+        <label className="field">
+          <span>Paper</span>
+          <select aria-label="Paper style" value={page.paper ?? ''} onChange={(e) => useEditor.getState().commit((p) => ({ ...p, paper: (e.target.value || undefined) as PaperKind | undefined }))}>
+            <option value="">Plain</option>
+            {Object.entries(PAPER_STYLES).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+          </select>
+        </label>
         <p className="hint">{count} {count === 1 ? 'object' : 'objects'}</p>
       </section>
       {Object.values(page.objects).some((o) => o.conn) && <LayoutSection />}

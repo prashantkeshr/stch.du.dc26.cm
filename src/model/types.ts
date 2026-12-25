@@ -1,3 +1,5 @@
+import type { PaperKind, PatternKind } from './patterns';
+
 export const SCHEMA = 1;
 
 export type ObjType =
@@ -79,6 +81,8 @@ export interface Obj {
   highlight?: boolean;
   /** diagram outline drawn inside the box instead of the plain rectangle */
   shape?: string;
+  /** repeating marks drawn over the fill */
+  pattern?: { kind: PatternKind; color: string; scale: number };
   /** overrides fill when present */
   gradient?: Gradient;
   /** main component (group or frame) */
@@ -149,6 +153,8 @@ export interface Page {
   id: string;
   name: string;
   background: string | null;
+  /** ruling printed across the page */
+  paper?: PaperKind;
   /** lines pulled from the rulers */
   guides?: { axis: 'x' | 'y'; at: number }[];
   objects: Record<string, Obj>;

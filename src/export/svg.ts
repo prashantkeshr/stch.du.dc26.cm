@@ -4,6 +4,7 @@ import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
+import { PAPER_INK, PAPER_STYLES, patternSvg, PATTERNS } from '../model/patterns';
 import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong, outlineOf } from '../model/textpath';
 import { roughPath } from '../model/rough';
@@ -27,6 +28,8 @@ export interface SvgOptions {
   measure: (t: TextStyle) => Measure;
 }
 
+const isClosed = (o: Obj) => !!o.shape || ['rect', 'frame', 'ellipse', 'polygon', 'star', 'vector'].includes(o.type);
+
 export function toSvg(page: Page, opt: SvgOptions): string {
   const defs: string[] = [];
   const paint = (o: Obj, fill: boolean) => {
@@ -48,6 +51,13 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       value = `url(#${id})`;
     }
     return ` fill="${value}"${stroke}`;
+  };
+  /** The same outline again, filled with the repeating marks. */
+  const patterned = (o: Obj, markup: string) => {
+    if (!o.pattern || !PATTERNS[o.pattern.kind] || !isClosed(o)) return '';
+    const id = `x-${esc(o.id)}`;
+    defs.push(patternSvg(id, PATTERNS[o.pattern.kind], esc(o.pattern.color), o.pattern.scale, n(o.x), n(o.y)));
+    return markup.replace(/ (fill|stroke)(-[a-z]+)?="[^"]*"/g, '').replace(/\/>$/, ` fill="url(#${id})"/>`);
   };
   const rectAttrs = (o: Obj) =>
     `x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(o.height)}"` +
@@ -107,7 +117,11 @@ export function toSvg(page: Page, opt: SvgOptions): string {
     return `${solid}<path d="${roughPath(line, o.id)}"${paint(o, false)}/>${head}`;
   };
 
-  const shape = (o: Obj): string => (o.table ? tableSvg(o) : sketched(o) ?? plainShape(o));
+  const shape = (o: Obj): string => {
+    if (o.table) return tableSvg(o);
+    const plain = plainShape(o);
+    return (sketched(o) ?? plain) + patterned(o, plain);
+  };
 
   const plainShape = (o: Obj): string => {
     if (o.shape) return `<path d="${shapePath(o.shape, o.x, o.y, o.width, o.height)}"${paint(o, true)}/>`;
@@ -225,6 +239,11 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   if (opt.fontCss) defs.push(`<style>${opt.fontCss}</style>`);
   const body = opt.ids.map(node).join('');
   const bg = opt.background ? `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" fill="${esc(opt.background)}"/>` : '';
+  let ruling = '';
+  if (opt.background && page.paper && PAPER_STYLES[page.paper]) {
+    defs.push(patternSvg('paper', PAPER_STYLES[page.paper], PAPER_INK, 1));
+    ruling = `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" fill="url(#paper)"/>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(box.width)}" height="${n(box.height)}" viewBox="${n(box.x)} ${n(box.y)} ${n(box.width)} ${n(box.height)}">` +
-    `${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${bg}${body}</svg>`;
+    `${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${bg}${ruling}${body}</svg>`;
 }

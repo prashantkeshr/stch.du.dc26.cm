@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { center, corners } from '../model/geometry';
 import { boundsOf, hitTest } from '../model/tree';
 import type { Page, Point } from '../model/types';
-import { drawPage } from '../render/renderer';
+import { drawPaper, drawPage } from '../render/renderer';
 import { cssFont, LABEL_INK, labelBlocks, textHeight } from '../render/text';
 import { anchor, midpoint, SIDES } from '../model/connect';
 import { SHAPE_DEFS } from '../model/shapes';
@@ -74,6 +74,7 @@ function paintScene(canvas: HTMLCanvasElement) {
     }
   }
   ctx.setTransform(dpr * k, 0, 0, dpr * k, -view.x * dpr * k, -view.y * dpr * k);
+  drawPaper(ctx, page, { x: view.x, y: view.y, width: size.width / k, height: size.height / k });
   drawPage(ctx, dark ? nightPage(page) : page, {
     image: getImage,
     hidden: editing?.id,

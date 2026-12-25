@@ -4,6 +4,7 @@ import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
+import { canvasPattern, PAPER_INK, PAPER_STYLES, PATTERNS } from '../model/patterns';
 import { filterCss } from '../model/image';
 import { curvePoints, glyphsAlong, outlineOf } from '../model/textpath';
 import { detail, readable } from './detail';
@@ -166,6 +167,28 @@ function fillOf(ctx: CanvasRenderingContext2D, o: Obj): string | CanvasGradient 
   return paint;
 }
 
+/** Repeating marks over the fill, inside the given path or the current one. */
+function marks(ctx: CanvasRenderingContext2D, o: Obj, path?: Path2D, rule: CanvasFillRule = 'nonzero') {
+  if (!o.pattern || !PATTERNS[o.pattern.kind]) return;
+  const paint = canvasPattern(ctx, PATTERNS[o.pattern.kind], o.pattern.color, o.pattern.scale, o.x, o.y);
+  if (!paint) return;
+  ctx.fillStyle = paint;
+  if (path) ctx.fill(path, rule);
+  else ctx.fill(rule);
+}
+
+/** The page's ruling across the given area, in canvas units. */
+export function drawPaper(ctx: CanvasRenderingContext2D, page: Page, box: Box) {
+  const style = page.paper && PAPER_STYLES[page.paper];
+  const paint = style && canvasPattern(ctx, style, PAPER_INK, 1);
+  if (!paint) return;
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  ctx.fillStyle = paint;
+  ctx.fillRect(box.x, box.y, box.width, box.height);
+  ctx.restore();
+}
+
 /** The wobbly outline of a hand-drawn object, or null if it has a plain one. */
 function sketched(o: Obj, zoom: number | undefined): Path2D | null {
   if (!o.rough || o.shape || !o.stroke?.width || !detail(o, zoom)) return null;
@@ -218,6 +241,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     const path = new Path2D(o.shape ? shapePath(o.shape, o.x, o.y, o.width, o.height) : vectorPath(o));
     const paint = fillOf(ctx, o);
     if (paint) { ctx.fillStyle = paint; ctx.fill(path, o.shape ? 'nonzero' : 'evenodd'); }
+    marks(ctx, o, path, o.shape ? 'nonzero' : 'evenodd');
     if (o.stroke && o.stroke.width > 0) {
       ctx.shadowColor = 'transparent';
       ctx.strokeStyle = o.stroke.color;
@@ -299,6 +323,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   outline(ctx, o);
   const paint = o.type === 'image' ? null : fillOf(ctx, o);
   if (paint) { ctx.fillStyle = paint; ctx.fill(); }
+  if (o.type !== 'image') marks(ctx, o);
   if (s && s.width > 0) {
     ctx.shadowColor = 'transparent';
     ctx.strokeStyle = s.color;
