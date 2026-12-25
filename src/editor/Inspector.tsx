@@ -1,4 +1,6 @@
 import { Retouch } from './Retouch';
+import { SYMMETRIES, type Symmetry } from '../model/symmetry';
+import { viewCenter } from './Canvas';
 import { insertSvgShapes } from '../store/editor';
 import { db } from '../storage/db';
 import {
@@ -429,6 +431,26 @@ function PenPanel() {
               <span>Brush</span>
               <select value={pen.brush} onChange={(e) => set({ brush: e.target.value as typeof pen.brush })}>
                 {BRUSHES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Mirror</span>
+              <select aria-label="Symmetry" value={pen.symmetry ?? 'off'} onChange={(e) => set({ symmetry: e.target.value as Symmetry, axis: viewCenter() })}>
+                {SYMMETRIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>My brushes</span>
+              <select aria-label="Saved brushes" value="" onChange={(e) => {
+                const saved = pen.saved ?? [];
+                if (e.target.value === '+') set({ saved: [...saved, { name: `${pen.brush} ${pen.width}px ${saved.length + 1}`, brush: pen.brush, color: pen.color, width: pen.width, opacity: pen.opacity ?? 1, smoothing: pen.smoothing }].slice(-12) });
+                else if (e.target.value === '-') set({ saved: [] });
+                else if (e.target.value) { const { name: _, ...look } = saved[Number(e.target.value)]; set(look); }
+              }}>
+                <option value="">Choose or save</option>
+                {(pen.saved ?? []).map((b, i) => <option key={b.name} value={i}>{b.name}</option>)}
+                <option value="+">Save this brush</option>
+                {!!pen.saved?.length && <option value="-">Forget saved brushes</option>}
               </select>
             </label>
             <label className="field">
