@@ -3,7 +3,7 @@ import { SYMMETRIES, type Symmetry } from '../model/symmetry';
 import { viewCenter } from './Canvas';
 import { insertSvgShapes } from '../store/editor';
 import { db } from '../storage/db';
-import {
+import { AlignJustify,
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, AlignLeft, AlignCenter, AlignRight,
   FlipHorizontal2, FlipVertical2, Italic, Underline, Ban, Pipette,
@@ -22,6 +22,8 @@ import { SWATCHES } from './Overlays';
 import { DevelopDialog } from './DevelopDialog';
 import { fillWithPicture, replacePicture } from './imageActions';
 import { ColourPanel } from './ColourPanel';
+import { ShapeExtras } from './ShapeExtras';
+import { curvePreset, flipObjects, type CurveName } from '../model/design';
 import { ScanDialog } from './ScanDialog';
 import { FramePanel, AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
@@ -132,6 +134,8 @@ export function Inspector() {
   };
   const own = sel.length === 1 && first.type !== 'group' ? first : box;
   const linear = all(['line', 'arrow', 'path', 'connector']);
+  const locked = sel.every((o) => o.meta?.lockRatio === true);
+  const flip = (axis: 'x' | 'y') => useEditor.getState().commit((p) => flipObjects(p, ids, axis));
   const hasPaint = !sel.some((o) => o.type === 'group');
 
   return (
@@ -141,13 +145,20 @@ export function Inspector() {
         <div className="grid-2">
           <NumberField label="X" value={own.x} onChange={(x) => setBox({ x })} />
           <NumberField label="Y" value={own.y} onChange={(y) => setBox({ y })} />
-          <NumberField label="W" value={own.width} min={1} onChange={(width) => setBox({ width })} />
-          <NumberField label="H" value={own.height} min={1} onChange={(height) => setBox({ height })} />
+          <NumberField label="W" value={own.width} min={1} onChange={(width) => setBox(locked ? { width, height: (own.height * width) / own.width } : { width })} />
+          <NumberField label="H" value={own.height} min={1} onChange={(height) => setBox(locked ? { height, width: (own.width * height) / own.height } : { height })} />
           {sel.length === 1 && first.type !== 'group' && (
             <NumberField label="Angle" suffix="°" value={first.rotation} onChange={(rotation) => commit(ids, () => ({ rotation: ((rotation % 360) + 360) % 360 }))} />
           )}
           <NumberField label="Opacity" suffix="%" min={0} max={100} step={5} value={first.opacity * 100} onChange={(v) => commit(ids, () => ({ opacity: v / 100 }))} />
         </div>
+        <label className="check"><input type="checkbox" checked={locked} onChange={(e) => commit(ids, (o) => ({ meta: { ...o.meta, lockRatio: e.target.checked || undefined } }))} />Lock proportions</label>
+        {!all(['image']) && (
+          <div className="btn-row">
+            <button type="button" className="btn" onClick={() => flip('x')}>Flip sideways</button>
+            <button type="button" className="btn" onClick={() => flip('y')}>Flip upside down</button>
+          </div>
+        )}
       </section>
 
       <section>
@@ -287,6 +298,7 @@ export function Inspector() {
           </label>
         </section>
       )}
+      {hasPaint && !linear && !all(['text']) && !all(['image']) && <ShapeExtras key={ids.join()} sel={sel} />}
     </div>
   );
 }
@@ -319,6 +331,7 @@ function TextPanel({ sel, label }: { sel: Obj[]; label?: boolean }) {
         <IconButton icon={AlignLeft} label="Align text left" active={t.align === 'left'} onClick={() => set({ align: 'left' })} />
         <IconButton icon={AlignCenter} label="Align text centre" active={t.align === 'center'} onClick={() => set({ align: 'center' })} />
         <IconButton icon={AlignRight} label="Align text right" active={t.align === 'right'} onClick={() => set({ align: 'right' })} />
+        <IconButton icon={AlignJustify} label="Justify text" active={t.align === 'justify'} onClick={() => set({ align: 'justify' })} />
         <IconButton icon={Italic} label="Italic" active={t.italic} onClick={() => set({ italic: !t.italic })} />
         <IconButton icon={Underline} label="Underline" active={t.underline} onClick={() => set({ underline: !t.underline })} />
       </div>
@@ -330,6 +343,26 @@ function TextPanel({ sel, label }: { sel: Obj[]; label?: boolean }) {
           <option value="number">Numbered</option>
         </select>
       </label>
+      {sel.every((o) => o.type === 'text') && (
+        <>
+          <label className="field"><span>Up and down</span>
+            <select aria-label="Vertical alignment" value={t.valign ?? ''} onChange={(e) => commit(ids, (o) => ({ text: { ...o.text!, valign: (e.target.value || undefined) as 'middle' } }))}>
+              <option value="">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option>
+            </select>
+          </label>
+          <label className="field"><span>Curve</span>
+            <select aria-label="Curved text" value="" onChange={(e) => {
+              const curve = curvePreset(e.target.value as CurveName);
+              commit(ids, (o) => ({ curve, height: curve ? Math.max(o.height, o.width * 0.4) : textHeight(o.text!, o.width) }));
+            }}>
+              <option value="" disabled>Choose a shape</option><option value="straight">Straight</option><option value="arch">Arch</option><option value="smile">Smile</option><option value="wave">Wave</option><option value="circle">Circle</option>
+            </select>
+          </label>
+          <ColorRow label="Outline" value={t.outline?.color ?? null} onChange={(c) => set({ outline: c ? { width: t.outline?.width ?? 2, color: c } : undefined })} />
+          {t.outline && <NumberField label="Outline width" min={0} max={50} value={t.outline.width} onChange={(width) => set({ outline: { ...t.outline!, width } })} />}
+          <ColorRow label="Glow" value={t.glow ?? null} onChange={(c) => set({ glow: c ?? undefined })} />
+        </>
+      )}
       {label && <ColorRow label="Text colour" value={t.color ?? '#1c1d21'} allowNone={false} onChange={(c) => c && set({ color: c })} />}
     </section>
   );
@@ -590,11 +623,12 @@ function GradientPanel({ o, ids }: { o: Obj; ids: string[] }) {
           <option value="none">Solid</option>
           <option value="linear">Linear gradient</option>
           <option value="radial">Radial gradient</option>
+          <option value="conic">Angular gradient</option>
         </select>
       </label>
       {g && (
         <>
-          {g.type === 'linear' && <NumberField label="Angle °" value={g.angle} onChange={(angle) => set({ ...g, angle })} />}
+          {g.type !== 'radial' && <NumberField label="Angle °" value={g.angle} onChange={(angle) => set({ ...g, angle })} />}
           {g.stops.map((s, i) => (
             <div key={i}>
               <ColorRow label={`Stop ${i + 1}`} value={s.color} allowNone={false} onChange={(color) => color && stop(i, { color })} />

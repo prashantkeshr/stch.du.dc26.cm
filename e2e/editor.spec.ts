@@ -817,6 +817,7 @@ test('photo adjustments make a new picture that undo reverses', async ({ page })
   await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
   await expect(objects(page)).toHaveCount(1);
   await page.getByRole('button', { name: 'Light, colour and detail' }).click();
+  await page.getByRole('tab', { name: 'Light and detail' }).click();
   await page.getByLabel('Exposure').fill('1');
   await page.getByRole('button', { name: 'Apply to picture' }).click();
   await expect(page.getByText('Picture updated.', { exact: false })).toBeVisible();
@@ -1092,6 +1093,7 @@ test('picture tools: trace, smudge and blur, levels and histogram', async ({ pag
   await page.locator('.layer').filter({ hasNotText: 'Traced' }).click();
   await page.getByRole('button', { name: /Light, colour/ }).click();
   await expect(page.getByRole('img', { name: 'Histogram' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Light and detail' }).click();
   await page.getByLabel('Vignette').fill('60');
   await page.getByRole('button', { name: 'Apply to picture' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

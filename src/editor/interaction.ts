@@ -288,7 +288,7 @@ function handleDrag(handle: Handle, start: Ptr): Drag {
       }
       let w = u.x === 0.5 ? box.width : (q.x - anchor.x) * (u.x === 1 ? 1 : -1);
       let h = u.y === 0.5 ? box.height : (q.y - anchor.y) * (u.y === 1 ? 1 : -1);
-      const locked = p.shift || single?.type === 'image';
+      const locked = p.shift || single?.type === 'image' || single?.meta?.lockRatio === true;
       if (locked && u.x !== 0.5 && u.y !== 0.5 && box.width && box.height) {
         const k = Math.max(Math.abs(w) / box.width, Math.abs(h) / box.height);
         w = Math.sign(w || 1) * box.width * k;

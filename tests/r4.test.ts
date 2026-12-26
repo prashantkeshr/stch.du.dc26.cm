@@ -131,7 +131,7 @@ describe('gradients', () => {
   });
   it('is validated on load', () => {
     const doc = createDoc();
-    doc.pages[0] = page(rect('r', 0, 0, 10, 10, { gradient: { type: 'conic' as never, angle: 45, stops: [{ at: 2, color: 'url(x)' }, { at: 0, color: '#fff' }] } }));
+    doc.pages[0] = page(rect('r', 0, 0, 10, 10, { gradient: { type: 'spiral' as never, angle: 45, stops: [{ at: 2, color: 'url(x)' }, { at: 0, color: '#fff' }] } }));
     const g = validateDoc(JSON.parse(JSON.stringify(doc))).pages[0].objects.r.gradient!;
     expect(g.type).toBe('linear');
     expect(g.stops.every((s) => s.at >= 0 && s.at <= 1 && s.color.startsWith('#'))).toBe(true);

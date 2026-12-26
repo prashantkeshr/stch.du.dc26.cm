@@ -47,7 +47,7 @@ function cleanGradient(g: Raw): Gradient {
     .map((s) => ({ at: Math.min(1, Math.max(0, num(s.at, 0))), color: safeColor(s.color, null) ?? '#000000' }))
     .sort((a, b) => a.at - b.at);
   while (stops.length < 2) stops.push({ at: stops.length, color: '#000000' });
-  return { type: oneOf<Gradient['type']>(g.type, ['linear', 'radial'], 'linear'), angle: num(g.angle, 0), stops };
+  return { type: oneOf<Gradient['type']>(g.type, ['linear', 'radial', 'conic'], 'linear'), angle: num(g.angle, 0), stops };
 }
 
 function cleanPaths(raw: unknown): SubPath[] {
@@ -92,6 +92,12 @@ function cleanObj(raw: Raw, id: string): Obj {
   };
   if (!known) return o;
   if (raw.radius !== undefined) o.radius = num(raw.radius, 0, 0);
+  if (Array.isArray(raw.corners) && raw.corners.length === 4) o.corners = raw.corners.map((c: unknown) => num(c, 0, 0, 100000)) as Obj['corners'];
+  if (raw.innerShadow === true) o.innerShadow = true;
+  if (safeColor(raw.fill2, null)) o.fill2 = safeColor(raw.fill2, null)!;
+  if (isObj(raw.stroke2))
+    o.stroke2 = { color: safeColor(raw.stroke2.color, '#1c1d21') ?? '#1c1d21', width: num(raw.stroke2.width, 1, 0, 500), dash: oneOf(raw.stroke2.dash, ['solid', 'dashed', 'dotted'], 'solid') };
+  if (o.stroke && isObj(raw.stroke) && (raw.stroke.align === 'inside' || raw.stroke.align === 'outside')) o.stroke.align = raw.stroke.align;
   if (raw.shadow === true) o.shadow = true;
   if (o.sides !== undefined) o.sides = Math.round(num(raw.sides, o.sides, 3, 64));
   if (Array.isArray(raw.points))
@@ -118,7 +124,10 @@ function cleanObj(raw: Raw, id: string): Obj {
       weight: num(t.weight, 400, 100, 900),
       italic: t.italic === true,
       underline: t.underline === true,
-      align: oneOf<'left' | 'center' | 'right'>(t.align, ['left', 'center', 'right'], 'left'),
+      align: oneOf<'left' | 'center' | 'right' | 'justify'>(t.align, ['left', 'center', 'right', 'justify'], 'left'),
+      ...(t.valign === 'middle' || t.valign === 'bottom' ? { valign: t.valign as 'middle' | 'bottom' } : {}),
+      ...(isObj(t.outline) && safeColor(t.outline.color, null) ? { outline: { color: safeColor(t.outline.color, null)!, width: num(t.outline.width, 1, 0, 50) } } : {}),
+      ...(safeColor(t.glow, null) ? { glow: safeColor(t.glow, null)! } : {}),
       lineHeight: num(t.lineHeight, 1.3, 0.5, 5),
       letterSpacing: num(t.letterSpacing, 0, -20, 200),
       list: oneOf<'none' | 'bullet' | 'number'>(t.list, ['none', 'bullet', 'number'], 'none'),
@@ -135,6 +144,7 @@ function cleanObj(raw: Raw, id: string): Obj {
       ...(safeColor(r.bg, null) ? { bg: safeColor(r.bg, null)! } : {}),
       ...(typeof r.link === 'string' && /^(https?:|mailto:)/i.test(r.link) ? { link: r.link.slice(0, 500) } : {}),
       ...(r.script === 'sup' || r.script === 'sub' ? { script: r.script as 'sup' | 'sub' } : {}),
+      ...(typeof r.scale === 'number' ? { scale: num(r.scale, 1, 0.5, 3) } : {}),
       ...(typeof r.font === 'string' ? { font: family(str(r.font, '', 80)) } : {}),
     })).filter((r) => r.to > r.from);
     if (runs.length) o.text.runs = runs;

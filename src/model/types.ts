@@ -10,9 +10,11 @@ export interface Stroke {
   color: string;
   width: number;
   dash: 'solid' | 'dashed' | 'dotted';
+  /** where the line sits on the edge; the middle when unset */
+  align?: 'inside' | 'outside';
 }
 
-export interface RunStyle { weight?: number; italic?: boolean; underline?: boolean; color?: string; font?: string; bg?: string; link?: string; script?: 'sup' | 'sub' }
+export interface RunStyle { weight?: number; italic?: boolean; underline?: boolean; color?: string; font?: string; bg?: string; link?: string; script?: 'sup' | 'sub'; /** size relative to the rest of the box */ scale?: number }
 export interface Run extends RunStyle { from: number; to: number }
 
 export interface TextStyle {
@@ -22,7 +24,11 @@ export interface TextStyle {
   weight: number;
   italic: boolean;
   underline: boolean;
-  align: 'left' | 'center' | 'right';
+  align: 'left' | 'center' | 'right' | 'justify';
+  /** text boxes only */
+  valign?: 'middle' | 'bottom';
+  outline?: { color: string; width: number };
+  glow?: string;
   lineHeight: number;
   letterSpacing: number;
   list: 'none' | 'bullet' | 'number';
@@ -55,7 +61,7 @@ export interface TextToken extends TypeValues { id: string; name: string }
 export interface SpaceToken { id: string; name: string; value: number }
 export interface Token { id: string; name: string; color: string; /** value used when the drawing is switched to dark */ dark?: string }
 
-export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
+export interface Gradient { type: 'linear' | 'radial' | 'conic'; angle: number; stops: { at: number; color: string }[] }
 
 export interface Obj {
   id: string;
@@ -73,7 +79,14 @@ export interface Obj {
   fill: string | null;
   stroke: Stroke | null;
   radius?: number;
+  /** rect only: top left, top right, bottom right, bottom left */
+  corners?: [number, number, number, number];
   shadow?: boolean;
+  innerShadow?: boolean;
+  /** a second colour over the fill */
+  fill2?: string;
+  /** a second line showing outside the first */
+  stroke2?: Stroke;
   /** polygon sides or star points */
   sides?: number;
   /** line, arrow, path: [u, v, pressure] normalised to the box */

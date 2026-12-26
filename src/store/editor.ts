@@ -33,7 +33,7 @@ export type Tool =
   | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser' | 'bucket' | 'laser';
 
 export interface View { x: number; y: number; zoom: number }
-export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean; /** shapes as thin lines only */ outline?: boolean; /** as it will look at one pixel per unit */ pixels?: boolean }
 export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto';
   nib?: import('../model/nib').Nib;
   symmetry?: Symmetry; /** where the mirror lines cross */ axis?: { x: number; y: number };

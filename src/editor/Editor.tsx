@@ -12,6 +12,7 @@ import { CustomiseDialog } from './CustomiseDialog';
 import { cutWithLine, exportMyShapes, importShapes, readAloud, traceSelected, voiceType } from './shapeActions';
 import { HelpDialog } from './HelpDialog';
 import { ToolHint } from './ToolHint';
+import { flipObjects, sameAs } from '../model/design';
 import { MakeDialog } from './MakeDialog';
 import { FindDialog } from './FindDialog';
 import { MotionDialog } from './MotionDialog';
@@ -39,9 +40,9 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Blocks, Replace, Clapperboard, Mic, Volume2, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, type LucideIcon,
+  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, FlipHorizontal2, FlipVertical2, type LucideIcon,
 } from 'lucide-react';
-import { createObj, uid } from '../model/factory';
+import { textStyle, createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
 import { selectionBounds } from '../model/tree';
 import { validateDoc } from '../model/validate';
@@ -504,7 +505,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('File', 'All projects', () => void flush(true).then(onExit), undefined, 'dashboard home close');
     add('View', 'Zoom to fit', () => fitAll(), 'Shift+1');
     add('View', 'Zoom to 100%', () => zoomTo(1), `${mod}0`, 'actual size');
-    for (const [key, label] of [['grid', 'grid'], ['snap', 'snapping'], ['rulers', 'rulers'], ['minimap', 'minimap']] as const)
+    for (const [key, label] of [['grid', 'grid'], ['snap', 'snapping'], ['rulers', 'rulers'], ['minimap', 'minimap'], ['outline', 'outline view'], ['pixels', 'pixel preview']] as const)
       add('View', `${s.prefs[key] ? 'Turn off' : 'Turn on'} ${label}`, () => useEditor.getState().setPrefs({ [key]: !s.prefs[key] }), undefined, 'toggle show hide');
     add('View', 'Layers panel', () => setDock('layers'));
     add('View', 'Diagram shapes panel', () => setDock('shapes'), undefined, 'library flowchart uml');
@@ -793,6 +794,22 @@ function Announcer() {
   return <div className="sr-only announcer" aria-live="polite">{text}</div>;
 }
 
+const REACTIONS = [['👍', 'thumbs up'], ['❤️', 'heart'], ['🎉', 'celebrate'], ['❓', 'question'], ['✅', 'done']] as const;
+
+const flipSelection = (axis: 'x' | 'y') => { const s = useEditor.getState(); s.commit((p) => flipObjects(p, s.selection, axis)); };
+function selectSame(what: 'colour' | 'type') {
+  const s = useEditor.getState();
+  s.setTool('select');
+  s.select(sameAs(s.page(), s.selection[0], what));
+}
+/** Sticks a small mark on the top corner of each selected object. */
+function react(mark: string) {
+  const s = useEditor.getState();
+  const made = s.selection.map((id) => s.page().objects[id]).filter(Boolean)
+    .map((o) => createObj('text', { name: 'Reaction', x: o.x + o.width - 16, y: o.y - 18, width: 40, height: 34, text: textStyle({ content: mark, size: 24 }) }));
+  s.commit((p) => made.reduce((page, o) => cmd.addObj(page, o), p));
+}
+
 function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: () => void; onCopy: () => void; onExport: () => void }) {
   const selection = useEditor((s) => s.selection);
   const page = useEditor((s) => s.page());
@@ -805,6 +822,13 @@ function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: ()
           <Item icon={Copy} label="Copy" keys={`${mod}C`} onClick={onCopy} />
           <Item icon={CopyPlus} label="Duplicate" keys={`${mod}D`} onClick={duplicateSelection} />
           <Item icon={Trash2} label="Delete" keys="Del" onClick={deleteSelection} />
+          <Item icon={FlipHorizontal2} label="Flip sideways" onClick={() => flipSelection('x')} />
+          <Item icon={FlipVertical2} label="Flip upside down" onClick={() => flipSelection('y')} />
+          <Item icon={Palette} label="Select same colour" onClick={() => selectSame('colour')} />
+          <Item icon={Shapes} label="Select same type" onClick={() => selectSame('type')} />
+          <div className="react-row" role="group" aria-label="Add a reaction">
+            {REACTIONS.map(([mark, name]) => <button key={name} type="button" role="menuitem" aria-label={`React: ${name}`} title={name} onClick={() => react(mark)}>{mark}</button>)}
+          </div>
           <Item icon={Paintbrush} label="Copy style" keys={`${mod}Alt+C`} onClick={copyStyle} />
           <Item icon={PaintRoller} label="Paste style" keys={`${mod}Alt+V`} disabled={!hasCopiedStyle()} onClick={applyCopiedStyle} />
           <hr />

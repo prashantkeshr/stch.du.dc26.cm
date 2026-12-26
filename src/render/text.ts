@@ -52,9 +52,9 @@ export function linePieces(t: TextStyle, line: Line): { text: string; style: Tex
   const mark = line.text.slice(0, line.prefix);
   return [
     ...(mark ? [{ text: mark, style: t }] : []),
-    ...segments(line.text.slice(line.prefix), line.from, t.runs).map(({ text, color, bg, link, script, ...run }) => ({
+    ...segments(line.text.slice(line.prefix), line.from, t.runs).map(({ text, color, bg, link, script, scale, ...run }) => ({
       text, color, bg, link, script,
-      style: { ...t, ...run, ...(script ? { size: t.size * 0.65 } : {}), ...(link ? { underline: true } : {}) },
+      style: { ...t, ...run, ...(script || scale ? { size: t.size * (script ? 0.65 : 1) * (scale ?? 1) } : {}), ...(link ? { underline: true } : {}) },
     })),
   ];
 }
@@ -121,3 +121,14 @@ export function labelBlocks(o: Labelled, measure?: Measure): { blocks: LabelBloc
   const y = mode === 'top' ? o.y + Math.max(2, (Math.min(40, o.height) - h) / 2) : inner.y + Math.max(0, (inner.height - h) / 2);
   return { blocks: [{ style: t, x: inner.x, y, width: inner.width }], rules: [], height: h + 24 };
 }
+
+/** Extra space per gap that stretches a justified line to the box; 0 for the last line of a paragraph. */
+export function justifySpace(t: TextStyle, lines: Line[], i: number, width: number, used: number): number {
+  const line = lines[i], next = lines[i + 1];
+  if (t.align !== 'justify' || !next || t.content.slice(line.from, next.from).includes('\n')) return 0;
+  const gaps = line.text.length - line.text.replaceAll(' ', '').length;
+  return gaps ? Math.max(0, (width - used) / gaps) : 0;
+}
+
+/** How far down a text box's words start. */
+export const valignOffset = (t: TextStyle, height: number, used: number) => (t.valign ? Math.max(0, height - used) * (t.valign === 'middle' ? 0.5 : 1) : 0);

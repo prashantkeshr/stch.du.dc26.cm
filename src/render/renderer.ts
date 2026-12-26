@@ -12,8 +12,8 @@ import { detail, readable } from './detail';
 import { roughPath } from '../model/rough';
 import { cellBoxes } from '../model/table';
 import { boundsOf } from '../model/tree';
-import type { Box, Obj, Page, TextStyle } from '../model/types';
-import { cssFont, LABEL_INK, labelBlocks, columnWidth, placeLines, linePieces, textHeight } from './text';
+import type { Stroke, Box, Obj, Page, TextStyle } from '../model/types';
+import { cssFont, LABEL_INK, labelBlocks, columnWidth, placeLines, linePieces, textHeight, justifySpace, valignOffset } from './text';
 
 export interface RenderEnv {
   image(assetId: string): CanvasImageSource | null;
@@ -23,6 +23,8 @@ export interface RenderEnv {
   clip?: Box | null;
   /** editor canvas only: allows fine detail to be skipped when zoomed far out */
   zoom?: number;
+  /** shapes as thin lines, to see what is really there */
+  outline?: boolean;
 }
 
 const dash = (kind: string, w: number) => (kind === 'dashed' ? [w * 4, w * 3] : kind === 'dotted' ? [0.01, w * 2.5] : []);
@@ -35,8 +37,55 @@ function outline(ctx: CanvasRenderingContext2D, o: Obj) {
     shapeVertices(o).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.closePath();
   } else {
-    ctx.roundRect(o.x, o.y, o.width, o.height, Math.min(o.radius ?? 0, o.width / 2, o.height / 2));
+    ctx.roundRect(o.x, o.y, o.width, o.height, radii(o));
   }
+}
+
+const radii = (o: Obj) => (o.corners ?? [o.radius ?? 0]).map((r) => Math.min(r, o.width / 2, o.height / 2));
+
+/** A diagram shape's outline, mirrored if it was flipped. */
+function named(o: Obj): Path2D {
+  const path = new Path2D(shapePath(o.shape!, o.x, o.y, o.width, o.height));
+  if (!o.flipX && !o.flipY) return path;
+  const c = center(o), out = new Path2D();
+  out.addPath(path, new DOMMatrix().translate(c.x, c.y).scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1).translate(-c.x, -c.y));
+  return out;
+}
+
+/** Second fill, inner shadow and the lines around an already filled outline. */
+function finish(ctx: CanvasRenderingContext2D, o: Obj, path: Path2D, rule: CanvasFillRule, wobbly: Path2D | null) {
+  if (o.fill2) { ctx.shadowColor = 'transparent'; ctx.fillStyle = o.fill2; ctx.fill(path, rule); }
+  const around = () => { const p = new Path2D(); p.rect(o.x - 4000, o.y - 4000, o.width + 8000, o.height + 8000); p.addPath(path); return p; };
+  if (o.innerShadow) {
+    ctx.save();
+    ctx.clip(path, rule);
+    ctx.shadowColor = 'rgba(16,18,30,.45)';
+    ctx.shadowBlur = 14 * ctx.getTransform().a;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4 * ctx.getTransform().a;
+    ctx.fillStyle = '#000';
+    ctx.fill(around(), 'evenodd');
+    ctx.restore();
+  }
+  const line = (s: Stroke, width: number, place: Stroke['align'], shape: Path2D) => {
+    ctx.save();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = place ? width * 2 : width;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash(dash(s.dash, s.width));
+    if (place) ctx.clip(place === 'inside' ? path : around(), place === 'inside' ? rule : 'evenodd');
+    ctx.stroke(shape);
+    ctx.restore();
+  };
+  const s = o.stroke && o.stroke.width > 0 ? o.stroke : null;
+  if (o.stroke2?.width) {
+    // Drawn only outside, beyond the first line.
+    const past = !s ? 0 : s.align === 'outside' ? s.width : s.align === 'inside' ? 0 : s.width / 2;
+    line(o.stroke2, o.stroke2.width + past, 'outside', path);
+  }
+  if (s) line(s, s.width, s.align, wobbly ?? path);
 }
 
 /** Smooth quadratic path through the midpoints of a stroke. */
@@ -70,13 +119,18 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${t.letterSpacing}px`;
   const measure = (s: string) => ctx.measureText(s).width;
   const lh = t.size * t.lineHeight, cw = columnWidth(t, width);
-  placeLines(t, width, measure).forEach((line) => {
+  const placed = placeLines(t, width, measure);
+  const effects = t.outline || t.glow;
+  placed.forEach((line, at) => {
     const pieces = linePieces(t, line).map((p) => {
       ctx.font = cssFont(p.style);
       return { ...p, width: measure(p.text) };
     });
     const w = pieces.reduce((s, p) => s + p.width, 0);
-    let x = line.left + (t.align === 'left' ? x0 : t.align === 'center' ? x0 + (cw - w) / 2 : x0 + cw - w);
+    // Word spacing is missing in some browsers, where justified text stays ragged.
+    const extra = 'wordSpacing' in ctx ? justifySpace(t, placed, at, cw, w) : 0;
+    let x = line.left + (t.align === 'center' ? x0 + (cw - w) / 2 : t.align === 'right' ? x0 + cw - w : x0);
+    if ('wordSpacing' in ctx) ctx.wordSpacing = `${extra}px`;
     const y = y0 + line.top + lh / 2;
     for (const p of pieces) {
       const dy = p.script === 'sup' ? -t.size * 0.3 : p.script === 'sub' ? t.size * 0.25 : 0;
@@ -86,12 +140,19 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
         ctx.fillRect(x, y - t.size * 0.6, p.width, t.size * 1.2);
       }
       ctx.fillStyle = p.color ?? (p.link ? '#2f4fe0' : color);
+      if (effects) {
+        ctx.save();
+        if (t.glow) { ctx.shadowColor = t.glow; ctx.shadowBlur = Math.max(6, t.size / 2) * ctx.getTransform().a; ctx.shadowOffsetX = ctx.shadowOffsetY = 0; ctx.fillText(p.text, x, y + dy); }
+        if (t.outline?.width) { ctx.strokeStyle = t.outline.color; ctx.lineWidth = t.outline.width * 2; ctx.lineJoin = 'round'; ctx.strokeText(p.text, x, y + dy); }
+        ctx.restore();
+      }
       ctx.fillText(p.text, x, y + dy);
       if (p.style.underline) ctx.fillRect(x, y + dy + p.style.size * 0.45, p.width, Math.max(1, t.size / 16));
-      x += p.width;
+      x += p.width + extra * (p.text.length - p.text.replaceAll(' ', '').length);
     }
     ctx.font = cssFont(t);
   });
+  if ('wordSpacing' in ctx) ctx.wordSpacing = '0px';
 }
 
 function drawCurved(ctx: CanvasRenderingContext2D, o: Obj) {
@@ -162,7 +223,9 @@ function fillOf(ctx: CanvasRenderingContext2D, o: Obj): string | CanvasGradient 
   const g = o.gradient;
   if (!g) return o.fill;
   let paint: CanvasGradient;
-  if (g.type === 'radial') {
+  if (g.type === 'conic') {
+    paint = ctx.createConicGradient((g.angle * Math.PI) / 180, o.x + o.width / 2, o.y + o.height / 2);
+  } else if (g.type === 'radial') {
     const x = o.x + o.width / 2, y = o.y + o.height / 2;
     paint = ctx.createRadialGradient(x, y, 0, x, y, radialRadius(o));
   } else {
@@ -239,24 +302,16 @@ function drawTable(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
 function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   if (o.type === 'text') {
     if (env.hidden !== o.id && o.curve) return drawCurved(ctx, o);
-    if (env.hidden !== o.id) drawText(ctx, o.text!, o.x, o.y, o.width, o.fill ?? '#000');
+    if (env.hidden !== o.id) drawText(ctx, o.text!, o.x, o.y + valignOffset(o.text!, o.height, o.text!.valign ? textHeight(o.text!, o.width) : 0), o.width, o.fill ?? '#000');
     return;
   }
   if (o.type === 'connector') return drawConnector(ctx, o, env);
   if (o.type === 'vector' || o.shape) {
-    const path = new Path2D(o.shape ? shapePath(o.shape, o.x, o.y, o.width, o.height) : vectorPath(o));
+    const path = o.shape ? named(o) : new Path2D(vectorPath(o));
     const paint = fillOf(ctx, o);
     if (paint) { ctx.fillStyle = paint; ctx.fill(path, o.shape ? 'nonzero' : 'evenodd'); }
     marks(ctx, o, path, o.shape ? 'nonzero' : 'evenodd');
-    if (o.stroke && o.stroke.width > 0) {
-      ctx.shadowColor = 'transparent';
-      ctx.strokeStyle = o.stroke.color;
-      ctx.lineWidth = o.stroke.width;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.setLineDash(dash(o.stroke.dash, o.stroke.width));
-      ctx.stroke(path);
-    }
+    finish(ctx, o, path, o.shape ? 'nonzero' : 'evenodd', null);
     return drawLabel(ctx, o, env);
   }
   if (o.type === 'image') {
@@ -335,31 +390,25 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   const paint = o.type === 'image' ? null : fillOf(ctx, o);
   if (paint) { ctx.fillStyle = paint; ctx.fill(); }
   if (o.type !== 'image') marks(ctx, o);
-  if (s && s.width > 0) {
-    ctx.shadowColor = 'transparent';
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = s.width;
-    ctx.lineCap = 'round';
-    ctx.setLineDash(dash(s.dash, s.width));
-    const wobbly = sketched(o, env.zoom);
-    if (wobbly) ctx.stroke(wobbly);
-    else ctx.stroke();
-  }
+  finish(ctx, o, basePath(o), 'nonzero', sketched(o, env.zoom));
   if (o.table) return drawTable(ctx, o, env);
   drawLabel(ctx, o, env);
 }
 
+/** An object's outline before it is turned. */
+function basePath(o: Obj): Path2D {
+  if (o.shape) return named(o);
+  if (o.type === 'vector') return new Path2D(vectorPath(o));
+  const path = new Path2D();
+  if (o.type === 'ellipse') path.ellipse(o.x + o.width / 2, o.y + o.height / 2, o.width / 2, o.height / 2, 0, 0, Math.PI * 2);
+  else if (o.type === 'polygon' || o.type === 'star') { shapeVertices(o).forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y))); path.closePath(); }
+  else path.roundRect(o.x, o.y, o.width, o.height, radii(o));
+  return path;
+}
+
 /** An object's outline in page coordinates, for masking. */
 function clipPath(o: Obj): Path2D {
-  let path: Path2D;
-  if (o.shape) path = new Path2D(shapePath(o.shape, o.x, o.y, o.width, o.height));
-  else if (o.type === 'vector') path = new Path2D(vectorPath(o));
-  else {
-    path = new Path2D();
-    if (o.type === 'ellipse') path.ellipse(o.x + o.width / 2, o.y + o.height / 2, o.width / 2, o.height / 2, 0, 0, Math.PI * 2);
-    else if (o.type === 'polygon' || o.type === 'star') { shapeVertices(o).forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y))); path.closePath(); }
-    else path.roundRect(o.x, o.y, o.width, o.height, Math.min(o.radius ?? 0, o.width / 2, o.height / 2));
-  }
+  const path = basePath(o);
   if (!o.rotation) return path;
   const c = center(o);
   const turned = new Path2D();
@@ -402,7 +451,14 @@ export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, e
     ctx.shadowBlur = 24 * ctx.getTransform().a;
     ctx.shadowOffsetY = 8 * ctx.getTransform().a;
   }
-  if (o.type === 'frame') {
+  if (env.outline) {
+    ctx.strokeStyle = '#6b7085';
+    ctx.lineWidth = 1 / (env.zoom || 1);
+    if (o.type === 'line' || o.type === 'arrow' || o.type === 'path') { strokePath(ctx, o); ctx.stroke(); }
+    else if (o.type === 'connector') { if (o.conn) ctx.stroke(new Path2D(connectorPath(o))); }
+    else ctx.stroke(basePath(o));
+    for (const c of o.children ?? []) drawObj(ctx, page, c, { ...env, outline: true });
+  } else if (o.type === 'frame') {
     drawShape(ctx, o, env);
     ctx.shadowColor = 'transparent';
     outline(ctx, o);

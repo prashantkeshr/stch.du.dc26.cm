@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
+import { evaluate } from '../model/design';
 
 export function IconButton({ icon: Icon, label, keys, active, ...rest }: {
   icon: LucideIcon; label: string; keys?: string; active?: boolean;
@@ -131,14 +132,22 @@ export function NumberField({ label, value, onChange, step = 1, min = -1e6, max 
   const [draft, setDraft] = useState<string | null>(null);
   const commit = (raw: string) => {
     setDraft(null);
-    const v = Number(raw);
-    if (raw.trim() && Number.isFinite(v) && raw !== shown) onChange(Math.min(max, Math.max(min, v)));
+    // Sums such as 200/3 are worked out.
+    const v = evaluate(raw);
+    if (v !== null && raw !== shown) onChange(clamp(v));
   };
+  const clamp = (v: number) => Math.min(max, Math.max(min, v));
+  // Dragging the name sideways changes the value; one step for every few pixels.
+  const scrub = useRef<{ x: number; from: number; to: number } | null>(null);
   return (
     <label className="field">
-      <span>{label}</span>
+      <span className="scrub" title="Drag to change"
+        onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); scrub.current = { x: e.clientX, from: value, to: value }; }}
+        onPointerMove={(e) => { const s = scrub.current; if (s) { s.to = clamp(Math.round((s.from + Math.round((e.clientX - s.x) / 4) * step) * 100) / 100); setDraft(String(s.to)); } }}
+        onPointerUp={() => { const s = scrub.current; scrub.current = null; setDraft(null); if (s && s.to !== s.from) onChange(s.to); }}
+        onPointerCancel={() => { scrub.current = null; setDraft(null); }}>{label}</span>
       <input
-        inputMode="decimal"
+        inputMode="text" aria-label={label}
         value={draft ?? shown}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value)}

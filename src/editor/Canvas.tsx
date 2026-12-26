@@ -80,12 +80,27 @@ function paintScene(canvas: HTMLCanvasElement) {
   const shown = prefs.hideNotes
     ? { ...page, objects: Object.fromEntries(Object.entries(page.objects).map(([i, o]) => [i, o.name === 'Sticky note' && o.text ? { ...o, text: { ...o.text, content: '•••', runs: undefined } } : o])) }
     : page;
-  drawPage(ctx, dark ? nightPage(shown) : shown, {
+  const env = {
     image: getImage,
     hidden: editing?.id,
     zoom: k,
     clip: { x: view.x, y: view.y, width: size.width / k, height: size.height / k },
-  });
+    outline: prefs.outline,
+  };
+  if (prefs.pixels && k > 1) {
+    // One pixel per unit, then enlarged without smoothing: what a 1x export will look like.
+    const small = document.createElement('canvas');
+    small.width = Math.ceil(size.width / k);
+    small.height = Math.ceil(size.height / k);
+    const to = small.getContext('2d')!;
+    to.translate(-view.x, -view.y);
+    drawPage(to, dark ? nightPage(shown) : shown, { ...env, zoom: 1 });
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(small, 0, 0, small.width * k, small.height * k);
+    ctx.restore();
+  } else drawPage(ctx, dark ? nightPage(shown) : shown, env);
   // Frame names sit above each artboard at a constant screen size.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.font = '500 11px "Instrument Sans Variable", sans-serif';
@@ -712,6 +727,8 @@ function TextArea() {
         <button type="button" className="icon-btn" aria-label="Bold words" title="Bold  (Ctrl+B)" onClick={() => styleSelection({ weight: 700 }, 'weight')}>B</button>
         <button type="button" className="icon-btn" aria-label="Italic words" title="Italic  (Ctrl+I)" onClick={() => styleSelection({ italic: true }, 'italic')}><i>I</i></button>
         <button type="button" className="icon-btn" aria-label="Underline words" title="Underline  (Ctrl+U)" onClick={() => styleSelection({ underline: true }, 'underline')}><u>U</u></button>
+        <button type="button" className="icon-btn" aria-label="Bigger words" title="Bigger" onClick={() => styleSelection({ scale: 1.5 }, 'scale')}>A+</button>
+        <button type="button" className="icon-btn" aria-label="Smaller words" title="Smaller" onClick={() => styleSelection({ scale: 0.75 }, 'scale')}>A−</button>
         <button type="button" className="icon-btn" aria-label="Highlight words" title="Highlight" onClick={() => styleSelection({ bg: '#ffe680' }, 'bg')}><mark>H</mark></button>
         <button type="button" className="icon-btn" aria-label="Superscript" title="Superscript" onClick={() => styleSelection({ script: 'sup' }, 'script')}>x²</button>
         <button type="button" className="icon-btn" aria-label="Subscript" title="Subscript" onClick={() => styleSelection({ script: 'sub' }, 'script')}>x₂</button>

@@ -529,3 +529,7 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
   .topbar { gap: 0; padding: 0 2px; }
   .menu { left: 8px !important; right: 8px; top: auto !important; bottom: 0; max-height: 70dvh; overflow-y: auto; border-radius: 12px 12px 0 0; }
 }
+summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
+.field .scrub { cursor: ew-resize; touch-action: none; user-select: none; }
+.menu .react-row { display: flex; gap: 2px; padding: 2px 8px; }
+.menu .react-row button { display: grid; grid-template-columns: none; place-items: center; width: 34px; height: 32px; padding: 0; font-size: 17px; }

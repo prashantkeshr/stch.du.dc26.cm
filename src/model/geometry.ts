@@ -86,10 +86,10 @@ export function shapeVertices(o: Obj): Point[] {
     return { x: Math.cos(a) * r, y: Math.sin(a) * r };
   });
   const b = boxFromPoints(raw);
-  return raw.map((p) => ({
-    x: o.x + ((p.x - b.x) / b.width) * o.width,
-    y: o.y + ((p.y - b.y) / b.height) * o.height,
-  }));
+  return raw.map((p) => {
+    const u = (p.x - b.x) / b.width, v = (p.y - b.y) / b.height;
+    return { x: o.x + (o.flipX ? 1 - u : u) * o.width, y: o.y + (o.flipY ? 1 - v : v) * o.height };
+  });
 }
 
 export const pathPoints = (o: Obj): Point[] =>

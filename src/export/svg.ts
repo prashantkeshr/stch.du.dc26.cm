@@ -12,7 +12,7 @@ import { roughPath } from '../model/rough';
 import { cellBoxes } from '../model/table';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
-import { LABEL_INK, labelBlocks, columnWidth, placeLines, layoutText, linePieces, type Measure } from '../render/text';
+import { justifySpace, valignOffset, LABEL_INK, labelBlocks, columnWidth, placeLines, layoutText, linePieces, type Measure } from '../render/text';
 import type { TextStyle } from '../model/types';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -67,17 +67,19 @@ export function toSvg(page: Page, opt: SvgOptions): string {
 
   const textSvg = (t: TextStyle, x0: number, y0: number, width: number, color: string) => {
     const lh = t.size * t.lineHeight, cw = columnWidth(t, width), measure = opt.measure(t);
-    const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + cw / 2 : x0 + cw;
-    const anchor = t.align === 'left' ? 'start' : t.align === 'center' ? 'middle' : 'end';
+    const x = t.align === 'center' ? x0 + cw / 2 : t.align === 'right' ? x0 + cw : x0;
+    const anchor = t.align === 'center' ? 'middle' : t.align === 'right' ? 'end' : 'start';
+    const placed = placeLines(t, width, measure);
     let marks = '';
-    const spans = placeLines(t, width, measure).map((line) => {
+    const spans = placed.map((line, row) => {
       const y = y0 + line.top + lh / 2;
-      const at = `x="${n(x + line.left)}" y="${n(y)}"`;
+      const extra = justifySpace(t, placed, row, cw, t.align === 'justify' ? measure(line.text) : 0);
+      const at = `x="${n(x + line.left)}" y="${n(y)}"${extra ? ` word-spacing="${n(extra)}"` : ''}`;
       if (!t.runs) return `<tspan ${at}>${esc(line.text)}</tspan>`;
       const pieces = linePieces(t, line);
       const wide = pieces.map((p) => opt.measure(p.style)(p.text));
       const total = wide.reduce((a, b) => a + b, 0);
-      let left = line.left + (t.align === 'left' ? x0 : t.align === 'center' ? x0 + (cw - total) / 2 : x0 + cw - total);
+      let left = line.left + (t.align === 'center' ? x0 + (cw - total) / 2 : t.align === 'right' ? x0 + cw - total : x0);
       return pieces.map((p, k) => {
         const s = p.style;
         if (p.bg) marks += `<rect x="${n(left)}" y="${n(y - t.size * 0.6)}" width="${n(wide[k])}" height="${n(t.size * 1.2)}" fill="${esc(p.bg)}"/>`;
@@ -87,9 +89,11 @@ export function toSvg(page: Page, opt: SvgOptions): string {
         return p.link && /^(https?:|mailto:)/i.test(p.link) ? `<a href="${esc(p.link)}">${span}</a>` : span;
       }).join('');
     }).join('');
+    const effects = (t.outline?.width ? ` stroke="${esc(t.outline.color)}" stroke-width="${n(t.outline.width * 2)}" stroke-linejoin="round" paint-order="stroke"` : '') +
+      (t.glow ? ` style="filter:drop-shadow(0 0 ${n(Math.max(3, t.size / 4))}px ${esc(t.glow)})"` : '');
     return `${marks}<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"` +
       `${t.italic ? ' font-style="italic"' : ''}${t.underline ? ' text-decoration="underline"' : ''}` +
-      `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" fill="${esc(color)}">${spans}</text>`;
+      `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve"${effects} fill="${esc(color)}">${spans}</text>`;
   };
   const curvedText = (o: Obj) => {
     const t = o.text!, chars = [...t.content.replace(/\n/g, ' ')], measure = opt.measure(t);
@@ -131,15 +135,55 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   const shape = (o: Obj): string => {
     if (o.table) return tableSvg(o);
     const plain = plainShape(o);
-    return (sketched(o) ?? plain) + patterned(o, plain);
+    return dressed(o, sketched(o) ?? plain, plain) + patterned(o, plain);
+  };
+
+  /** Second fill, inner shadow and lines that sit inside, outside or behind. */
+  const dressed = (o: Obj, drawn: string, plain: string): string => {
+    const s = o.stroke && o.stroke.width > 0 ? o.stroke : null;
+    if (!isClosed(o) || !(o.fill2 || o.innerShadow || s?.align || o.stroke2?.width)) return drawn;
+    const bare = plain.replace(/ (fill|stroke)(-[a-z]+)?="[^"]*"/g, '').replace(/ fill-rule="[^"]*"/g, '');
+    const paintedWith = (attrs: string) => bare.replace(/\/>$/, `${attrs}/>`);
+    const id = esc(o.id);
+    const big = `M${n(o.x - 4000)} ${n(o.y - 4000)}h${n(o.width + 8000)}v${n(o.height + 8000)}h${n(-o.width - 8000)}z`;
+    if (s?.align || o.stroke2) defs.push(`<clipPath id="k-${id}">${bare}</clipPath>`);
+    const stroke = (line: NonNullable<Obj['stroke']>, width: number) => ` fill="none" stroke="${esc(line.color)}" stroke-width="${n(width)}" stroke-linejoin="round"` +
+      (line.dash === 'dashed' ? ` stroke-dasharray="${line.width * 4} ${line.width * 3}"` : line.dash === 'dotted' ? ` stroke-dasharray="0.01 ${line.width * 2.5}" stroke-linecap="round"` : '');
+    const outsideOnly = (markup: string) => {
+      defs.push(`<mask id="o-${id}" maskUnits="userSpaceOnUse" x="${n(o.x - 4000)}" y="${n(o.y - 4000)}" width="${n(o.width + 8000)}" height="${n(o.height + 8000)}"><path d="${big}" fill="#fff"/>${paintedWith(' fill="#000"')}</mask>`);
+      return `<g mask="url(#o-${id})">${markup}</g>`;
+    };
+    let behind = '', over = '';
+    if (o.stroke2?.width) {
+      const past = !s ? 0 : s.align === 'outside' ? s.width : s.align === 'inside' ? 0 : s.width / 2;
+      behind = paintedWith(stroke(o.stroke2, (o.stroke2.width + past) * 2));
+    }
+    if (o.fill2) over += paintedWith(` fill="${esc(o.fill2)}"`);
+    if (o.innerShadow) {
+      defs.push(`<filter id="i-${id}" x="-20%" y="-20%" width="140%" height="140%"><feFlood flood-color="#10121e" flood-opacity=".45"/><feComposite in2="SourceAlpha" operator="out"/><feGaussianBlur stdDeviation="7"/><feOffset dy="4"/><feComposite in2="SourceAlpha" operator="in"/></filter>`);
+      over += paintedWith(` fill="#000" filter="url(#i-${id})"`);
+    }
+    // The main line goes back on top of whatever was laid over the fill.
+    const main = s ? paintedWith(stroke(s, s.align ? s.width * 2 : s.width)) : '';
+    const placed = !s?.align ? main : s.align === 'inside' ? `<g clip-path="url(#k-${id})">${main}</g>` : outsideOnly(main);
+    const base = s ? drawn.replace(/ stroke(-[a-z]+)?="[^"]*"/g, '') : drawn;
+    return `${behind}${base}${over}${placed}`;
   };
 
   const plainShape = (o: Obj): string => {
-    if (o.shape) return `<path d="${shapePath(o.shape, o.x, o.y, o.width, o.height)}"${paint(o, true)}/>`;
+    if (o.shape) {
+      const c = center(o);
+      const flip = o.flipX || o.flipY ? ` transform="translate(${n(c.x)} ${n(c.y)}) scale(${o.flipX ? -1 : 1} ${o.flipY ? -1 : 1}) translate(${n(-c.x)} ${n(-c.y)})"` : '';
+      return `<path d="${shapePath(o.shape, o.x, o.y, o.width, o.height)}"${flip}${paint(o, true)}/>`;
+    }
     switch (o.type) {
       case 'rect':
-      case 'frame':
-        return `<rect ${rectAttrs(o)}${paint(o, true)}/>`;
+      case 'frame': {
+        if (!o.corners) return `<rect ${rectAttrs(o)}${paint(o, true)}/>`;
+        const [a, b, c, d] = o.corners.map((r) => n(Math.min(r, o.width / 2, o.height / 2)));
+        const x = n(o.x), y = n(o.y), x2 = n(o.x + o.width), y2 = n(o.y + o.height);
+        return `<path d="M${n(o.x + +a)} ${y}H${n(o.x + o.width - +b)}A${b} ${b} 0 0 1 ${x2} ${n(o.y + +b)}V${n(o.y + o.height - +c)}A${c} ${c} 0 0 1 ${n(o.x + o.width - +c)} ${y2}H${n(o.x + +d)}A${d} ${d} 0 0 1 ${x} ${n(o.y + o.height - +d)}V${n(o.y + +a)}A${a} ${a} 0 0 1 ${n(o.x + +a)} ${y}Z"${paint(o, true)}/>`;
+      }
       case 'ellipse': {
         const c = center(o);
         return `<ellipse cx="${n(c.x)}" cy="${n(c.y)}" rx="${n(o.width / 2)}" ry="${n(o.height / 2)}"${paint(o, true)}/>`;
@@ -183,7 +227,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
         return clip ? `<g${clip}>${img}</g>` : img;
       }
       case 'text':
-        return o.curve ? curvedText(o) : textSvg(o.text!, o.x, o.y, o.width, o.fill ?? '#000');
+        return o.curve ? curvedText(o) : textSvg(o.text!, o.x, o.y + valignOffset(o.text!, o.height, placeLines(o.text!, o.width, opt.measure(o.text!)).reduce((h, l) => Math.max(h, l.top + o.text!.size * o.text!.lineHeight), 0)), o.width, o.fill ?? '#000');
       case 'vector':
         return `<path d="${vectorPath(o)}" fill-rule="evenodd"${paint(o, true)}/>`;
       case 'connector': {
