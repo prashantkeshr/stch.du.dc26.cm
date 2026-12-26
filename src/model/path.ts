@@ -183,3 +183,25 @@ export function toPath(o: Obj): Obj | null {
   const { points: _p, sides: _s, radius: _r, flipX: _x, flipY: _y, brush: _b, ...rest } = o;
   return { ...rest, type: 'vector', ...fromWorld(paths) };
 }
+
+/** One object from several lines and paths; ends and corners closer than `reach` become shared points. */
+export function joinNetwork(objects: Obj[], reach: number): Obj | null {
+  const paths = objects.flatMap((o) => outlinesOf(o) ?? []);
+  if (objects.length < 2 || paths.length < 2) return null;
+  const joints: Point[] = [];
+  for (const path of paths)
+    for (const n of path.nodes) {
+      const to = joints.find((j) => Math.hypot(j.x - n.p.x, j.y - n.p.y) <= reach);
+      if (!to) { joints.push(n.p); continue; }
+      const dx = to.x - n.p.x, dy = to.y - n.p.y;
+      for (const key of ['p', 'in', 'out'] as const) if (n[key]) n[key] = { x: n[key]!.x + dx, y: n[key]!.y + dy };
+    }
+  const first = objects[0];
+  return { ...first, type: 'vector', name: 'Network', points: undefined, shape: undefined, fill: null, flipX: undefined, flipY: undefined, ...fromWorld(paths) };
+}
+
+/** Moves every point (with its handles) that sits at `at`, in place. */
+export function moveJoint(paths: WPath[], at: Point, dx: number, dy: number) {
+  const shared = paths.flatMap((p) => p.nodes).filter((n) => Math.hypot(n.p.x - at.x, n.p.y - at.y) < 0.5);
+  for (const n of shared) for (const key of ['p', 'in', 'out'] as const) if (n[key]) n[key] = { x: n[key]!.x + dx, y: n[key]!.y + dy };
+}

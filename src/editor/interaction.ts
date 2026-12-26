@@ -30,7 +30,7 @@ const UNIT: Record<string, Point> = {
 import { spacingSnap, type Mark } from '../model/spacing';
 export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
 /** Transient visuals drawn on the overlay canvas. */
-export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; angle: number | null; rubber: Point | null; laser: (Point & { t: number })[]; draw: () => void } = {
+export const overlay: { marks: Mark[]; guides: Guide[]; marquee: Box | null; lasso: Point[]; hover: string | null; anchors: string | null; angle: number | null; rubber: Point | null; /** where the brush would land */ tip?: Point | null; laser: (Point & { t: number })[]; draw: () => void } = {
   marks: [], guides: [], marquee: null, lasso: [], hover: null, anchors: null, angle: null, rubber: null, laser: [], draw: () => {},
 };
 

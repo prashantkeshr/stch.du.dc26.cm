@@ -169,3 +169,33 @@ test('warp, combine, PSD out and in, batch export and actions', async ({ page })
   await page.getByRole('button', { name: 'Stop and save' }).click();
   await page.getByRole('button', { name: 'Run Action 1' }).click();
 });
+
+test('the view turns and still draws where the pointer is, lines join, and Hindi menus work', async ({ page }) => {
+  const box = async () => (await page.locator('main.stage').boundingBox())!;
+  const drag = async (a: [number, number], b: [number, number]) => {
+    const r = await box();
+    await page.mouse.move(r.x + a[0], r.y + a[1]);
+    await page.mouse.down();
+    await page.mouse.move(r.x + b[0], r.y + b[1], { steps: 5 });
+    await page.mouse.up();
+  };
+  await page.keyboard.press('l');
+  await drag([200, 200], [300, 200]);
+  await page.keyboard.press('l');
+  await drag([302, 202], [300, 300]);
+  await page.keyboard.press('v');
+  await page.getByLabel('Drawing canvas').focus();
+  await page.keyboard.press('Control+a');
+  await command(page, 'Join into a network');
+  await expect(layers(page)).toHaveCount(1);
+  await command(page, 'Turn view right');
+  await expect(page.locator('.canvas-host')).toHaveAttribute('data-turned', '15');
+  await page.keyboard.press('r');
+  const r = await box();
+  await drag([r.width / 2 - 40, r.height / 2 - 30], [r.width / 2 + 40, r.height / 2 + 30]);
+  await expect(layers(page)).toHaveCount(2);
+  await command(page, 'Level the view');
+  await command(page, 'Customise');
+  await page.getByLabel('Language').selectOption('hi');
+  await page.getByRole('button', { name: /Infinite canvas/ }).or(page.getByRole('button', { name: 'मुख्य मेनू' })).first().waitFor();
+});

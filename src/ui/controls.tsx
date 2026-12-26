@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
 import { evaluate } from '../model/design';
+import { t } from '../model/packs';
 
 export function IconButton({ icon: Icon, label, keys, active, ...rest }: {
   icon: LucideIcon; label: string; keys?: string; active?: boolean;
@@ -9,9 +10,9 @@ export function IconButton({ icon: Icon, label, keys, active, ...rest }: {
     <button
       type="button"
       className={`icon-btn${active ? ' active' : ''}`}
-      aria-label={label}
+      aria-label={t(label)}
       aria-pressed={active}
-      title={keys ? `${label}  (${keys})` : label}
+      title={keys ? `${t(label)}  (${keys})` : t(label)}
       {...rest}
     >
       <Icon size={17} strokeWidth={1.6} aria-hidden />
@@ -79,7 +80,7 @@ export function Item({ icon: Icon, label, keys, ...rest }: { icon?: LucideIcon; 
   return (
     <button type="button" role="menuitem" {...rest}>
       {Icon ? <Icon size={15} strokeWidth={1.6} aria-hidden /> : <span />}
-      <span>{label}</span>
+      <span>{t(label)}</span>
       {keys && <kbd>{keys}</kbd>}
     </button>
   );

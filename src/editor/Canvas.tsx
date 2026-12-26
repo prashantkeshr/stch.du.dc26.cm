@@ -294,6 +294,16 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     ctx.restore();
     requestAnimationFrame(overlay.draw);
   }
+  if ((tool === 'pencil' || tool === 'highlighter') && overlay.tip) {
+    const p = sc(overlay.tip);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(128,128,140,.9)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(2, ((tool === 'highlighter' ? Math.max(14, useEditor.getState().pen.width * 5) : useEditor.getState().pen.width) * view.zoom) / 2), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   if (tool === 'eraser' && overlay.rubber) {
     const p = sc(overlay.rubber);
     ctx.save();
@@ -325,7 +335,7 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     ])]) poly([a, b], false);
   }
   paintAids(ctx, page, view, size);
-  if (prefs.rulers) paintRulers(ctx);
+  if (prefs.rulers && !prefs.turn) paintRulers(ctx);
 }
 
 /** Column grids and ruler guides are drawing aids: they never appear in an export. */
@@ -393,6 +403,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
   const space = useRef(false);
   const [cursor, setCursor] = useState('');
   const tool = useEditor((s) => s.tool);
+  const turn = useEditor((s) => s.prefs.turn ?? 0);
   useEffect(() => setCursor(''), [tool]);
 
   // Layout effect: input and the initial view must be ready before the canvas is first seen.
@@ -429,7 +440,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
 
     let first = true;
     const resize = () => {
-      const { width, height } = el.getBoundingClientRect();
+      // Layout size, which turning the view does not change.
+      const width = el.clientWidth, height = el.clientHeight;
       const dpr = window.devicePixelRatio || 1;
       for (const c of [a, b]) {
         c.width = Math.round(width * dpr);
@@ -447,9 +459,16 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     const pointers = new Map<number, Point>();
     let drag: Drag | null = null;
     let pinch: { dist: number; mid: Point } | null = null;
+    // Screen positions, so a turning view does not feed back into the twist being measured.
+    const raw = new Map<number, Point>();
+    let twist: { from: number; turn: number; on: boolean } | null = null;
+    const angle = () => { const [a, b] = [...raw.values()]; return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI; };
     const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
-      const r = el.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
+      const r = el.getBoundingClientRect(), a = -((useEditor.getState().prefs.turn ?? 0) * Math.PI) / 180;
+      if (!a) return { x: e.clientX - r.left, y: e.clientY - r.top };
+      // Undo the turn about the middle, which a turn leaves where it was.
+      const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+      return { x: x * Math.cos(a) - y * Math.sin(a) + el.clientWidth / 2, y: x * Math.sin(a) + y * Math.cos(a) + el.clientHeight / 2 };
     };
     const world = (p: Point) => {
       const { view } = useEditor.getState();
@@ -499,7 +518,9 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         if (tap) tap.fingers = Math.max(tap.fingers, touches.size);
       }
       pointers.set(e.pointerId, local(e));
+      raw.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
+        twist = e.pointerType === 'touch' && raw.size === 2 ? { from: angle(), turn: useEditor.getState().prefs.turn ?? 0, on: false } : null;
         drag = null;
         useEditor.getState().cancel();
         const [p, q] = [...pointers.values()];
@@ -511,12 +532,22 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       // The eraser end of a pen erases, whatever tool is chosen, then hands the tool back.
       if (asked === 'erase') { borrowed = useEditor.getState().tool; useEditor.getState().setTool('eraser'); }
       const fingerPans = input.penOnly && e.pointerType === 'touch' && useEditor.getState().tool !== 'select';
+      overlay.tip = null;
       drag = pointerDown(asked === 'erase' ? { ...ptr(e), button: 0 } : ptr(e), space.current || asked === 'pan' || fingerPans);
       if (drag?.cursor) setCursor(drag.cursor);
     };
     const moveEv = (e: PointerEvent) => {
       if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) release();
-      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, local(e));
+      if (pointers.has(e.pointerId)) { pointers.set(e.pointerId, local(e)); raw.set(e.pointerId, { x: e.clientX, y: e.clientY }); }
+      if (pinch && twist && raw.size === 2) {
+        const by = ((angle() - twist.from + 540) % 360) - 180;
+        // A clear twist is needed before the view turns, so zooming stays level.
+        if (twist.on || Math.abs(by) > 14) {
+          twist.on = true;
+          const next = Math.round(twist.turn + by);
+          useEditor.getState().setPrefs({ turn: Math.abs(next % 360) < 6 ? 0 : next % 360 });
+        }
+      }
       const from = touches.get(e.pointerId);
       if (tap && from) tap.moved = Math.max(tap.moved, Math.hypot(local(e).x - from.x, local(e).y - from.y));
       if (pen.nodes.length && useEditor.getState().tool === 'pen') {
@@ -540,6 +571,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       }
       const s = useEditor.getState();
       if (s.tool === 'eraser') { overlay.rubber = world(local(e)); request(false); }
+      if (s.tool === 'pencil' || s.tool === 'highlighter') { overlay.tip = world(local(e)); request(false); }
+      else overlay.tip = null;
       if (s.tool === 'connector') {
         const id = bindTarget(s.page(), world(local(e)));
         if (id !== overlay.anchors) { overlay.anchors = id; request(false); }
@@ -558,6 +591,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     const up = (e: PointerEvent) => {
       release();
       pointers.delete(e.pointerId);
+      raw.delete(e.pointerId);
       if (touches.delete(e.pointerId) && !touches.size && tap) {
         const meant = input.taps && e.type === 'pointerup' ? tapGesture({ fingers: tap.fingers, ms: e.timeStamp - tap.at, moved: tap.moved }) : null;
         tap = null;
@@ -646,7 +680,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
   }, [onMenu, onFiles]);
 
   return (
-    <div ref={host} className="canvas-host" style={{ cursor: cursor || toolCursor(tool) }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
+    <div ref={host} className="canvas-host" data-turned={turn || undefined} style={{ cursor: cursor || toolCursor(tool), transform: turn ? `rotate(${turn}deg)` : undefined }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
       <p id="canvas-help" className="sr-only">Tab or full stop selects the next object, comma the one before. Arrows move it, Alt with arrows resizes it, Alt with comma or full stop turns it, Enter types in it.</p>
       <canvas ref={scene} />
       <canvas ref={over} />

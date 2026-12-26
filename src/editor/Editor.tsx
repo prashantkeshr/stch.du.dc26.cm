@@ -14,6 +14,7 @@ import { HelpDialog } from './HelpDialog';
 import { ToolHint } from './ToolHint';
 import { flipObjects, sameAs } from '../model/design';
 import { PenDialog } from './PenDialog';
+import { joinNetwork } from '../model/path';
 import { ActionsDialog } from './ActionsDialog';
 import { batchExport, combinePictures, exportPsd, importPsd } from './studioActions';
 import { StepsDialog } from './StepsDialog';
@@ -539,6 +540,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('File', 'Export page as PSD', () => void exportPsd().catch(fail), undefined, 'photoshop');
     add('File', 'Export each as PNG', () => void batchExport().catch(fail), undefined, 'batch zip frames');
     add('Edit', 'Actions', () => setShowActions(true), undefined, 'record macro repeat');
+    for (const [name, by] of [['Turn view left', -15], ['Turn view right', 15]] as const)
+      add('View', name, () => useEditor.getState().setPrefs({ turn: ((useEditor.getState().prefs.turn ?? 0) + by) % 360 }), undefined, 'rotate canvas');
+    add('View', 'Level the view', () => useEditor.getState().setPrefs({ turn: 0 }), undefined, 'rotate canvas straight');
+    add('Edit', 'Join into a network', joinSelection, undefined, 'vector network connect shared points');
     add('View', 'Pen and touch', () => setPenSetup(true), undefined, 'stylus tablet writing pad pressure eraser fingers');
     add('View', 'Undo history', () => setShowSteps(true), undefined, 'undo steps go back');
     add('View', 'Customise', () => setCustomising(true), undefined, 'accent colour toolbar layout keys settings');
@@ -709,6 +714,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Shapes} label="Join pictures as panorama" onClick={() => void combinePictures('panorama').catch(fail)} />
           <Item icon={Shapes} label="Focus stack pictures" onClick={() => void combinePictures('focus').catch(fail)} />
           <Item icon={Shapes} label="Merge exposures (HDR)" onClick={() => void combinePictures('hdr').catch(fail)} />
+          <Item icon={Shapes} label="Join into a network" onClick={joinSelection} />
           <Item icon={History} label="Actions" onClick={() => setShowActions(true)} />
           <Item icon={SlidersHorizontal} label="Customise" onClick={() => setCustomising(true)} />
           <Item icon={PenTool} label="Pen and touch" onClick={() => setPenSetup(true)} />
@@ -822,6 +828,17 @@ function Announcer() {
 }
 
 const REACTIONS = [['👍', 'thumbs up'], ['❤️', 'heart'], ['🎉', 'celebrate'], ['❓', 'question'], ['✅', 'done']] as const;
+
+/** Lines and paths whose ends nearly meet become one object with shared points. */
+function joinSelection() {
+  const s = useEditor.getState(), page = s.page();
+  const chosen = s.selection.map((id) => page.objects[id]).filter((o) => o && ['line', 'arrow', 'path', 'vector'].includes(o.type));
+  const made = joinNetwork(chosen, 10 / s.view.zoom);
+  if (!made) return toast('Select two or more lines or paths first.');
+  s.commit((p) => cmd.addObj(cmd.remove(p, chosen.map((o) => o.id)), made));
+  s.select([made.id]);
+  toast('Joined. Double-click it, then drag a shared point.');
+}
 
 const flipSelection = (axis: 'x' | 'y') => { const s = useEditor.getState(); s.commit((p) => flipObjects(p, s.selection, axis)); };
 function selectSame(what: 'colour' | 'type') {

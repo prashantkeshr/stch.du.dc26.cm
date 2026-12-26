@@ -1,6 +1,6 @@
 // Pen tool and node editing gestures.
 import { createObj } from '../model/factory';
-import { deleteNode, fromWorld, insertNode, nearestSegment, toggleSmooth, worldPaths, type WNode, type WPath } from '../model/path';
+import { moveJoint, deleteNode, fromWorld, insertNode, nearestSegment, toggleSmooth, worldPaths, type WNode, type WPath } from '../model/path';
 import type { Page, Point } from '../model/types';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
@@ -127,8 +127,8 @@ export function nodeDown(start: Ptr): Drag | null {
     if (k < 0) continue;
     useEditor.setState({ nodes: { id: o.id, sel: [i, k] } });
     return drag((next, p) => {
-      const n = next[i].nodes[k], dx = p.world.x - start.world.x, dy = p.world.y - start.world.y;
-      for (const key of ['p', 'in', 'out'] as const) if (n[key]) n[key] = { x: n[key]!.x + dx, y: n[key]!.y + dy };
+      // Points that share a place (a joint in a network) move as one.
+      moveJoint(next, paths[i].nodes[k].p, p.world.x - start.world.x, p.world.y - start.world.y);
     });
   }
   const hit = nearestSegment(paths, start.world);

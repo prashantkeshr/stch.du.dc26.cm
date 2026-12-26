@@ -1,7 +1,32 @@
+import { cleanPack, currentLang } from '../model/packs';
+import { download } from '../export/exporter';
 import type { Ui } from '../ui/custom';
-import { Dialog, toast } from '../ui/controls';
+import { Dialog, fail, toast } from '../ui/controls';
 
 const ACCENTS = ['#c0164a', '#2f4fe0', '#1f7a53', '#8b3fd9', '#c25a00', '#0f7c8f', '#444a5c'];
+
+const stored = (key: string): unknown[] => {
+  try { const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+};
+function savePack() {
+  const pack = cleanPack({ app: 'dhurta-sketch-pack', brushes: stored('dsketch:brushes'), colours: stored('dsketch:swatches'), actions: stored('dsketch:actions') });
+  download(new Blob([JSON.stringify(pack)], { type: 'application/json' }), 'dhurta-sketch-pack.json');
+}
+/** Adds what a pack holds to what is already here; a name already present is kept as it is. */
+async function addPack(file: File) {
+  if (file.size > 1_000_000) throw new Error('That file is too large to be a pack.');
+  const pack = cleanPack(JSON.parse(await file.text()));
+  if (!pack) throw new Error('That is not a Dhurta Sketch add-on pack.');
+  const merge = (key: string, more: unknown[], id: (x: unknown) => string) => {
+    const have = stored(key), seen = new Set(have.map(id));
+    localStorage.setItem(key, JSON.stringify([...have, ...more.filter((x) => !seen.has(id(x)))].slice(0, 40)));
+  };
+  const name = (x: unknown) => String((x as { name?: string } | null)?.name);
+  merge('dsketch:brushes', pack.brushes, name);
+  merge('dsketch:swatches', pack.colours, String);
+  merge('dsketch:actions', pack.actions, name);
+  toast(`Added ${pack.brushes.length} brushes, ${pack.colours.length} colours and ${pack.actions.length} actions.`);
+}
 
 export function CustomiseDialog({ ui, onChange, tools, commands, layout, onClose }: {
   ui: Ui; onChange: (ui: Ui) => void; tools: [string, string][]; commands: string[];
@@ -18,6 +43,17 @@ export function CustomiseDialog({ ui, onChange, tools, commands, layout, onClose
       </div>
       <h3 className="check-head">Seeing and reaching</h3>
       <label className="check"><input type="checkbox" checked={ui.contrast === 'high'} onChange={(e) => onChange({ ...ui, contrast: e.target.checked ? 'high' : undefined })} />High contrast</label>
+      <label className="field">
+        <span>Language / भाषा</span>
+        <select aria-label="Language" value={currentLang()} onChange={(e) => { localStorage.setItem('dsketch:lang', e.target.value); location.reload(); }}>
+          <option value="en">English</option><option value="hi">हिन्दी (menus and tools)</option>
+        </select>
+      </label>
+      <div className="btn-row">
+        <button type="button" className="btn" onClick={savePack}>Save my add-on pack</button>
+        <label className="btn file-btn">Add a pack<input type="file" accept=".json" className="sr-only" aria-label="Add-on pack file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPack(f).catch(fail); }} /></label>
+      </div>
+      <p className="hint">A pack holds brushes, colours and actions. It is data only and cannot run anything.</p>
       <label className="field">
         <span>Words and buttons</span>
         <select aria-label="Words and buttons size" value={ui.size ?? ''} onChange={(e) => onChange({ ...ui, size: (e.target.value || undefined) as Ui['size'] })}>
