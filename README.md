@@ -148,4 +148,14 @@ API key, editable vectors from raster media.
 
 Limits: the PowerPoint file has been checked for structure but not opened in PowerPoint; GIFs use 256 colours and do not include entrance animations; filling in a removed area works on small objects against plain surroundings, not complex scenes.
 
-Not built: plugins, vector networks, shared team component libraries, automatic (AI) background removal, joined-up or non-English handwriting without a browser recogniser, and anything needing a server (live co-editing, accounts, cloud sync, AI generation).
+## More tools
+
+- **Drawing and photo:** smudge and blur brushes, levels, vignette, duotone, histogram, apply one adjustment to several pictures, knife, picture tracing, shaped brush tip, ruler, protractor, arcs, offset, stroke to shape, measurements.
+- **Text:** find and replace (Ctrl+H), highlight, superscript, subscript and links on words, columns, footers with page numbers, repeat objects on every frame.
+- **Insert:** callouts and extra shapes, QR codes, Code 128 barcodes, simple equations, calendars, Gantt charts, device mock-ups.
+- **Motion and presenting:** replay how a page was built, save it as WebM video, set when an object appears, record screen or voice, spotlight.
+- **Voice and libraries:** voice typing (uses the browser speech service, asked before listening), read aloud, export and import My shapes.
+
+Limits: equations are written as one line of characters, not typeset; replay follows stacking order, not the exact time each thing was drawn; video and recording depend on the browser.
+
+Not built: plugins, vector networks, live shared libraries, automatic (AI) background removal, translation, joined-up or non-English handwriting without a browser recogniser, and anything needing a server (live co-editing, accounts, cloud sync, AI generation).

@@ -1024,7 +1024,7 @@ test('every insert kind lands on the board, then find and replace and footers wo
   await page.getByLabel('Find', { exact: true }).fill('Design');
   await page.getByLabel('Replace with').fill('DESIGN');
   await page.getByRole('button', { name: 'Replace all' }).click();
-  await expect(page.getByRole('status').first()).toContainText('on this page');
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('on this page');
   await page.getByRole('button', { name: 'Close' }).click();
   expect(errors).toEqual([]);
 });
@@ -1069,4 +1069,60 @@ test('custom tip and ruler work with the pencil', async ({ page }) => {
   await page.getByLabel('Shape assist').selectOption('off');
   await stroke(page, [[420, 300], [520, 340], [620, 300]]);
   await expect(page.locator('.layer')).toHaveCount(1);
+});
+
+test('picture tools: trace, smudge and blur, levels and histogram', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await newCanvas(page);
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 120;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 120, 120);
+    g.fillStyle = '#000';
+    g.fillRect(30, 30, 60, 60);
+    return c.toDataURL().split(',')[1];
+  });
+  await page.locator('nav input[type=file]').setInputFiles({ name: 'box.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await openMenu(page, 'Trace picture into shapes');
+  await expect(page.locator('.layer', { hasText: 'Traced picture' })).toHaveCount(1);
+  await page.locator('.layer').filter({ hasNotText: 'Traced' }).click();
+  await page.getByRole('button', { name: /Light, colour/ }).click();
+  await expect(page.getByRole('img', { name: 'Histogram' })).toBeVisible();
+  await page.getByLabel('Vignette').fill('60');
+  await page.getByRole('button', { name: 'Apply to picture' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: /Retouch/ }).click();
+  for (const tool of ['Smudge', 'Blur']) {
+    await page.getByRole('button', { name: tool, exact: true }).click();
+    const box = (await page.getByLabel('Picture', { exact: true }).boundingBox())!;
+    await drag(page, [box.x + box.width / 3, box.y + box.height / 2], [box.x + box.width / 2, box.y + box.height / 2]);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('words can be highlighted and set in columns; footers and spotlight work', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('f');
+  await drag(page, [360, 180], [760, 520]);
+  await page.keyboard.press('t');
+  await page.mouse.click(420, 260);
+  await page.keyboard.type('Water is H2O today');
+  await page.keyboard.press('Control+a');
+  await page.getByRole('button', { name: 'Highlight words' }).click();
+  await page.getByRole('button', { name: 'Superscript' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Columns').fill('2');
+  await page.keyboard.press('Tab');
+  await openMenu(page, 'Insert and make');
+  await page.getByLabel('What to make').selectOption('frames');
+  await page.getByLabel('Footer text').fill('Acme');
+  await page.getByRole('button', { name: 'Apply to every frame' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openMenu(page, 'Present frames');
+  await page.getByRole('button', { name: 'Spotlight' }).click();
+  await expect(page.getByTestId('spotlight')).toBeVisible();
 });
