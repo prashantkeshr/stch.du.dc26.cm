@@ -908,3 +908,22 @@ test('a chart from typed data, a brand font, a resized frame and speaker notes',
   await page.getByRole('button', { name: 'Speaker notes' }).click();
   await expect(page.locator('.player-notes')).toContainText('Say hello');
 });
+
+test('a saved shape can be placed again, a frame folds, and the swimlane template opens', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('r');
+  await drag(page, [200, 120], [300, 180]);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Save selection to My shapes' }).click();
+  await page.getByRole('button', { name: 'Icons and stickers' }).click();
+  await page.getByLabel('My shapes').getByRole('button', { name: 'Rectangle' }).click();
+  await expect(objects(page)).toHaveCount(2);
+  await page.keyboard.press('f');
+  await drag(page, [360, 100], [560, 300]);
+  await page.getByRole('button', { name: 'Fold this frame away' }).click();
+  await expect(page.getByRole('textbox', { name: 'H', exact: true })).toHaveValue('36');
+  await page.getByRole('button', { name: 'Open this frame' }).click();
+  await page.goto('./');
+  await page.getByRole('button', { name: /Swimlanes/ }).click();
+  await expect(page.locator('.layer', { hasText: 'Warehouse lane' })).toHaveCount(1);
+});

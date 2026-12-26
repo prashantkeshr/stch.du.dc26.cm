@@ -75,7 +75,10 @@ function paintScene(canvas: HTMLCanvasElement) {
   }
   ctx.setTransform(dpr * k, 0, 0, dpr * k, -view.x * dpr * k, -view.y * dpr * k);
   drawPaper(ctx, page, { x: view.x, y: view.y, width: size.width / k, height: size.height / k });
-  drawPage(ctx, dark ? nightPage(page) : page, {
+  const shown = prefs.hideNotes
+    ? { ...page, objects: Object.fromEntries(Object.entries(page.objects).map(([i, o]) => [i, o.name === 'Sticky note' && o.text ? { ...o, text: { ...o.text, content: '•••', runs: undefined } } : o])) }
+    : page;
+  drawPage(ctx, dark ? nightPage(shown) : shown, {
     image: getImage,
     hidden: editing?.id,
     zoom: k,

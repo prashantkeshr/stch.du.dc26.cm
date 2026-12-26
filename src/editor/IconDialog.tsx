@@ -3,6 +3,7 @@ import * as lucide from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { placeShape, type SavedShape } from '../model/boards';
 import { STICKERS, stickerObject } from '../model/stickers';
 import * as cmd from '../store/commands';
 import { insertSvgShapes, useEditor } from '../store/editor';
@@ -46,8 +47,27 @@ export default function IconDialog({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
+  const [mine, setMine] = useState<SavedShape[]>(() => { try { return JSON.parse(localStorage.getItem('dsketch:shapes') ?? '[]') as SavedShape[]; } catch { return []; } });
+  const place = (item: SavedShape) => {
+    const s = useEditor.getState();
+    let ids: string[] = [];
+    try {
+      s.commit((p) => { const made = placeShape(p, item, viewCenter()); ids = made.ids; return made.page; });
+      s.setTool('select');
+      s.select(ids);
+      onClose();
+    } catch (e) { fail(e); }
+  };
+  const forget = () => { localStorage.removeItem('dsketch:shapes'); setMine([]); };
+
   return (
     <Dialog title="Icons and stickers" onClose={onClose} wide>
+      {mine.length > 0 && (
+        <div className="sticker-row" aria-label="My shapes">
+          {mine.map((item, i) => <button key={i} type="button" className="btn" onClick={() => place(item)}>{item.name}</button>)}
+          <button type="button" className="btn" onClick={forget}>Forget my shapes</button>
+        </div>
+      )}
       <div className="sticker-row">
         {STICKERS.map((s, i) => (
           <button key={s.id} type="button" style={{ background: s.fill, color: s.ink }} aria-label={`${s.label} sticker`} onClick={() => sticker(i)}>{s.label}</button>

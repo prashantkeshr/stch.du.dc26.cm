@@ -3,7 +3,8 @@ import { attachFile, importPdf, insertSvgShapes } from '../store/editor';
 import { addComment } from '../model/session';
 import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
-import { fromDrawio, toDrawio } from '../export/drawio';
+import { fromDrawioPages, toDrawio } from '../export/drawio';
+import { groupNotes, takeShape } from '../model/boards';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml, pageImages } from '../export/exporter';
 import { PAPERS, type Paper } from '../export/paper';
@@ -25,7 +26,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -209,9 +210,11 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   /** An imported diagram arrives on its own page, so nothing already drawn is disturbed. */
   const importDrawio = async (file: File) => {
     try {
-      const read = /\.excalidraw(lib)?$/i.test(file.name) ? fromExcalidraw : fromDrawio;
-      const page = { ...read(await file.text()), name: file.name.replace(/\.(drawio|xml|excalidraw|excalidrawlib)$/i, '').slice(0, 120) };
-      useEditor.getState().commitDoc((d) => ({ ...d, pages: [...d.pages, page], activePageId: page.id }));
+      const source = await file.text();
+      const read = /\.excalidraw(lib)?$/i.test(file.name) ? [fromExcalidraw(source)] : fromDrawioPages(source);
+      const stem = file.name.replace(/\.(drawio|xml|excalidraw|excalidrawlib)$/i, '').slice(0, 120);
+      const pages = read.length === 1 ? [{ ...read[0], name: stem }] : read;
+      useEditor.getState().commitDoc((d) => ({ ...d, pages: [...d.pages, ...pages], activePageId: pages[0].id }));
       useEditor.getState().select([]);
       requestAnimationFrame(() => fitAll());
     } catch (e) { fail(e); }
@@ -377,6 +380,25 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     useEditor.setState({ handwriting: true, editing: textDraft({ x: c.x - 130, y: c.y - 80 }), tool: 'select', selection: [] });
   };
 
+  const hideNotes = useEditor((s) => !!s.prefs.hideNotes);
+  /** Selected notes, or every note on the page. */
+  const tidyNotes = () => {
+    const s = useEditor.getState(), page = s.page();
+    const ids = s.selection.length > 1 ? s.selection : page.order.filter((i) => page.objects[i].name === 'Sticky note');
+    if (ids.length < 2) return toast('Add or select at least two sticky notes first.');
+    s.commit((p) => groupNotes(p, ids));
+  };
+  const saveShape = () => {
+    const s = useEditor.getState();
+    const item = takeShape(s.page(), s.selection, s.page().objects[s.selection[0]]?.name ?? 'Shape');
+    if (!item) return toast('Select the shapes to save first. Pictures cannot be saved as shapes.');
+    try {
+      const saved = JSON.parse(localStorage.getItem('dsketch:shapes') ?? '[]') as unknown[];
+      localStorage.setItem('dsketch:shapes', JSON.stringify([...saved, item].slice(-40)));
+      toast('Saved. Find it under Icons and stickers.');
+    } catch { fail(new Error('There is no room left to save that shape.')); }
+  };
+
   const below = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: r.left, y: r.bottom + 6 };
@@ -420,6 +442,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Insert', 'Handwrite into a text box', writeByHand, '', 'handwriting pen write stylus recognise');
     add('Insert', 'Chart from data', () => setStudio('chart'), '', 'graph column bar pie donut line');
     add('Tools', 'Brand kit', () => setStudio('brand'), '', 'colours fonts logo');
+    add('Tools', 'Arrange notes by colour', tidyNotes, '', 'group topic sticky cluster');
+    add('Tools', 'Save selection to My shapes', saveShape, '', 'library custom');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
@@ -601,6 +625,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
           <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
           <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
+          <Item icon={Columns3} label="Arrange notes by colour" onClick={tidyNotes} />
+          <Item icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
+          <Item icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />

@@ -70,6 +70,18 @@ function readCells(source: string): Cell[] {
   return cells.slice(0, 20000);
 }
 
+/** Every page of the file, each with its own name. */
+export function fromDrawioPages(source: string): Page[] {
+  const parts = source.split('</diagram>').filter((p) => p.includes('<mxCell'));
+  if (parts.length < 2) return [fromDrawio(source)];
+  return parts.slice(0, 30).flatMap((part, i) => {
+    try {
+      const name = /<diagram[^>]*\sname="([^"]*)"/.exec(part)?.[1];
+      return [{ ...fromDrawio(`<mxfile>${part.slice(Math.max(0, part.indexOf('<diagram')))}`), name: (name ? plain(name) : `Page ${i + 1}`).slice(0, 120) }];
+    } catch { return []; }
+  });
+}
+
 export function fromDrawio(source: string): Page {
   if (!/<(mxfile|mxGraphModel)\b/.test(source)) throw new Error('That is not a draw.io diagram.');
   if (!source.includes('<mxCell')) throw new Error('This draw.io file is compressed. In draw.io choose File > Properties and turn Compressed off, then save again.');

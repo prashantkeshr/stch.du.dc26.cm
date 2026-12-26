@@ -1,6 +1,7 @@
 // Inspector sections for interface work: frame auto layout, prototype links and colour styles.
 import { uid } from '../model/factory';
 import { resizeCopy } from '../model/resize';
+import { toggleCollapse } from '../model/boards';
 import { FORMATS } from './StudioDialogs';
 import { slides } from '../model/slides';
 import { swapVariant } from '../model/components';
@@ -71,6 +72,7 @@ export function FramePanel({ o }: { o: Obj }) {
   return (
     <section>
       <h3>Slide and format</h3>
+      <button type="button" className="btn block" onClick={() => useEditor.getState().commit((p) => toggleCollapse(p, o.id))}>{o.meta?.folded ? 'Open this frame' : 'Fold this frame away'}</button>
       <textarea className="notes-box" aria-label="Speaker notes" rows={3} placeholder="Speaker notes" defaultValue={o.notes ?? ''} key={o.id}
         onKeyDown={(e) => e.stopPropagation()} onBlur={(e) => { if (e.target.value !== (o.notes ?? '')) commit([o.id], () => ({ notes: e.target.value || undefined })); }} />
       <select aria-label="Make a copy in another size" value="" onChange={(e) => {

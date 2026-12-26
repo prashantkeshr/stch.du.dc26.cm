@@ -71,6 +71,16 @@ export const DIAGRAMS: Template[] = [
     return build('Concept map', [centre, a, b, c, d,
       join(a, centre, curved, 'builds'), join(b, centre, curved, 'corrects'), join(centre, c, curved, 'fills'), join(d, centre, curved, 'drives')]);
   }),
+  template('swimlanes', 'Swimlanes', () => {
+    const lanes = ['Customer', 'Sales', 'Warehouse'].flatMap((name, i) => [
+      createObj('rect', { name: `${name} lane`, x: 0, y: i * 150, width: 900, height: 150, fill: i % 2 ? '#f1f2f8' : '#ffffff', stroke: { color: '#9aa0b4', width: 1, dash: 'solid' } }),
+      createObj('rect', { name, x: 0, y: i * 150, width: 110, height: 150, fill: '#dfe4fb', stroke: { color: '#9aa0b4', width: 1, dash: 'solid' }, text: textStyle({ content: name, size: 14, weight: 700, align: 'center' }) }),
+    ]);
+    const order = make('process', 170, 45, 'Place order');
+    const check = make('process', 390, 195, 'Check stock');
+    const ship = make('process', 610, 345, 'Ship');
+    return build('Swimlanes', [...lanes, order, check, ship, join(order, check), join(check, ship)]);
+  }),
   template('network', 'Network', () => {
     const cloud = make('cloud', 200, 0), firewall = make('firewall', 245, 170), router = make('router', 250, 310);
     const sw = make('switch', 240, 460), server = make('server', 60, 600), pc = make('computer', 250, 610), phone = make('phone', 460, 605);

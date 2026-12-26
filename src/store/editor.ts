@@ -32,7 +32,7 @@ export type Tool =
   | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser' | 'bucket' | 'laser';
 
 export interface View { x: number; y: number; zoom: number }
-export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black' }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean }
 export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto';
   symmetry?: Symmetry; /** where the mirror lines cross */ axis?: { x: number; y: number };
   saved?: { name: string; brush: Brush; color: string; width: number; opacity: number; smoothing: number }[] }
