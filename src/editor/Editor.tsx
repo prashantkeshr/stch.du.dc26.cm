@@ -5,6 +5,8 @@ import { Workshop } from './Session';
 import { insertTable } from '../store/editor';
 import { fromDrawioPages, toDrawio } from '../export/drawio';
 import { groupNotes, takeShape } from '../model/boards';
+import { inkToText } from '../model/ink';
+import { ScanDialog } from './ScanDialog';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml, pageImages } from '../export/exporter';
 import { PAPERS, type Paper } from '../export/paper';
@@ -26,7 +28,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -194,6 +196,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const svgPick = useRef<HTMLInputElement>(null);
   const [allTools, setAllTools] = useState(false);
   const [icons, setIcons] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [studio, setStudio] = useState<'chart' | 'brand' | null>(null);
   const [checking, setChecking] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -399,6 +402,20 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     } catch { fail(new Error('There is no room left to save that shape.')); }
   };
 
+  /** Selected pen strokes, or all of them, become typed text. */
+  const readInk = () => {
+    const s = useEditor.getState(), page = s.page();
+    const picked = s.selection.length ? s.selection : Object.keys(page.objects);
+    let taught = [];
+    try { taught = JSON.parse(localStorage.getItem('dsketch:hand') ?? '[]'); } catch { /* start fresh */ }
+    const made = inkToText(page, picked, taught);
+    if (!made) return toast('Draw or select some pen strokes first.');
+    s.commit(() => made.page);
+    s.setTool('select');
+    s.select([made.id]);
+    toast('Turned into text. Double-click to correct it, or Undo to get the drawing back.');
+  };
+
   const below = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: r.left, y: r.bottom + 6 };
@@ -444,6 +461,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Brand kit', () => setStudio('brand'), '', 'colours fonts logo');
     add('Tools', 'Arrange notes by colour', tidyNotes, '', 'group topic sticky cluster');
     add('Tools', 'Save selection to My shapes', saveShape, '', 'library custom');
+    add('Tools', 'Turn drawing into text', readInk, '', 'handwriting convert ink recognise');
+    add('Insert', 'Scan with camera', () => setScanning(true), '', 'photo document perspective');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
@@ -628,6 +647,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Columns3} label="Arrange notes by colour" onClick={tidyNotes} />
           <Item icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
           <Item icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
+          <Item icon={CaseSensitive} label="Turn drawing into text" onClick={readInk} />
+          <Item icon={ScanLine} label="Scan with camera" onClick={() => setScanning(true)} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
@@ -657,6 +678,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {icons && <Suspense fallback={null}><IconDialog onClose={() => setIcons(false)} /></Suspense>}
       {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
       {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
+      {scanning && <ScanDialog onClose={() => setScanning(false)} onDone={(picture) => insertImage(picture, 'Scan', viewCenter())} />}
       {checking && <BoardCheck onClose={() => setChecking(false)} />}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}

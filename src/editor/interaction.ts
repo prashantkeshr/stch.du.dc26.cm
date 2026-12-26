@@ -1,5 +1,6 @@
 import { cellAt } from '../model/table';
 import { fillAt } from '../model/bucket';
+import { isScribble, scratchedOut } from '../model/ink';
 import { toast } from '../ui/controls';
 import { mirrors } from '../model/symmetry';
 import { eraseStroke } from '../model/erase';
@@ -467,6 +468,11 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
       // Variable-width brushes need their samples; uniform ones can be thinned.
       show(brush === 'brush' || brush === 'calligraphy' ? pts : simplify(pts, 0.4 / view.zoom));
       s().end();
+      if (!marker && s().prefs.scribbleErase && isScribble(pts.map(([x, y]) => ({ x, y })))) {
+        const gone = scratchedOut(s().page(), pts.map(([x, y]) => ({ x, y })), [base.id, ...twins]);
+        // A scribble over nothing is just a drawing.
+        if (gone.length) return s().commit((p) => cmd.remove(p, [...gone, base.id, ...twins]));
+      }
       if (marker || pen.assist === 'off' || mode !== 'off') return;
       const found = recognizeStroke(base.id);
       if (!found) return;

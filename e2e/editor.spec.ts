@@ -927,3 +927,29 @@ test('a saved shape can be placed again, a frame folds, and the swimlane templat
   await page.getByRole('button', { name: /Swimlanes/ }).click();
   await expect(page.locator('.layer', { hasText: 'Warehouse lane' })).toHaveCount(1);
 });
+
+test('pen strokes become text, a scribble deletes them, and a photo can be straightened', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('p');
+  await page.getByLabel('Shape assist').selectOption('off');
+  await page.getByLabel('Stabiliser').fill('0');
+  await stroke(page, [[200, 200], [200, 280]]);
+  await stroke(page, [[200, 280], [250, 280]]);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Turn drawing into text' }).click();
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await expect(page.getByText('Turned into text.', { exact: false })).toBeVisible();
+
+  await page.keyboard.press('p');
+  await page.getByLabel('Scribble over a drawing to delete it').check();
+  await stroke(page, [[400, 300], [450, 320]]);
+  await expect(objects(page)).toHaveCount(2);
+  await stroke(page, [[390, 296], [460, 302], [390, 308], [460, 314], [390, 318], [460, 322], [390, 326]]);
+  await expect(objects(page)).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Scan with camera' }).click();
+  await page.getByLabel('Photo to scan').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('button', { name: 'Straighten and add' }).click();
+  await expect(objects(page)).toHaveCount(2);
+});

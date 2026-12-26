@@ -419,6 +419,7 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
 }
 
 function PenPanel() {
+  const scribble = useEditor((s) => s.prefs.scribbleErase);
   const pen = useEditor((s) => s.pen);
   const tool = useEditor((s) => s.tool);
   const set = useEditor((s) => s.setPen);
@@ -469,6 +470,12 @@ function PenPanel() {
           <span>Width {pen.width}</span>
           <input type="range" min={1} max={32} value={pen.width} onChange={(e) => set({ width: Number(e.target.value) })} />
         </label>
+        {tool === 'pencil' && (
+          <label className="check">
+            <input type="checkbox" checked={!!scribble} onChange={(e) => useEditor.getState().setPrefs({ scribbleErase: e.target.checked })} />
+            Scribble over a drawing to delete it
+          </label>
+        )}
         <label className="slider">
           <span>Stabiliser {Math.round(pen.smoothing * 100)}%</span>
           <input type="range" min={0} max={1} step={0.05} value={pen.smoothing} onChange={(e) => set({ smoothing: Number(e.target.value) })} />
