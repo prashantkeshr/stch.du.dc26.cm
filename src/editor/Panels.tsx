@@ -25,6 +25,7 @@ export function Layers() {
   const selection = useEditor((s) => s.selection);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [find, setFind] = useState('');
 
   const patchOne = (id: string, p: object) => useEditor.getState().commit((pg) => cmd.patch(pg, [id], () => p));
 
@@ -34,6 +35,13 @@ export function Layers() {
   const list = useRef<HTMLUListElement>(null);
   const flat = useMemo(() => {
     const out: { id: string; depth: number; expanded: boolean }[] = [];
+    const wanted = find.trim().toLowerCase();
+    // Searching looks inside closed groups too, and lists what matches without the nesting.
+    if (wanted) {
+      for (const o of Object.values(page.objects).reverse())
+        if (`${o.name} ${o.text?.content ?? ''} ${o.type}`.toLowerCase().includes(wanted)) out.push({ id: o.id, depth: 0, expanded: false });
+      return out;
+    }
     const walk = (ids: string[], depth: number) => {
       for (let i = ids.length - 1; i >= 0; i--) {
         const o = page.objects[ids[i]];
@@ -45,7 +53,7 @@ export function Layers() {
     };
     walk(page.order, 0);
     return out;
-  }, [page, open]);
+  }, [page, open, find]);
   const selected = useMemo(() => new Set(selection), [selection]);
   useEffect(() => {
     const el = list.current;
@@ -53,7 +61,7 @@ export function Layers() {
     const ro = new ResizeObserver(() => setScroll((v) => ({ ...v, height: el.clientHeight })));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [flat.length > 0]);
+  }, [Object.keys(page.objects).length > 0]);
   const from = Math.max(0, Math.floor(scroll.top / rowHeight) - 5);
   const to = Math.min(flat.length, Math.ceil((scroll.top + scroll.height) / rowHeight) + 5);
 
@@ -119,15 +127,18 @@ export function Layers() {
       );
   };
 
-  return flat.length
-    ? (
+  if (!Object.keys(page.objects).length) return <p className="empty">Nothing on this page yet. Pick a shape or the pencil and draw on the canvas.</p>;
+  return (
+    <>
+      <input type="search" className="lib-search" aria-label="Search layers" placeholder="Search layers" value={find} onChange={(e) => setFind(e.target.value)} />
       <ul ref={list} className="layers" onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}>
         <li aria-hidden style={{ height: from * rowHeight }} />
         {flat.slice(from, to).map(row)}
         <li aria-hidden style={{ height: (flat.length - to) * rowHeight }} />
       </ul>
-    )
-    : <p className="empty">Nothing on this page yet. Pick a shape or the pencil and draw on the canvas.</p>;
+      {!flat.length && <p className="empty">No layer matches.</p>}
+    </>
+  );
 }
 
 type Filter = 'all' | MediaType;

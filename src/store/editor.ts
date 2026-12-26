@@ -26,6 +26,7 @@ import { toPath } from '../model/path';
 import { quickAdd, type Direction } from '../model/quickAdd';
 import { pasteStyle, styleOf, type Style } from '../model/style';
 import * as cmd from './commands';
+import { toast } from '../ui/controls';
 
 export type Tool =
   | 'select' | 'lasso' | 'pan' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
@@ -206,6 +207,9 @@ export function deleteSelection() {
   const ids = s().selection.filter((i) => !s().page().objects[i]?.locked);
   if (!ids.length) return;
   s().commit((p) => cmd.remove(p, ids));
+  const after = s().doc;
+  // Only offered while nothing else has happened, so it can only undo this.
+  toast(`Deleted ${ids.length === 1 ? '1 object' : `${ids.length} objects`}.`, { label: 'Undo', run: () => { if (s().doc === after) s().undo(); } });
 }
 
 export function duplicateSelection() {

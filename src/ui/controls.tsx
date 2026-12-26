@@ -100,20 +100,27 @@ export function useTheme(): [ThemeName, (t: ThemeName) => void] {
   return [theme, set];
 }
 
-let notify: (m: string) => void = () => {};
-export const toast = (message: string) => notify(message);
+export interface ToastAction { label: string; run: () => void }
+let notify: (m: string, action?: ToastAction) => void = () => {};
+export const toast = (message: string, action?: ToastAction) => notify(message, action);
 export const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e));
 export function Toasts() {
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState<{ text: string; action?: ToastAction } | null>(null);
   useEffect(() => {
     let t = 0;
-    notify = (m) => {
-      setMsg(m);
+    notify = (text, action) => {
+      setMsg({ text, action });
       clearTimeout(t);
-      t = window.setTimeout(() => setMsg(''), 4500);
+      // Longer when there is something to press.
+      t = window.setTimeout(() => setMsg(null), action ? 9000 : 4500);
     };
   }, []);
-  return <div className="toast" role="status" aria-live="polite" hidden={!msg}>{msg}</div>;
+  return (
+    <div className="toast" role="status" aria-live="polite" hidden={!msg}>
+      {msg?.text}
+      {msg?.action && <button type="button" onClick={() => { msg.action!.run(); setMsg(null); }}>{msg.action.label}</button>}
+    </div>
+  );
 }
 
 /** Number field that commits on blur or Enter and supports arrow-key stepping. */

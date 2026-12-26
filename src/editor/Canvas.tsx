@@ -452,7 +452,21 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
 
     // Controls floating over the canvas (text editor, shape suggestion) keep their own events.
     const onControl = (e: Event) => !!(e.target as Element).closest('.hand-pad, button, input, select, a, label, .tool-options, .suggest, textarea, .badge, dialog, .pin-wrap, .votes, .cell-editor, .run-bar, .floatbar, .quick-add, .tour');
+    // Press and hold with a finger opens the quick menu.
+    let holding = 0, held: Point | null = null;
+    const release = () => { clearTimeout(holding); held = null; };
+    const hold = (e: PointerEvent) => {
+      release();
+      if (e.pointerType !== 'touch' || !e.isPrimary || onControl(e) || useEditor.getState().tool !== 'select') return;
+      held = { x: e.clientX, y: e.clientY };
+      holding = window.setTimeout(() => {
+        useEditor.getState().cancel();
+        drag = null;
+        menu(new MouseEvent('contextmenu', { clientX: held!.x, clientY: held!.y }));
+      }, 550);
+    };
     const down = (e: PointerEvent) => {
+      hold(e);
       if (e.button === 2 || onControl(e)) return;
       // Finish any text being typed before the canvas takes the pointer.
       (document.activeElement as HTMLElement | null)?.blur?.();
@@ -471,6 +485,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (drag?.cursor) setCursor(drag.cursor);
     };
     const moveEv = (e: PointerEvent) => {
+      if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) release();
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, local(e));
       if (pen.nodes.length && useEditor.getState().tool === 'pen') {
         pen.cursor = e.buttons ? null : world(local(e));
@@ -509,6 +524,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       }
     };
     const up = (e: PointerEvent) => {
+      release();
       pointers.delete(e.pointerId);
       if (pinch) { if (pointers.size < 2) pinch = null; return; }
       drag?.up(ptr(e));

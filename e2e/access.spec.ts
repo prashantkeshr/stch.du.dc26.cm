@@ -20,7 +20,7 @@ async function drag(page: Page, a: [number, number], b: [number, number]) {
   await page.mouse.up();
 }
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
-const said = (page: Page) => page.locator('.sr-only[role=status]');
+const said = (page: Page) => page.locator('.announcer');
 
 test('objects can be reached, moved, resized, turned and typed in from the keyboard', async ({ page }) => {
   await page.keyboard.press('r');

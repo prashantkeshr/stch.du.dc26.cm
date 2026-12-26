@@ -10,6 +10,8 @@ import { inkToText } from '../model/ink';
 import { ScanDialog } from './ScanDialog';
 import { CustomiseDialog } from './CustomiseDialog';
 import { cutWithLine, exportMyShapes, importShapes, readAloud, traceSelected, voiceType } from './shapeActions';
+import { HelpDialog } from './HelpDialog';
+import { ToolHint } from './ToolHint';
 import { MakeDialog } from './MakeDialog';
 import { FindDialog } from './FindDialog';
 import { MotionDialog } from './MotionDialog';
@@ -37,7 +39,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Blocks, Replace, Clapperboard, Mic, Volume2, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
+  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
@@ -71,6 +73,8 @@ const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
+/** The tools that stay on a phone's bar; the rest are under All tools. */
+const PHONE_TOOLS: Tool[] = ['select', 'pencil', 'eraser', 'rect', 'text', 'sticky'];
 const DEFAULT_KEYS: Keys = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [t, k]));
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -195,6 +199,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [dock, setDock] = useState<'layers' | 'media' | 'shapes' | null>(() => (innerWidth > 900 ? (loadUi().layout ? loadUi().layout!.dock : 'layers') : null));
   const [inspector, setInspector] = useState(() => innerWidth > 900 && (loadUi().layout?.inspector ?? true));
   const [ui, setUi] = useState(loadUi);
+  const [help, setHelp] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [extra, setExtra] = useState<'make' | 'find' | 'motion' | null>(null);
   const shapePick = useRef<HTMLInputElement>(null);
@@ -520,6 +525,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Present frames', present, undefined, 'slideshow presentation prototype play');
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
+    add('Help', 'Search help', () => setHelp(true), undefined, 'how do i guide');
     add('View', 'Customise', () => setCustomising(true), undefined, 'accent colour toolbar layout keys settings');
     return list;
   };
@@ -572,7 +578,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <button type="button" className="zoom" aria-label="Zoom options" onClick={(e) => setZoomMenu(below(e))}>{Math.round(zoom * 100)}%</button>
           <IconButton icon={ZoomIn} label="Zoom in" onClick={() => zoomTo(zoom * 1.25)} />
         </span>
-        <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`} onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
+        <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`} data-theme-btn onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
         <IconButton icon={PanelRight} label="Properties panel" active={inspector} onClick={() => setInspector(!inspector)} />
         <span className="wide-only"><IconButton icon={Share2} label="Share" onClick={() => setSharing(true)} /></span>
         <button type="button" className="btn primary" onClick={() => setDialog('export')}><Download size={15} strokeWidth={1.8} aria-hidden /><span>Export</span></button>
@@ -583,7 +589,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         {TOOLS.map((group, i) => (
           <div className="tool-group" key={i}>
             {group.filter(([t]) => !ui.hidden?.includes(t) || tool === t).map(([t, icon, label]) => (
-              <IconButton key={t} icon={icon} label={label} keys={loadKeys(DEFAULT_KEYS)[t]} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
+              <IconButton key={t} data-phone={PHONE_TOOLS.includes(t) || undefined} icon={icon} label={label} keys={loadKeys(DEFAULT_KEYS)[t]} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
             ))}
           </div>
         ))}
@@ -609,6 +615,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       )}
 
       <main className="stage">
+        <ToolHint />
         <Canvas onMenu={openContext} onFiles={addFiles} />
         <PageTabs />
         {minimap && <Minimap />}
@@ -698,6 +705,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={ScanLine} label="Scan with camera" onClick={() => setScanning(true)} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
+          <Item icon={CircleHelp} label="Help" onClick={() => setHelp(true)} />
           <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
         </Menu>
       )}
@@ -726,6 +734,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
       {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
       {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={TOOLS.flat().map(([t, , label]) => [t, label])} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}
+      {help && <HelpDialog onClose={() => setHelp(false)} />}
       {extra === 'make' && <MakeDialog onClose={() => setExtra(null)} />}
       {extra === 'find' && <FindDialog onClose={() => setExtra(null)} />}
       {extra === 'motion' && <MotionDialog onClose={() => setExtra(null)} />}
@@ -781,7 +790,7 @@ function keyboardAccess(e: KeyboardEvent, run: (fn: () => void) => void): boolea
 /** Says selection changes and moves out loud. */
 function Announcer() {
   const text = useEditor((s) => describeSelection(s.page(), s.selection));
-  return <div className="sr-only" role="status" aria-live="polite">{text}</div>;
+  return <div className="sr-only announcer" aria-live="polite">{text}</div>;
 }
 
 function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: () => void; onCopy: () => void; onExport: () => void }) {

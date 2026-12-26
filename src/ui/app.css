@@ -487,3 +487,45 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .btn.on { border-color: var(--ink); color: var(--ink); }
 .file-btn { cursor: pointer; margin: 6px 0; } .file-btn:focus-within { outline: 2px solid var(--ink); }
 .file-btn { cursor: pointer; margin: 6px 0; } .file-btn:focus-within { outline: 2px solid var(--ink); }
+.toast button { margin-left: 12px; padding: 4px 10px; background: none; border: 1px solid currentColor; border-radius: 4px; color: inherit; font-weight: 600; }
+.colour-panel { display: grid; gap: 6px; margin: 8px 0; }
+.colour-panel .chip { width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 5px; }
+.swatch.more { display: grid; place-items: center; background: var(--raise); }
+.help div { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.help dt { font-weight: 600; }
+.help dd { margin: 2px 0 0; color: var(--muted); }
+.stage { position: relative; }
+.tool-hint { position: absolute; z-index: 3; left: 50%; bottom: 62px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); width: max-content; padding: 5px 6px 5px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; pointer-events: none; }
+.tool-hint button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; background: none; border: 0; pointer-events: auto; }
+@media (pointer: coarse) { .topbar .icon-btn { width: 40px; height: 44px; } .btn, select, input[type='text'] { min-height: 40px; } }
+@media (max-width: 600px) {
+  .toolbar { justify-content: space-around; overflow: hidden; }
+  .toolbar .tool-group { display: contents; }
+  .toolbar .icon-btn:not([data-phone]):not(.phone-only):not(.active) { display: none; }
+  .toolbar .icon-btn { width: 44px; height: 48px; flex: 0 1 44px; }
+  .toolbar > .phone-only { position: static; margin: 0; }
+  .topbar .theme-btn { display: none; }
+  .topbar { gap: 0; padding: 0 2px; }
+  .menu { left: 8px !important; right: 8px; top: auto !important; bottom: 0; max-height: 70dvh; overflow-y: auto; border-radius: 12px 12px 0 0; }
+}
+.toast button { margin-left: 12px; padding: 4px 10px; background: none; border: 1px solid currentColor; border-radius: 4px; color: inherit; font-weight: 600; }
+.colour-panel { display: grid; gap: 6px; margin: 8px 0; }
+.colour-panel .chip { width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 5px; }
+.swatch.more { display: grid; place-items: center; background: var(--raise); }
+.help div { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.help dt { font-weight: 600; }
+.help dd { margin: 2px 0 0; color: var(--muted); }
+.stage { position: relative; }
+.tool-hint { position: absolute; z-index: 3; left: 50%; bottom: 62px; translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); width: max-content; padding: 5px 6px 5px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; pointer-events: none; }
+.tool-hint button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; background: none; border: 0; pointer-events: auto; }
+@media (pointer: coarse) { .topbar .icon-btn { width: 40px; height: 44px; } .btn, select, input[type='text'] { min-height: 40px; } }
+@media (max-width: 600px) {
+  .toolbar { justify-content: space-around; overflow: hidden; }
+  .toolbar .tool-group { display: contents; }
+  .toolbar .icon-btn:not([data-phone]):not(.phone-only):not(.active) { display: none; }
+  .toolbar .icon-btn { width: 44px; height: 48px; flex: 0 1 44px; }
+  .toolbar > .phone-only { position: static; margin: 0; }
+  .topbar .icon-btn[data-theme-btn] { display: none; }
+  .topbar { gap: 0; padding: 0 2px; }
+  .menu { left: 8px !important; right: 8px; top: auto !important; bottom: 0; max-height: 70dvh; overflow-y: auto; border-radius: 12px 12px 0 0; }
+}

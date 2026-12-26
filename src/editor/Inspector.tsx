@@ -14,13 +14,14 @@ import type { Obj, TextStyle } from '../model/types';
 import { textHeight } from '../render/text';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
-import { useCallback, useState } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { ADJUSTMENTS, FILTERS, setCrop } from '../model/image';
 import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
 import { DevelopDialog } from './DevelopDialog';
 import { fillWithPicture, replacePicture } from './imageActions';
+import { ColourPanel } from './ColourPanel';
 import { ScanDialog } from './ScanDialog';
 import { FramePanel, AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
@@ -28,7 +29,7 @@ import { BRUSHES } from '../model/stroke';
 import { ENTRANCES, TRANSITIONS } from '../model/motion';
 import { safeUrl } from '../model/links';
 import { parseRows, resizeTable, tableObject } from '../model/table';
-import { BLENDS } from '../model/types';
+import { BLENDS, type Page } from '../model/types';
 import { applyShape, bendTextOntoPath, maskSelection, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
 import { isMind } from '../model/mind';
 import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
@@ -49,9 +50,22 @@ function recentColours(): string[] {
 }
 const rememberColour = (c: string) => localStorage.setItem(RECENT, JSON.stringify([c, ...recentColours().filter((x) => x !== c)].slice(0, 8)));
 
-export function ColorRow({ label, value, onChange, allowNone = true }: {
+export function ColorRow({ label, value, onChange, allowNone = true, preview }: {
   label: string; value: string | null; onChange: (c: string | null) => void; allowNone?: boolean;
+  /** shows a colour on the board while the pointer rests on its swatch */
+  preview?: (c: string) => (page: Page) => Page;
 }) {
+  const [more, setMore] = useState(false);
+  const looking = useRef(false);
+  const stop = () => { if (looking.current) { looking.current = false; useEditor.getState().cancel(); } };
+  const look = (c: string) => {
+    const s = useEditor.getState();
+    // Never on touch, and never in the middle of a drag that owns the preview.
+    if (!preview || (!looking.current && s.base) || !matchMedia('(hover: hover)').matches) return;
+    if (!looking.current) { s.begin(); looking.current = true; }
+    useEditor.getState().preview(preview(c));
+  };
+  useEffect(() => stop, []);
   const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
   const recent = recentColours().filter((c) => !SWATCHES.includes(c));
   const choose = (c: string) => { rememberColour(c); onChange(c); };
@@ -66,7 +80,7 @@ export function ColorRow({ label, value, onChange, allowNone = true }: {
           </button>
         )}
         {SWATCHES.map((c) => (
-          <button key={c} type="button" className={`swatch${value === c ? ' on' : ''}`} style={{ background: c }} aria-label={`${label} ${c}`} onClick={() => onChange(c)} />
+          <button key={c} type="button" className={`swatch${value === c ? ' on' : ''}`} style={{ background: c }} aria-label={`${label} ${c}`} onPointerEnter={() => look(c)} onPointerLeave={stop} onClick={() => { stop(); onChange(c); }} />
         ))}
         {/* uncontrolled and committed on close, so dragging the picker is one undo step */}
         <input
@@ -84,10 +98,12 @@ export function ColorRow({ label, value, onChange, allowNone = true }: {
             <Pipette size={11} aria-hidden />
           </button>
         )}
+        <button type="button" className="swatch more" aria-label={`${label}: more colours`} title="More colours" aria-expanded={more} onClick={() => setMore(!more)}>+</button>
         {recent.map((c) => (
           <button key={c} type="button" className={`swatch${value === c ? ' on' : ''}`} style={{ background: c }} aria-label={`${label} recent ${c}`} title={`Recent ${c}`} onClick={() => choose(c)} />
         ))}
       </div>
+      {more && <ColourPanel label={label} value={value} onChange={choose} />}
     </div>
   );
 }
@@ -235,7 +251,7 @@ export function Inspector() {
 
       {hasPaint && !linear && !all(['image']) && (
         <section>
-          <ColorRow label={all(['text']) ? 'Text colour' : 'Fill'} value={first.fill} allowNone={!all(['text'])} onChange={(fill) => commit(ids, () => ({ fill }))} />
+          <ColorRow label={all(['text']) ? 'Text colour' : 'Fill'} value={first.fill} allowNone={!all(['text'])} preview={(fill) => (p) => cmd.patch(p, ids, () => ({ fill }))} onChange={(fill) => commit(ids, () => ({ fill }))} />
         </section>
       )}
 
