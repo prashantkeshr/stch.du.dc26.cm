@@ -1,5 +1,11 @@
 # Dhurta Sketch: what is still missing
 
+**Update, later on 2026-12-26:** sections 1 to 4 below were then built (local commits, not pushed). Still open:
+vector networks, plugins, live shared libraries, stroke caps beyond round, real spelling and grammar
+suggestions, Web Workers, languages other than English, full rebinding of every shortcut, the canvas as a
+screen-reader document (selection is announced; the drawing is not read out), and everything in section 6.
+The sections below describe the app **before** that work.
+
 Checked 2026-12-26 against the live build (`23429db`): code search, the README, and a short measurement of the
 live site in Edge at laptop (1366 x 768) and phone (390 x 844) size. The seven apps are compared from general
 knowledge of them, not from trying each one today. "Missing" means not found in the code.

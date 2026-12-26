@@ -60,3 +60,13 @@ test('closing a menu gives focus back, and contrast and size settings stick', as
   await expect(page.locator('html')).toHaveAttribute('data-size', 'larger');
   expect((await menu.boundingBox())!.width).toBeGreaterThanOrEqual(44);
 });
+
+test('the largest size on a small laptop keeps every tool and Export on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.evaluate(() => localStorage.setItem('dsketch:ui', JSON.stringify({ size: 'larger' })));
+  await page.reload();
+  const bar = page.getByRole('navigation', { name: 'Tools' });
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Export' })).toBeInViewport({ ratio: 1 });
+});

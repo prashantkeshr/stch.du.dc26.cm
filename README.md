@@ -159,3 +159,12 @@ Limits: the PowerPoint file has been checked for structure but not opened in Pow
 Limits: equations are written as one line of characters, not typeset; replay follows stacking order, not the exact time each thing was drawn; video and recording depend on the browser.
 
 Not built: plugins, vector networks, live shared libraries, automatic (AI) background removal, translation, joined-up or non-English handwriting without a browser recogniser, and anything needing a server (live co-editing, accounts, cloud sync, AI generation).
+
+## Access, filters and styling
+
+- **Access:** reach, move, resize, turn and type in objects from the keyboard; selection is announced; skip link, high contrast, three interface sizes, Alt+1 to 9 for your own commands.
+- **Photos:** filter gallery with previews and strength, curves per channel, colour balance, selective colour, show original, saved filters, dodge, burn, sponge and red-eye brushes, photo grids, replace picture.
+- **Ease:** layer search, Undo on delete messages, searchable help, tool hints, colour picker with hex, opacity and saved swatches, press-and-hold menu on touch, a phone tool bar that fits.
+- **Design:** flip, slant, lock proportions, per-corner radius, second fill and line, line inside or outside, inner shadow, angular gradient, justified and vertically placed text, outline, glow, curve presets, word size, reactions, select same, outline view and pixel preview, sums in number boxes.
+
+Limits: an angular gradient exports to SVG as a straight one; justified text stays ragged in browsers without canvas word spacing; slant turns a shape into a path.

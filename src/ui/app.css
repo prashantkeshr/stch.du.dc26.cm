@@ -281,7 +281,8 @@ textarea.source { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8
 .font-picker select { width: 100%; }
 .floatbar .font-picker select { width: 108px; border: 0; background: none; color: inherit; font-size: 12px; }
 .run-bar .swatch { width: 16px; height: 16px; }
-.file-btn { display: block; text-align: center; cursor: pointer; margin: 6px 0; }
+.file-btn { display: flex; cursor: pointer; margin: 6px 0; }
+.file-btn:focus-within { outline: 2px solid var(--ink); }
 
 .cell-editor { position: absolute; z-index: 6; box-sizing: border-box; padding: 0 6px; border: 2px solid var(--ink); background: #fff; color: #1c1d21; outline: none; }
 
@@ -485,8 +486,6 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .curves .grid { stroke: var(--line); fill: none; }
 .curves circle { cursor: grab; }
 .btn.on { border-color: var(--ink); color: var(--ink); }
-.file-btn { cursor: pointer; margin: 6px 0; } .file-btn:focus-within { outline: 2px solid var(--ink); }
-.file-btn { cursor: pointer; margin: 6px 0; } .file-btn:focus-within { outline: 2px solid var(--ink); }
 .toast button { margin-left: 12px; padding: 4px 10px; background: none; border: 1px solid currentColor; border-radius: 4px; color: inherit; font-weight: 600; }
 .colour-panel { display: grid; gap: 6px; margin: 8px 0; }
 .colour-panel .chip { width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 5px; }
@@ -533,3 +532,18 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
 .field .scrub { cursor: ew-resize; touch-action: none; user-select: none; }
 .menu .react-row { display: flex; gap: 2px; padding: 2px 8px; }
 .menu .react-row button { display: grid; grid-template-columns: none; place-items: center; width: 34px; height: 32px; padding: 0; font-size: 17px; }
+/* bigger buttons on a short screen keep two full tool columns, and Export stays in reach */
+:root[data-size] .topbar { overflow-x: auto; scrollbar-width: none; }
+:root[data-size] .topbar > .btn.primary { position: sticky; right: 0; flex: none; }
+@media (min-width: 601px) and (max-height: 900px) {
+  :root[data-size='large'] .tool-group { grid-template-columns: repeat(2, 38px); }
+  :root[data-size='larger'] .tool-group { grid-template-columns: repeat(2, 44px); }
+}
+@media (min-width: 901px) and (max-height: 900px) {
+  :root[data-size='large'] .editor { grid-template-columns: 86px auto minmax(0, 1fr) auto; }
+  :root[data-size='larger'] .editor { grid-template-columns: 98px auto minmax(0, 1fr) auto; }
+}
+@media (min-width: 601px) and (max-width: 900px) and (max-height: 900px) {
+  :root[data-size='large'] .editor { grid-template-columns: 86px minmax(0, 1fr); }
+  :root[data-size='larger'] .editor { grid-template-columns: 98px minmax(0, 1fr); }
+}
