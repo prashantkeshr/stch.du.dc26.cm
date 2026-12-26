@@ -99,8 +99,21 @@ test('a picture can be turned and resized, cropped to a shape and painted with t
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+/** A picture big enough to drag across. */
+const picture = async (page: Page, hue = 200) => Buffer.from(await page.evaluate((h) => {
+  const c = document.createElement('canvas');
+  c.width = 240;
+  c.height = 160;
+  const g = c.getContext('2d')!;
+  g.fillStyle = `hsl(${h} 60% 40%)`;
+  g.fillRect(0, 0, 240, 160);
+  g.fillStyle = '#fff';
+  g.fillRect(60, 40, 80, 60);
+  return c.toDataURL().split(',')[1];
+}, hue), 'base64');
+
 test('picture layers with a mask and an adjustment are kept with the picture', async ({ page }) => {
-  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'box.png', mimeType: 'image/png', buffer: await picture(page) });
   await page.getByRole('button', { name: 'Retouch and select' }).click();
   await page.getByRole('button', { name: 'Add layer' }).click();
   await page.getByRole('button', { name: 'Add mask' }).click();
@@ -114,9 +127,11 @@ test('picture layers with a mask and an adjustment are kept with the picture', a
   await page.mouse.move(b.x + b.width / 2, b.y + b.height - 2, { steps: 3 });
   await page.mouse.up();
   await page.getByRole('button', { name: 'Select box', exact: true }).click();
-  await page.mouse.move(b.x + 2, b.y + 2);
+  // The window grows when a selection appears, so measure again.
+  const c = (await page.getByLabel('Picture', { exact: true }).boundingBox())!;
+  await page.mouse.move(c.x + 2, c.y + 2);
   await page.mouse.down();
-  await page.mouse.move(b.x + b.width - 2, b.y + b.height - 2);
+  await page.mouse.move(c.x + c.width - 2, c.y + c.height - 2, { steps: 3 });
   await page.mouse.up();
   await page.getByRole('button', { name: 'Define pattern' }).click();
   await page.getByLabel('Brush preset').selectOption({ label: 'Spray can' });
