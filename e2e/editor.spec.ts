@@ -978,7 +978,7 @@ test('customise hides a tool, moves the toolbar and runs a quick key', async ({ 
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'Customise' }).click();
   await page.getByRole('button', { name: 'Accent #2f4fe0' }).click();
-  await page.getByLabel('Star', { exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Star' }).uncheck();
   await page.getByLabel('Toolbar on the right').check();
   await page.getByLabel('Alt 1 command').selectOption('Chart from data');
   await page.getByRole('button', { name: 'Close' }).click();
