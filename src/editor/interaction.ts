@@ -8,6 +8,7 @@ import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
 import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
 import { columnEdges } from '../model/guides';
+import { ruled } from '../model/offset';
 import { createObj, textStyle, uid } from '../model/factory';
 import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
 import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
@@ -431,8 +432,12 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
     parentId: frameAt(page, start.world),
     stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
     highlight: marker || undefined,
+    ...(!marker && pen.nib ? { meta: { nib: pen.nib } } : {}),
   });
-  const pts: number[][] = [[start.world.x, start.world.y, start.pressure]];
+  const rulers = page.order.map((i) => page.objects[i]).filter((o) => o.shape === 'ruler');
+  const onRuler = (q: { x: number; y: number }) => ruled(q, rulers, 14 / view.zoom);
+  const origin = onRuler(start.world);
+  const pts: number[][] = [[origin.x, origin.y, start.pressure]];
   let last = start.world;
   const build = (list: number[][]): Obj => {
     const box = boxFromPoints(list.map(([x, y]) => ({ x, y })));
@@ -460,11 +465,13 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
         const speed = Math.hypot(last.x - prev.x, last.y - prev.y) * view.zoom;
         pressure = (pts[pts.length - 1][2] * 2 + Math.max(0.15, Math.min(0.85, 0.85 - speed / 40))) / 3;
       }
-      pts.push([last.x, last.y, pressure]);
+      const put = onRuler(last);
+      pts.push([put.x, put.y, pressure]);
       show(pts);
     },
     up: (p) => {
-      pts.push([p.world.x, p.world.y, pts[pts.length - 1][2]]);
+      const end = onRuler(p.world);
+      pts.push([end.x, end.y, pts[pts.length - 1][2]]);
       // Variable-width brushes need their samples; uniform ones can be thinned.
       show(brush === 'brush' || brush === 'calligraphy' ? pts : simplify(pts, 0.4 / view.zoom));
       s().end();

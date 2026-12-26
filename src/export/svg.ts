@@ -1,5 +1,6 @@
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
+import { nibPath, type Nib } from '../model/nib';
 import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
 import { shapePath } from '../model/shapes';
@@ -11,7 +12,7 @@ import { roughPath } from '../model/rough';
 import { cellBoxes } from '../model/table';
 import type { Box, Obj, Page } from '../model/types';
 import { arrowHead } from '../render/renderer';
-import { LABEL_INK, labelBlocks, layoutLines, layoutText, linePieces, type Measure } from '../render/text';
+import { LABEL_INK, labelBlocks, columnWidth, placeLines, layoutText, linePieces, type Measure } from '../render/text';
 import type { TextStyle } from '../model/types';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -65,18 +66,28 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   const points = (p: { x: number; y: number }[]) => p.map((q) => `${n(q.x)},${n(q.y)}`).join(' ');
 
   const textSvg = (t: TextStyle, x0: number, y0: number, width: number, color: string) => {
-    const lh = t.size * t.lineHeight;
-    const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + width / 2 : x0 + width;
+    const lh = t.size * t.lineHeight, cw = columnWidth(t, width), measure = opt.measure(t);
+    const x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + cw / 2 : x0 + cw;
     const anchor = t.align === 'left' ? 'start' : t.align === 'center' ? 'middle' : 'end';
-    const spans = layoutLines(t, width, opt.measure(t)).map((line, i) => {
-      const at = `x="${n(x)}" y="${n(y0 + lh * i + lh / 2)}"`;
+    let marks = '';
+    const spans = placeLines(t, width, measure).map((line) => {
+      const y = y0 + line.top + lh / 2;
+      const at = `x="${n(x + line.left)}" y="${n(y)}"`;
       if (!t.runs) return `<tspan ${at}>${esc(line.text)}</tspan>`;
-      return linePieces(t, line).map((p, k) => {
+      const pieces = linePieces(t, line);
+      const wide = pieces.map((p) => opt.measure(p.style)(p.text));
+      const total = wide.reduce((a, b) => a + b, 0);
+      let left = line.left + (t.align === 'left' ? x0 : t.align === 'center' ? x0 + (cw - total) / 2 : x0 + cw - total);
+      return pieces.map((p, k) => {
         const s = p.style;
-        return `<tspan ${k ? '' : at} font-family="${esc(`'${s.font}', sans-serif`)}" font-weight="${s.weight}" font-style="${s.italic ? 'italic' : 'normal'}" text-decoration="${s.underline ? 'underline' : 'none'}"${p.color ? ` fill="${esc(p.color)}"` : ''}>${esc(p.text)}</tspan>`;
+        if (p.bg) marks += `<rect x="${n(left)}" y="${n(y - t.size * 0.6)}" width="${n(wide[k])}" height="${n(t.size * 1.2)}" fill="${esc(p.bg)}"/>`;
+        left += wide[k];
+        const fill = p.color ?? (p.link ? '#2f4fe0' : '');
+        const span = `<tspan ${k ? '' : at}${p.script ? ` baseline-shift="${p.script === 'sup' ? 'super' : 'sub'}"` : ''} font-size="${n(s.size)}" font-family="${esc(`'${s.font}', sans-serif`)}" font-weight="${s.weight}" font-style="${s.italic ? 'italic' : 'normal'}" text-decoration="${s.underline ? 'underline' : 'none'}"${fill ? ` fill="${esc(fill)}"` : ''}>${esc(p.text)}</tspan>`;
+        return p.link && /^(https?:|mailto:)/i.test(p.link) ? `<a href="${esc(p.link)}">${span}</a>` : span;
       }).join('');
     }).join('');
-    return `<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"` +
+    return `${marks}<text font-family="${esc(`'${t.font}', sans-serif`)}" font-size="${t.size}" font-weight="${t.weight}"` +
       `${t.italic ? ' font-style="italic"' : ''}${t.underline ? ' text-decoration="underline"' : ''}` +
       `${t.letterSpacing ? ` letter-spacing="${t.letterSpacing}"` : ''} text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" fill="${esc(color)}">${spans}</text>`;
   };
@@ -141,6 +152,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       case 'path': {
         const p = pathPoints(o);
         if (!p.length) return '';
+        if (o.type === 'path' && o.stroke && o.meta?.nib) return `<path d="${nibPath(pressurePoints(o), o.stroke.width, o.meta.nib as Nib)}" fill="${esc(o.stroke.color)}"/>`;
         const filled = o.type === 'path' && o.stroke ? strokeOutline(pressurePoints(o), o.stroke.width, o.brush) : null;
         if (filled) return `<polygon points="${points(filled)}" fill="${esc(o.stroke!.color)}"/>`;
         let d = `M${n(p[0].x)} ${n(p[0].y)}`;

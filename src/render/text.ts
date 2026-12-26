@@ -48,11 +48,14 @@ export function layoutLines(t: TextStyle, width: number, measure: Measure): Line
 export const layoutText = (t: TextStyle, width: number, measure: Measure): string[] => layoutLines(t, width, measure).map((l) => l.text);
 
 /** The pieces of one line and the full style of each. */
-export function linePieces(t: TextStyle, line: Line): { text: string; style: TextStyle; color?: string }[] {
+export function linePieces(t: TextStyle, line: Line): { text: string; style: TextStyle; color?: string; bg?: string; link?: string; script?: 'sup' | 'sub' }[] {
   const mark = line.text.slice(0, line.prefix);
   return [
     ...(mark ? [{ text: mark, style: t }] : []),
-    ...segments(line.text.slice(line.prefix), line.from, t.runs).map(({ text, color, ...run }) => ({ text, color, style: { ...t, ...run } })),
+    ...segments(line.text.slice(line.prefix), line.from, t.runs).map(({ text, color, bg, link, script, ...run }) => ({
+      text, color, bg, link, script,
+      style: { ...t, ...run, ...(script ? { size: t.size * 0.65 } : {}), ...(link ? { underline: true } : {}) },
+    })),
   ];
 }
 
@@ -67,7 +70,17 @@ export function measurer(t: TextStyle): Measure {
 }
 
 export const textHeight = (t: TextStyle, width: number, measure: Measure = measurer(t)) =>
-  Math.ceil(layoutText(t, width, measure).length * t.size * t.lineHeight);
+  Math.ceil(Math.ceil(layoutText(t, columnWidth(t, width), measure).length / columnCount(t)) * t.size * t.lineHeight);
+
+export const columnCount = (t: TextStyle) => Math.min(4, Math.max(1, Math.round(t.columns ?? 1)));
+export const columnWidth = (t: TextStyle, width: number) => (width - (columnCount(t) - 1) * t.size) / columnCount(t);
+
+/** Every line with the left edge and top of its place, filling one column after another. */
+export function placeLines(t: TextStyle, width: number, measure: Measure): (Line & { left: number; top: number })[] {
+  const cw = columnWidth(t, width), lines = layoutLines(t, cw, measure);
+  const per = Math.max(1, Math.ceil(lines.length / columnCount(t)));
+  return lines.map((l, i) => ({ ...l, left: Math.floor(i / per) * (cw + t.size), top: (i % per) * t.size * t.lineHeight }));
+}
 
 /** Where a shape's label is laid out, inside the shape's own box. */
 export const labelBox = (o: { x: number; y: number; width: number; height: number }) => {

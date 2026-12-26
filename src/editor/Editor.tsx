@@ -9,7 +9,10 @@ import { groupNotes, takeShape } from '../model/boards';
 import { inkToText } from '../model/ink';
 import { ScanDialog } from './ScanDialog';
 import { CustomiseDialog } from './CustomiseDialog';
-import { cutWithLine, traceSelected } from './shapeActions';
+import { cutWithLine, exportMyShapes, importShapes, readAloud, traceSelected, voiceType } from './shapeActions';
+import { MakeDialog } from './MakeDialog';
+import { FindDialog } from './FindDialog';
+import { MotionDialog } from './MotionDialog';
 import { applyAccent, loadUi, saveUi, type Ui } from '../ui/custom';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml, pageImages } from '../export/exporter';
@@ -32,7 +35,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Blocks, Replace, Clapperboard, Mic, Volume2, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -192,6 +195,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [inspector, setInspector] = useState(() => innerWidth > 900 && (loadUi().layout?.inspector ?? true));
   const [ui, setUi] = useState(loadUi);
   const [customising, setCustomising] = useState(false);
+  const [extra, setExtra] = useState<'make' | 'find' | 'motion' | null>(null);
+  const shapePick = useRef<HTMLInputElement>(null);
   const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
   useEffect(() => applyAccent(ui.accent), [ui.accent]);
   const quickRef = useRef<(digit: string) => boolean>(() => false);
@@ -302,6 +307,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         else if (k === 'g') run(() => (e.shiftKey ? ungroupSelection() : groupSelection()));
         else if (k === 's') run(() => void saveNow());
         else if (k === 'e') run(() => setDialog('export'));
+        else if (k === 'h') run(() => setExtra('find'));
         else if (e.code === 'BracketRight') run(() => orderSelection('front'));
         else if (e.code === 'BracketLeft') run(() => orderSelection('back'));
         else if (k === '=' || k === '+') run(() => zoomTo(s.view.zoom * 1.25));
@@ -475,6 +481,13 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Turn drawing into text', readInk, '', 'handwriting convert ink recognise');
     add('Tools', 'Cut with selected line', () => void cutWithLine(), '', 'knife slice split');
     add('Tools', 'Trace picture into shapes', () => void traceSelected(), '', 'vectorise outline image');
+    add('Insert', 'Insert and make', () => setExtra('make'), '', 'qr barcode equation maths calendar gantt mockup arc compass offset outline measure footer page number master');
+    add('Tools', 'Find and replace', () => setExtra('find'), `${mod}H`, 'search text');
+    add('View', 'Replay, video and recording', () => setExtra('motion'), '', 'animation timeline export webm screen voice record');
+    add('Insert', 'Voice typing', () => voiceType(viewCenter()), '', 'dictate speech microphone');
+    add('Tools', 'Read aloud', readAloud, '', 'speak text to speech');
+    add('File', 'Export my shapes', exportMyShapes, '', 'library share components');
+    add('File', 'Import shapes', () => shapePick.current?.click(), '', 'library components');
     add('Insert', 'Scan with camera', () => setScanning(true), '', 'photo document perspective');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
@@ -670,6 +683,13 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={CaseSensitive} label="Turn drawing into text" onClick={readInk} />
           <Item icon={Slice} label="Cut with selected line" onClick={() => void cutWithLine()} />
           <Item icon={Spline} label="Trace picture into shapes" onClick={() => void traceSelected()} />
+          <Item icon={Blocks} label="Insert and make" onClick={() => setExtra('make')} />
+          <Item icon={Replace} label="Find and replace" keys={`${mod}H`} onClick={() => setExtra('find')} />
+          <Item icon={Clapperboard} label="Replay, video and recording" onClick={() => setExtra('motion')} />
+          <Item icon={Mic} label="Voice typing" onClick={() => voiceType(viewCenter())} />
+          <Item icon={Volume2} label="Read aloud" onClick={readAloud} />
+          <Item icon={FileDown} label="Export my shapes" onClick={exportMyShapes} />
+          <Item icon={FileUp} label="Import shapes" onClick={() => shapePick.current?.click()} />
           <Item icon={ScanLine} label="Scan with camera" onClick={() => setScanning(true)} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
@@ -701,6 +721,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
       {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
       {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={TOOLS.flat().map(([t, , label]) => [t, label])} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}
+      {extra === 'make' && <MakeDialog onClose={() => setExtra(null)} />}
+      {extra === 'find' && <FindDialog onClose={() => setExtra(null)} />}
+      {extra === 'motion' && <MotionDialog onClose={() => setExtra(null)} />}
+      <input ref={shapePick} type="file" hidden accept=".json,application/json" aria-label="Shape library file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importShapes(f); }} />
       {scanning && <ScanDialog onClose={() => setScanning(false)} onDone={(picture) => insertImage(picture, 'Scan', viewCenter())} />}
       {checking && <BoardCheck onClose={() => setChecking(false)} />}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}

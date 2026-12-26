@@ -12,7 +12,7 @@ export interface Stroke {
   dash: 'solid' | 'dashed' | 'dotted';
 }
 
-export interface RunStyle { weight?: number; italic?: boolean; underline?: boolean; color?: string; font?: string }
+export interface RunStyle { weight?: number; italic?: boolean; underline?: boolean; color?: string; font?: string; bg?: string; link?: string; script?: 'sup' | 'sub' }
 export interface Run extends RunStyle { from: number; to: number }
 
 export interface TextStyle {
@@ -26,6 +26,7 @@ export interface TextStyle {
   lineHeight: number;
   letterSpacing: number;
   list: 'none' | 'bullet' | 'number';
+  columns?: number;
   /** label colour inside shapes; text objects use their fill */
   color?: string;
   /** parts styled differently from the rest */

@@ -296,6 +296,7 @@ function TextPanel({ sel, label }: { sel: Obj[]; label?: boolean }) {
         <NumberField label="Size" min={1} max={1000} value={t.size} onChange={(size) => set({ size })} />
         <NumberField label="Line" min={0.5} max={5} step={0.1} value={t.lineHeight} onChange={(lineHeight) => set({ lineHeight })} />
         <NumberField label="Tracking" min={-20} max={200} step={0.5} value={t.letterSpacing} onChange={(letterSpacing) => set({ letterSpacing })} />
+        <NumberField label="Columns" min={1} max={4} value={t.columns ?? 1} onChange={(columns) => set({ columns })} />
       </div>
       <div className="btn-row">
         <IconButton icon={AlignLeft} label="Align text left" active={t.align === 'left'} onClick={() => set({ align: 'left' })} />
@@ -448,11 +449,18 @@ function PenPanel() {
                 {SYMMETRIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </label>
+            <label className="check"><input type="checkbox" checked={!!pen.nib} onChange={(e) => set({ nib: e.target.checked ? { spacing: 0.3, roundness: 0.35, angle: -40, scatter: 0 } : undefined })} />Shaped tip</label>
+            {pen.nib && ([['spacing', 'Spacing', 0.1, 3, 0.05], ['roundness', 'Roundness', 0.05, 1, 0.05], ['angle', 'Tip angle', -90, 90, 5], ['scatter', 'Scatter', 0, 2, 0.1]] as const).map(([key, name, min, max, step]) => (
+              <label className="slider" key={key}>
+                <span>{name} {pen.nib![key]}</span>
+                <input type="range" aria-label={name} min={min} max={max} step={step} value={pen.nib![key]} onChange={(e) => set({ nib: { ...pen.nib!, [key]: Number(e.target.value) } })} />
+              </label>
+            ))}
             <label className="field">
               <span>My pens</span>
               <select aria-label="Saved pens" value="" onChange={(e) => {
                 const saved = pen.saved ?? [];
-                if (e.target.value === '+') set({ saved: [...saved, { name: `${pen.brush} ${pen.width}px ${saved.length + 1}`, brush: pen.brush, color: pen.color, width: pen.width, opacity: pen.opacity ?? 1, smoothing: pen.smoothing }].slice(-12) });
+                if (e.target.value === '+') set({ saved: [...saved, { name: `${pen.brush} ${pen.width}px ${saved.length + 1}`, brush: pen.brush, color: pen.color, width: pen.width, opacity: pen.opacity ?? 1, smoothing: pen.smoothing, nib: pen.nib }].slice(-12) });
                 else if (e.target.value === '-') set({ saved: [] });
                 else if (e.target.value) { const { name: _, ...look } = saved[Number(e.target.value)]; set(look); }
               }}>

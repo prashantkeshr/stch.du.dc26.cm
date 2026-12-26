@@ -686,6 +686,15 @@ function TextArea() {
         <button type="button" className="icon-btn" aria-label="Bold words" title="Bold  (Ctrl+B)" onClick={() => styleSelection({ weight: 700 }, 'weight')}>B</button>
         <button type="button" className="icon-btn" aria-label="Italic words" title="Italic  (Ctrl+I)" onClick={() => styleSelection({ italic: true }, 'italic')}><i>I</i></button>
         <button type="button" className="icon-btn" aria-label="Underline words" title="Underline  (Ctrl+U)" onClick={() => styleSelection({ underline: true }, 'underline')}><u>U</u></button>
+        <button type="button" className="icon-btn" aria-label="Highlight words" title="Highlight" onClick={() => styleSelection({ bg: '#ffe680' }, 'bg')}><mark>H</mark></button>
+        <button type="button" className="icon-btn" aria-label="Superscript" title="Superscript" onClick={() => styleSelection({ script: 'sup' }, 'script')}>x²</button>
+        <button type="button" className="icon-btn" aria-label="Subscript" title="Subscript" onClick={() => styleSelection({ script: 'sub' }, 'script')}>x₂</button>
+        <button type="button" className="icon-btn" aria-label="Link words" title="Link" onClick={() => {
+          const el = area.current!, from = el.selectionStart, to = el.selectionEnd;
+          const url = window.prompt('Web address for these words (leave empty to remove)', 'https://');
+          if (url === null) return;
+          setRuns(styleRange(runs, from, to, { link: /^(https?:\/\/.|mailto:.)/i.test(url) ? url : undefined }, value.length));
+        }}>↗</button>
         {SWATCHES.slice(0, 8).map((c) => (
           <button key={c} type="button" className="swatch" style={{ background: c }} aria-label={`Colour words ${c}`} onClick={() => styleSelection({ color: c })} />
         ))}

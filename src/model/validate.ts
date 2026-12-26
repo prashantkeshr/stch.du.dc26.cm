@@ -123,6 +123,7 @@ function cleanObj(raw: Raw, id: string): Obj {
       letterSpacing: num(t.letterSpacing, 0, -20, 200),
       list: oneOf<'none' | 'bullet' | 'number'>(t.list, ['none', 'bullet', 'number'], 'none'),
       color: safeColor(t.color, null) ?? undefined,
+      ...(typeof t.columns === 'number' ? { columns: num(t.columns, 1, 1, 4) } : {}),
     });
     const family = (f: string) => f.replace(/[^\w \-]/g, '');
     const runs = (Array.isArray(t.runs) ? t.runs : []).slice(0, 2000).filter(isObj).map((r) => ({
@@ -131,6 +132,9 @@ function cleanObj(raw: Raw, id: string): Obj {
       ...(typeof r.italic === 'boolean' ? { italic: r.italic } : {}),
       ...(typeof r.underline === 'boolean' ? { underline: r.underline } : {}),
       ...(safeColor(r.color, null) ? { color: safeColor(r.color, null)! } : {}),
+      ...(safeColor(r.bg, null) ? { bg: safeColor(r.bg, null)! } : {}),
+      ...(typeof r.link === 'string' && /^(https?:|mailto:)/i.test(r.link) ? { link: r.link.slice(0, 500) } : {}),
+      ...(r.script === 'sup' || r.script === 'sub' ? { script: r.script as 'sup' | 'sub' } : {}),
       ...(typeof r.font === 'string' ? { font: family(str(r.font, '', 80)) } : {}),
     })).filter((r) => r.to > r.from);
     if (runs.length) o.text.runs = runs;

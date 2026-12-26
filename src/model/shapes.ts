@@ -12,6 +12,14 @@ const oval = (cx: number, cy: number, rx: number, ry = rx) =>
   `M${P(cx - rx, cy)}A${n(rx)} ${n(ry)} 0 1 0 ${P(cx + rx, cy)}A${n(rx)} ${n(ry)} 0 1 0 ${P(cx - rx, cy)}Z`;
 
 export const SHAPE_DEFS: Record<string, ShapeDef> = {
+  speech: { d: (x, y, w, h) => poly([x, y], [x + w, y], [x + w, y + h * 0.75], [x + w * 0.4, y + h * 0.75], [x + w * 0.18, y + h], [x + w * 0.22, y + h * 0.75], [x, y + h * 0.75]), label: 'top' },
+  thought: { d: (x, y, w, h) => oval(x + w / 2, y + h * 0.38, w / 2, h * 0.38) + oval(x + w * 0.24, y + h * 0.83, w * 0.07, h * 0.07) + oval(x + w * 0.12, y + h * 0.96, w * 0.04, h * 0.04), label: 'top' },
+  callout: { d: (x, y, w, h) => rect(x, y, w, h * 0.68) + line(x + w * 0.2, y + h * 0.68, x, y + h), label: 'top' },
+  heart: { d: (x, y, w, h) => { const at = (u: number, v: number) => P(x + u * w, y + v * h); return `M${at(0.5, 1)}C${at(-0.3, 0.5)} ${at(0.05, -0.2)} ${at(0.5, 0.25)}C${at(0.95, -0.2)} ${at(1.3, 0.5)} ${at(0.5, 1)}Z`; } },
+  spiral: { d: (x, y, w, h) => 'M' + Array.from({ length: 145 }, (_, i) => { const a = (i / 144) * Math.PI * 6, r = i / 144 / 2; return P(x + w * (0.5 + r * Math.cos(a)), y + h * (0.5 + r * Math.sin(a))); }).join('L') },
+  lightning: { d: (x, y, w, h) => poly([x + w * 0.55, y], [x + w * 0.15, y + h * 0.56], [x + w * 0.45, y + h * 0.56], [x + w * 0.35, y + h], [x + w * 0.85, y + h * 0.4], [x + w * 0.55, y + h * 0.4], [x + w * 0.8, y]) },
+  ruler: { d: (x, y, w, h) => rect(x, y, w, h) + Array.from({ length: Math.min(400, Math.floor(w / 10)) }, (_, i) => line(x + i * 10, y, x + i * 10, y + h * (i % 10 ? 0.2 : 0.45))).join(''), label: 'below' },
+  protractor: { d: (x, y, w, h) => `M${P(x, y + h)}A${n(w / 2)} ${n(h)} 0 0 1 ${P(x + w, y + h)}Z` + Array.from({ length: 17 }, (_, i) => { const a = ((i + 1) * Math.PI) / 18, k = i % 3 === 2 ? 0.82 : 0.91; return line(x + w / 2 - (w / 2) * Math.cos(a), y + h - h * Math.sin(a), x + w / 2 - (w / 2) * k * Math.cos(a), y + h - h * k * Math.sin(a)); }).join(''), label: 'below' },
   parallelogram: { d: (x, y, w, h) => poly([x + w * 0.18, y], [x + w, y], [x + w * 0.82, y + h], [x, y + h]) },
   cylinder: {
     d: (x, y, w, h) => {

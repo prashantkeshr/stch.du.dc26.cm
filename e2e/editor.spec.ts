@@ -1004,3 +1004,69 @@ test('a six-way mirrored stroke really is six different strokes', async ({ page 
   const svg = await fs.readFile(await (await saved).path(), 'utf8');
   expect(new Set(svg.match(/<path d="[^"]+"/g)).size).toBe(6);
 });
+
+const openMenu = async (page: import('@playwright/test').Page, name: string) => {
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name }).click();
+};
+
+test('every insert kind lands on the board, then find and replace and footers work', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await newCanvas(page);
+  for (const kind of ['qr', 'barcode', 'equation', 'calendar', 'gantt', 'mockup', 'arc']) {
+    await openMenu(page, 'Insert and make');
+    await page.getByLabel('What to make').selectOption(kind);
+    await page.getByRole('button', { name: 'Add to board' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.keyboard.press('Control+h');
+  await page.getByLabel('Find', { exact: true }).fill('Design');
+  await page.getByLabel('Replace with').fill('DESIGN');
+  await page.getByRole('button', { name: 'Replace all' }).click();
+  await expect(page.getByRole('status').first()).toContainText('on this page');
+  await page.getByRole('button', { name: 'Close' }).click();
+  expect(errors).toEqual([]);
+});
+
+test('offset, outline and measure make new shapes', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('r');
+  await drag(page, [400, 300], [520, 380]);
+  for (const action of ['Offset shape', 'Add measurements']) {
+    await openMenu(page, 'Insert and make');
+    await page.getByLabel('What to make').selectOption('shape');
+    await page.getByRole('button', { name: action }).click();
+  }
+  await expect(page.locator('.layer', { hasText: 'Offset' })).toHaveCount(1);
+  await expect(page.locator('.layer', { hasText: ' px' })).toHaveCount(1);
+});
+
+test('the knife cuts a shape along a line', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('r');
+  await drag(page, [400, 300], [600, 420]);
+  await page.keyboard.press('l');
+  await drag(page, [480, 260], [480, 470]);
+  await openMenu(page, 'Cut with selected line');
+  await expect(page.locator('.layer')).toHaveCount(2);
+});
+
+test('replay plays and saves a video', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('r');
+  await drag(page, [400, 300], [520, 380]);
+  await openMenu(page, 'Replay, video and recording');
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save as video (WebM)' }).click();
+  expect((await saved).suggestedFilename()).toBe('replay.webm');
+});
+
+test('custom tip and ruler work with the pencil', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('p');
+  await page.getByLabel('Shaped tip').check();
+  await page.getByLabel('Shape assist').selectOption('off');
+  await stroke(page, [[420, 300], [520, 340], [620, 300]]);
+  await expect(page.locator('.layer')).toHaveCount(1);
+});

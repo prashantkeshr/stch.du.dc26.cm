@@ -13,6 +13,19 @@ const sharp = { sides: 4 };
 
 export const LIBRARY: LibraryGroup[] = [
   {
+    title: 'Callouts and drawing aids',
+    items: [
+      item('speech', 'Speech bubble', 180, 120, 'Say it', shape('speech', paper)),
+      item('thought', 'Thought bubble', 180, 130, 'Hmm', shape('thought', paper)),
+      item('callout', 'Callout', 180, 110, 'Note this', shape('callout', paper)),
+      item('heart', 'Heart', 100, 90, undefined, shape('heart', { fill: '#fbdcdc' })),
+      item('spiral', 'Spiral', 100, 100, undefined, shape('spiral', { fill: null })),
+      item('lightning', 'Lightning', 70, 110, undefined, shape('lightning', { fill: '#ffd84d' })),
+      item('ruler', 'Ruler (draw along its top)', 400, 44, undefined, shape('ruler', { fill: '#fdf0c2' })),
+      item('protractor', 'Protractor', 260, 130, undefined, shape('protractor', paper)),
+    ],
+  },
+  {
     title: 'Flowchart',
     items: [
       item('process', 'Process', 160, 64, 'Process', { radius: 6 }),

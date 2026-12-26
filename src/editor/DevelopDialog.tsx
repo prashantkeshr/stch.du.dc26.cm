@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CONTROLS, develop, NEUTRAL, type Develop } from '../model/develop';
+import { CONTROLS, develop, histogram, NEUTRAL, type Develop } from '../model/develop';
 import { useEditor } from '../store/editor';
 import { db } from '../storage/db';
 import { Dialog, fail, toast } from '../ui/controls';
@@ -37,6 +37,8 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [busy, setBusy] = useState(false);
   const view = useRef<HTMLCanvasElement>(null);
+  const [levels, setLevels] = useState<number[]>([]);
+  const others = useEditor.getState().selection.filter((i) => i !== id && useEditor.getState().page().objects[i]?.type === 'image');
 
   // Adjustments stay editable: reopening starts again from the untouched picture.
   const source = useRef('');
@@ -51,7 +53,12 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
   }, [id, onClose]);
   useEffect(() => {
     if (!img) return;
-    const frame = requestAnimationFrame(() => view.current && paint(view.current, img, 640, settings));
+    const frame = requestAnimationFrame(() => {
+      const c = view.current;
+      if (!c) return;
+      paint(c, img, 640, settings);
+      setLevels(histogram(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data));
+    });
     return () => cancelAnimationFrame(frame);
   }, [img, settings]);
 
@@ -70,9 +77,26 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
     } catch (e) { fail(e); setBusy(false); }
   };
 
+  const applyAll = async () => {
+    setBusy(true);
+    try {
+      for (const other of others) {
+        const picture = await load(useEditor.getState().page().objects[other].assetId!);
+        const out = document.createElement('canvas');
+        paint(out, picture, 4096, settings);
+        const blob = await new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('The browser could not save the result.'))), 'image/png'));
+        await replacePicture(other, blob);
+      }
+      await apply();
+    } catch (e) { fail(e); setBusy(false); }
+  };
+
   return (
     <Dialog title="Light, colour and detail" onClose={onClose} wide>
       <canvas ref={view} className="develop-view" role="img" aria-label="Preview" />
+      <svg className="histogram" viewBox="0 0 256 40" preserveAspectRatio="none" role="img" aria-label="Histogram">
+        <path d={`M0 40${levels.map((v, i) => `L${i} ${40 - Math.sqrt(v / (Math.max(...levels) || 1)) * 40}`).join('')}L255 40Z`} fill="currentColor" />
+      </svg>
       <div className="develop-grid">
         {CONTROLS.map(([key, name, min, max, step]) => (
           <label className="slider" key={key}>
@@ -84,6 +108,7 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => setSettings(NEUTRAL)}>Reset</button>
         <span className="spacer" />
+        {others.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => void applyAll()}>Apply to all {others.length + 1} selected</button>}
         <button type="button" className="btn primary" disabled={!img || busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply to picture'}</button>
       </div>
     </Dialog>

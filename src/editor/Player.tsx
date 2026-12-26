@@ -1,6 +1,6 @@
 // Plays frames full screen: as slides to present, or as a clickable prototype.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize, NotebookText, Smartphone, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, NotebookText, Flashlight, Smartphone, X } from 'lucide-react';
 import { renderCanvas, target } from '../export/exporter';
 import { DURATION, entrance, STAGGER } from '../model/motion';
 import { slides } from '../model/slides';
@@ -19,6 +19,8 @@ export function Player({ onClose }: { onClose: () => void }) {
   const [hover, setHover] = useState<string | null>(null);
   const [device, setDevice] = useState(false);
   const [notes, setNotes] = useState(false);
+  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
+  const [spotlight, setSpotlight] = useState(false);
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
   const dialog = useRef<HTMLDialogElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -86,7 +88,8 @@ export function Player({ onClose }: { onClose: () => void }) {
 
   return (
     <dialog ref={dialog} className="player" aria-label="Presentation" onClose={onClose}>
-      <div className="player-stage" tabIndex={-1} autoFocus>
+      <div className="player-stage" tabIndex={-1} autoFocus onPointerMove={(e) => spotlight && setSpot({ x: e.clientX, y: e.clientY })}>
+        {spotlight && <div className="spotlight" data-testid="spotlight" style={{ '--x': `${spot?.x ?? size.w / 2}px`, '--y': `${spot?.y ?? size.h / 2}px` } as React.CSSProperties} />}
         <div className={`player-frame${device ? (frame.width > frame.height ? ' device wide' : ' device') : ''}`} style={{ width: frame.width * scale, height: frame.height * scale }}>
           <div ref={holder} className="slide-layers" />
           {spots.map((o) => (
@@ -105,6 +108,7 @@ export function Player({ onClose }: { onClose: () => void }) {
         <span className="spacer" />
         <span aria-label="Time presenting">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
         <IconButton icon={NotebookText} label="Speaker notes" active={notes} onClick={() => setNotes(!notes)} />
+        <IconButton icon={Flashlight} label="Spotlight" active={spotlight} onClick={() => setSpotlight(!spotlight)} />
         <IconButton icon={Smartphone} label="Device frame" active={device} onClick={() => setDevice(!device)} />
         <IconButton icon={Maximize} label="Full screen" onClick={() => void dialog.current!.requestFullscreen?.().catch(() => {})} />
         <IconButton icon={X} label="Stop presenting" onClick={() => dialog.current!.close()} />

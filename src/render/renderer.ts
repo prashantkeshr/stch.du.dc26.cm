@@ -1,3 +1,4 @@
+import { nibPath, type Nib } from '../model/nib';
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
 import { strokeLayers, strokeOutline } from '../model/stroke';
@@ -12,7 +13,7 @@ import { roughPath } from '../model/rough';
 import { cellBoxes } from '../model/table';
 import { boundsOf } from '../model/tree';
 import type { Box, Obj, Page, TextStyle } from '../model/types';
-import { cssFont, LABEL_INK, labelBlocks, layoutLines, linePieces, textHeight } from './text';
+import { cssFont, LABEL_INK, labelBlocks, columnWidth, placeLines, linePieces, textHeight } from './text';
 
 export interface RenderEnv {
   image(assetId: string): CanvasImageSource | null;
@@ -68,20 +69,25 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
   ctx.textAlign = 'left';
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${t.letterSpacing}px`;
   const measure = (s: string) => ctx.measureText(s).width;
-  const lh = t.size * t.lineHeight;
-  layoutLines(t, width, measure).forEach((line, i) => {
+  const lh = t.size * t.lineHeight, cw = columnWidth(t, width);
+  placeLines(t, width, measure).forEach((line) => {
     const pieces = linePieces(t, line).map((p) => {
       ctx.font = cssFont(p.style);
       return { ...p, width: measure(p.text) };
     });
     const w = pieces.reduce((s, p) => s + p.width, 0);
-    let x = t.align === 'left' ? x0 : t.align === 'center' ? x0 + (width - w) / 2 : x0 + width - w;
-    const y = y0 + lh * i + lh / 2;
+    let x = line.left + (t.align === 'left' ? x0 : t.align === 'center' ? x0 + (cw - w) / 2 : x0 + cw - w);
+    const y = y0 + line.top + lh / 2;
     for (const p of pieces) {
+      const dy = p.script === 'sup' ? -t.size * 0.3 : p.script === 'sub' ? t.size * 0.25 : 0;
       ctx.font = cssFont(p.style);
-      ctx.fillStyle = p.color ?? color;
-      ctx.fillText(p.text, x, y);
-      if (p.style.underline) ctx.fillRect(x, y + t.size * 0.45, p.width, Math.max(1, t.size / 16));
+      if (p.bg) {
+        ctx.fillStyle = p.bg;
+        ctx.fillRect(x, y - t.size * 0.6, p.width, t.size * 1.2);
+      }
+      ctx.fillStyle = p.color ?? (p.link ? '#2f4fe0' : color);
+      ctx.fillText(p.text, x, y + dy);
+      if (p.style.underline) ctx.fillRect(x, y + dy + p.style.size * 0.45, p.width, Math.max(1, t.size / 16));
       x += p.width;
     }
     ctx.font = cssFont(t);
@@ -275,6 +281,11 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   const s = o.stroke;
   if (o.type === 'line' || o.type === 'arrow' || o.type === 'path') {
     if (!s) return;
+    if (o.type === 'path' && o.meta?.nib) {
+      ctx.fillStyle = s.color;
+      ctx.fill(new Path2D(nibPath(pressurePoints(o), s.width, o.meta.nib as Nib)));
+      return;
+    }
     const outlinePts = o.type === 'path' ? strokeOutline(pressurePoints(o), s.width, o.brush) : null;
     if (outlinePts) {
       ctx.fillStyle = s.color;

@@ -1,7 +1,7 @@
 // Styling part of a text: ranges of characters that differ from the box's own style.
 import type { Run, RunStyle } from './types';
 
-const KEYS = ['weight', 'italic', 'underline', 'color', 'font'] as const;
+const KEYS = ['weight', 'italic', 'underline', 'color', 'font', 'bg', 'link', 'script'] as const;
 const same = (a: RunStyle, b: RunStyle) => KEYS.every((k) => a[k] === b[k]);
 const styled = (r: RunStyle) => KEYS.some((k) => r[k] !== undefined && r[k] !== false);
 

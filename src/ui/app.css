@@ -444,3 +444,10 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
   .editor.tools-right .dock { left: 0; }
   .editor.tools-right .inspector { right: 45px; }
 }
+
+.histogram { width: 100%; height: 40px; color: var(--muted, #888); }
+.spotlight { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(circle at var(--x) var(--y), transparent 0 110px, rgb(0 0 0 / 0.72) 170px); }
+@media (min-width: 640px) {
+  .menu:has(> button:nth-of-type(24)) { columns: 3 210px; width: 700px; column-gap: 4px; }
+  .menu:has(> button:nth-of-type(24)) > * { break-inside: avoid; }
+}
