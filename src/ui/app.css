@@ -565,3 +565,45 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
 .warp-stage circle { fill: var(--on-ink); stroke: var(--ink); stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: move; }
 .stage { overflow: hidden; }
 .retouch-layers input[type=range] { accent-color: var(--ink); width: 100%; }
+
+/* phones: the retouch tools sit in one sliding row, so the picture is on screen */
+@media (max-width: 600px), (max-height: 500px) {
+  .retouch-tools[role='toolbar'] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .retouch-tools[role='toolbar'] .btn { flex: none; }
+  .retouch-tools label { flex: 1 1 140px; }
+  .retouch-tools label input[type=range] { flex: 1; min-width: 0; }
+  .retouch-stage canvas { max-height: 42dvh; }
+  /* Undo, Cancel and Apply stay in reach while the window scrolls */
+  .retouch > .retouch-tools:last-child { position: sticky; bottom: 0; margin: 0; padding: 8px 0; background: var(--panel); z-index: 2; }
+}
+@media (max-height: 500px) {
+  .retouch-stage canvas { max-height: 50dvh; }
+  .warp-stage canvas, .size-preview { max-height: 38dvh; }
+}
+/* narrow start page: the file button keeps its icon and the name keeps its room */
+@media (max-width: 420px) {
+  .dash-head { gap: 4px; }
+  .dash-head .btn { font-size: 0; gap: 0; width: 40px; justify-content: center; flex: none; }
+}
+/* fingers need bigger targets than a mouse */
+@media (pointer: coarse) {
+  .menu button { height: 40px; }
+  .menu .react-row button { width: 40px; height: 40px; }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) { min-height: 40px; }
+  input[type='range'] { height: 32px; }
+  input[type='color'] { min-height: 40px; }
+  .swatches .swatch, .swatch.custom { width: 36px; height: 36px; }
+  .swatches { flex-wrap: wrap; }
+}
+.btn-row .file-btn { margin: 0; }
+/* held sideways there is very little height: every row slides, and the chrome is slimmer */
+@media (max-height: 500px) {
+  .retouch > .retouch-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 4px; }
+  .retouch > .retouch-tools > * { flex: none; }
+  .retouch > .retouch-tools > .spacer { flex: 1; }
+  .retouch-stage canvas { max-height: 40dvh; }
+  dialog:has(.retouch) { max-height: 98dvh; }
+  dialog:has(.retouch) header { padding-block: 2px; }
+  dialog:has(.retouch) .dialog-body { padding-block: 6px; }
+}
+@media (pointer: coarse) { dialog header .icon-btn { width: 40px; height: 40px; } }

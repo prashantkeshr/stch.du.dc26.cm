@@ -35,6 +35,7 @@ const LINES = ['line', 'arrow', 'path', 'connector'];
 export function SelectionBar({ onMenu }: { onMenu: (p: Point) => void }) {
   const rect = useSelectionRect();
   const width = useEditor((s) => s.size.width);
+  const height = useEditor((s) => s.size.height);
   const [picker, setPicker] = useState<'fill' | 'stroke' | null>(null);
   if (!rect) return null;
   const { items } = rect;
@@ -47,7 +48,9 @@ export function SelectionBar({ onMenu }: { onMenu: (p: Point) => void }) {
   // Clear of the rotate handle and the top quick-add button; below the selection if there is no room.
   const above = rect.top - 112;
   const half = hasText ? 190 : 130;
-  const top = above >= 48 ? above : rect.top + rect.height + 64;
+  // On a short screen there may be room for neither: then the bottom edge, clear of the handles, else the top.
+  const below = rect.top + rect.height + 64, edge = height - 46;
+  const top = above >= 48 ? above : below <= edge ? below : rect.top + rect.height + 12 <= edge ? edge : 8;
   const resize = (by: number) => patch(ids, (o) => {
     const text = { ...o.text!, size: Math.min(400, Math.max(6, o.text!.size + by)) };
     return o.type === 'text' ? { text, height: textHeight(text, o.width) } : { text };
