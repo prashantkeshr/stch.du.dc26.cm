@@ -175,3 +175,12 @@ Limits: an angular gradient exports to SVG as a straight one; justified text sta
 - **Retouch:** fill, gradient, bloat, pinch, twirl, brush strength and hardness, combined, inverted and soft-edged selections.
 - **Pictures:** turn, straighten, resize, crop to a shape.
 - **Also:** undo history list, shadow styles.
+
+## Layers, photo merging and files
+
+- **Retouch:** layers, masks, adjustment layers, brush presets and tips, pattern stamp, history brush, magnetic lasso.
+- **Pictures:** mesh warp and perspective, panorama, focus stack, HDR merge.
+- **Files:** open and save PSD, export many PNGs at once.
+- **Also:** recorded actions, turning the view, joined points, add-on packs, Hindi menus.
+
+Limits are listed in `docs/feature-gaps.md`.

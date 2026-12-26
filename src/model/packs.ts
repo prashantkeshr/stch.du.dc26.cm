@@ -35,6 +35,13 @@ const HINDI: Record<string, string> = {
   'Present frames': 'प्रस्तुति दिखाएँ', 'Add comment': 'टिप्पणी जोड़ें', 'Insert table': 'तालिका जोड़ें', 'Chart from data': 'आँकड़ों से चार्ट', 'Undo history': 'बदलावों का इतिहास', 'Pen and touch': 'कलम और स्पर्श', Actions: 'क्रियाएँ',
   'Flip sideways': 'बाएँ-दाएँ पलटें', 'Flip upside down': 'ऊपर-नीचे पलटें', 'Bring to front': 'सबसे आगे लाएँ', 'Send to back': 'सबसे पीछे भेजें', Group: 'समूह बनाएँ', Ungroup: 'समूह खोलें',
   Layers: 'परतें', Colour: 'रंग', Fill: 'भराव', Stroke: 'किनारा', Opacity: 'पारदर्शिता', Settings: 'सेटिंग', Share: 'साझा करें', 'Import a PSD': 'PSD खोलें', 'Export page as PSD': 'PSD में सहेजें',
+  'Download project (.zip)': 'परियोजना डाउनलोड (.zip)', 'Download project (.json)': 'परियोजना डाउनलोड (.json)', 'Export frames as a web page': 'फ़्रेम वेब पेज के रूप में', 'Import SVG as shapes': 'SVG को आकृतियों में खोलें',
+  'Import a PDF': 'PDF खोलें', 'Attach a file, audio or video': 'फ़ाइल, ऑडियो या वीडियो जोड़ें', 'Timer and voting': 'घड़ी और मतदान', 'Diagram from text': 'लिखावट से आरेख', 'Colour ideas': 'रंग के सुझाव',
+  'Import draw.io or Excalidraw': 'draw.io या Excalidraw खोलें', 'Export page for draw.io': 'draw.io के लिए सहेजें', 'Brand kit': 'ब्रांड किट', 'Export each as PNG (.zip)': 'हर एक PNG में (.zip)',
+  'Join pictures as panorama': 'चित्र जोड़कर पैनोरमा', 'Focus stack pictures': 'फ़ोकस जोड़ें', 'Merge exposures (HDR)': 'रोशनी जोड़ें (HDR)', 'Join into a network': 'रेखाएँ जोड़ें',
+  'Arrange notes by colour': 'नोट रंग से सजाएँ', 'Hide note words': 'नोट के शब्द छिपाएँ', 'Save selection to My shapes': 'मेरी आकृतियों में रखें', 'Turn drawing into text': 'हाथ की लिखावट को टाइप करें',
+  'Cut with selected line': 'चुनी रेखा से काटें', 'Trace picture into shapes': 'चित्र से आकृति बनाएँ', 'Insert and make': 'जोड़ें और बनाएँ', 'Find and replace': 'खोजें और बदलें', 'Replay, video and recording': 'दोहराव, वीडियो और रिकॉर्डिंग',
+  'Voice typing': 'बोलकर लिखें', 'Read aloud': 'पढ़कर सुनाएँ', 'Export my shapes': 'मेरी आकृतियाँ सहेजें', 'Import shapes': 'आकृतियाँ खोलें', 'Scan with camera': 'कैमरे से स्कैन', 'Check board': 'बोर्ड जाँचें', 'Show tips': 'सुझाव दिखाएँ', 'Keyboard shortcuts': 'कीबोर्ड शॉर्टकट',
 };
 export const t = (word: string, lang: Lang = currentLang()) => (lang === 'hi' ? HINDI[word] ?? word : word);
 export function currentLang(): Lang {

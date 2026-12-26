@@ -4,17 +4,16 @@
 
 Built: pen pressure feel, pen eraser end, side button to move, tilt for the pencil, pen-only drawing, two and three finger tap for undo and redo, pen test patch, brush strength and hardness, fill, gradient, bloat, pinch, twirl, add/take away/invert/soft-edge selections, turn, straighten and resize pictures, crop shapes, undo history list, shadow styles.
 
-Still to build (all possible without a server):
-1. Painted layer masks and adjustment layers
-2. Layers inside one picture while retouching
-3. Brush presets, brush tip textures, pattern stamp, history brush
-4. Edge-following (magnetic) lasso and better content-aware fill
-5. Perspective, warp and mesh transforms for pictures and text
-6. PSD import and export
-7. Batch export and recorded actions
-8. Turning the canvas with two fingers, pen hover preview of the brush
-9. Panorama joining, focus stacking, HDR merge
-10. Vector networks, plugins, other languages
+Built next: picture layers with masks and adjustment layers, brush presets and tips, pattern stamp, history brush, magnetic lasso, patch-based "remove and fill in", mesh warp and perspective for pictures, PSD import and export, batch export, recorded actions, turning the view, brush outline, joined points, data-only add-on packs, Hindi menus and tool names.
+
+Limits that remain:
+- Warp works on pictures only; text has curve presets, not free warp.
+- PSD: 8-bit RGB pixel layers. Groups, text, effects and layer masks are not carried over.
+- Panorama assumes level, left-to-right views; focus stack and HDR assume the camera did not move.
+- Actions record colour, line, shadow, size, turn and movement of one object, not every command.
+- Joined points are shared ends in one path object, not Figma's full vector networks (no per-region fills).
+- Add-ons are data packs; there is no code plugin system, by design.
+- Hindi covers menus and tool names only; dialogs and side panels are in English.
 
 Needs a server or AI model, so out of scope: generative fill, subject selection by AI, live collaboration, cloud libraries.
 
