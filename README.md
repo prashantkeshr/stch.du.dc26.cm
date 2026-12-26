@@ -135,3 +135,17 @@ API key, editable vectors from raster media.
 - **Light, colour and detail:** exposure, tone curve, temperature, tint, sharpening, noise reduction and grain on any picture.
 - **Check board:** near-miss alignment, tiny or faint text, simple writing slips, font pairs and fitting text to a box.
 - **Presenting:** optional device frame, and a hover colour for clickable shapes.
+
+## Creative and office tools
+
+- **Materials:** eleven patterns and textures for any closed shape; lined, squared, dotted, isometric, music and storyboard paper; fill bucket; mirrored and mandala drawing; saved pens; laser pointer.
+- **Content:** column, bar, line, pie and donut charts from typed or pasted rows; brand kit (colours, fonts, logo); copies of a frame in other sizes; speaker notes.
+- **Boards:** swimlanes, fold-away frames, your own saved shapes, sticky notes arranged by colour or hidden for private idea gathering, every page of a draw.io file.
+- **Capture:** pen strokes to typed text, scribble to delete (off by default), camera scan with perspective correction.
+- **Publishing:** PowerPoint (each frame a picture slide, with notes), animated GIF, CSS for a selected object, light and dark values for colour styles.
+- **Photos:** push (liquify) brush, remove a selection and fill it in, perspective correction, adjustments you can reopen.
+- **Customising:** accent colour, which tools show, toolbar side, remembered panel layout, Alt+1 to Alt+4 for commands.
+
+Limits: the PowerPoint file has been checked for structure but not opened in PowerPoint; GIFs use 256 colours and do not include entrance animations; filling in a removed area works on small objects against plain surroundings, not complex scenes.
+
+Not built: plugins, vector networks, shared team component libraries, automatic (AI) background removal, joined-up or non-English handwriting without a browser recogniser, and anything needing a server (live co-editing, accounts, cloud sync, AI generation).
