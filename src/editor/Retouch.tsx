@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createObj } from '../model/factory';
 import * as cmd from '../store/commands';
-import { dab, maskCount, polygonMask, wandMask, type Brush, type Mask, type Pixels } from '../model/retouch';
+import { dab, maskCount, polygonMask, push, removeSelected, wandMask, type Brush, type Mask, type Pixels } from '../model/retouch';
 import type { Point } from '../model/types';
 import { useEditor } from '../store/editor';
 import { storeImage } from '../storage/assets';
@@ -10,7 +10,7 @@ import { db } from '../storage/db';
 import { Dialog, fail, toast } from '../ui/controls';
 import { replacePicture } from './imageActions';
 
-const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['wand', 'Select colour']] as const;
+const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['push', 'Push (liquify)'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['wand', 'Select colour']] as const;
 type Tool = (typeof TOOLS)[number][0];
 const MAX_UNDO = 10;
 
@@ -95,6 +95,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     stroke.current = { last: p, start: p, path: [p] };
     if (tool === 'rect' || tool === 'lasso') return;
     remember();
+    if (tool === 'push') return;
     const hex = (i: number) => parseInt(color.slice(i, i + 2), 16);
     stroke.current.brush = tool === 'paint' ? { mode: 'paint', color: [hex(1), hex(3), hex(5)] } : tool === 'erase' ? { mode: 'erase' }
       : { mode: tool, from: { data: img.current!.data.slice(), width: img.current!.width, height: img.current!.height } as Pixels, dx: source.current!.x - p.x, dy: source.current!.y - p.y };
@@ -113,6 +114,12 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
       ctx.lineWidth = over.current!.width / over.current!.getBoundingClientRect().width;
       if (tool === 'rect') ctx.strokeRect(s.start.x, s.start.y, p.x - s.start.x, p.y - s.start.y);
       else { ctx.beginPath(); s.path.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke(); }
+      return;
+    }
+    if (tool === 'push') {
+      if (Math.hypot(p.x - s.last.x, p.y - s.last.y) < 1) return;
+      show(push(img.current!, p.x, p.y, radius(), p.x - s.last.x, p.y - s.last.y));
+      s.last = p;
       return;
     }
     // Fill the gap since the last event so fast strokes stay continuous.
@@ -169,7 +176,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
             <button key={key} type="button" className={`btn${tool === key ? ' on' : ''}`} aria-pressed={tool === key} onClick={() => setTool(key)}>{name}</button>
           ))}
           {tool === 'paint' && <input type="color" aria-label="Paint colour" value={color} onChange={(e) => setColor(e.target.value)} />}
-          {['paint', 'erase', 'clone', 'heal'].includes(tool) && (
+          {['paint', 'erase', 'clone', 'heal', 'push'].includes(tool) && (
             <label>Size <input type="range" aria-label="Brush size" min={4} max={120} value={size} onChange={(e) => setSize(Number(e.target.value))} /></label>
           )}
           {(tool === 'clone' || tool === 'heal') && <button type="button" className={`btn${picking ? ' on' : ''}`} onClick={() => setPicking(!picking)}>Pick source</button>}
@@ -190,6 +197,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
           {selected && (
             <>
               <button type="button" className="btn" onClick={() => { remember(); mask.current!.forEach((v, i) => { if (v) img.current!.data[i * 4 + 3] = 0; }); show(); }}>Delete selected</button>
+              <button type="button" className="btn" onClick={() => { remember(); removeSelected(img.current!, mask.current!); show(); select(null); }}>Remove and fill in</button>
               <button type="button" className="btn" onClick={() => void lift().catch(fail)}>Copy as new picture</button>
               <button type="button" className="btn" onClick={() => select(null)}>Deselect</button>
             </>

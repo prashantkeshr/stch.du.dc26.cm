@@ -91,3 +91,46 @@ export function wandMask(img: Pixels, x: number, y: number, tolerance: number): 
 }
 
 export const maskCount = (mask: Uint8Array) => mask.reduce((n, v) => n + v, 0);
+
+/** Fills selected pixels from their surroundings, working inwards from the edge. */
+export function removeSelected(img: Pixels, mask: Uint8Array): void {
+  const { width: w, height: h, data } = img;
+  const left = mask.slice();
+  let edge: number[] = [];
+  const beside = (i: number) => {
+    const x = i % w, y = (i / w) | 0, out: number[] = [];
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if ((dx || dy) && x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h) out.push(i + dy * w + dx);
+    return out;
+  };
+  left.forEach((v, i) => { if (v) edge.push(i); });
+  while (edge.length) {
+    const done: [number, number[]][] = [];
+    for (const i of edge) {
+      const known = beside(i).filter((j) => !left[j]);
+      if (known.length < 5) continue;
+      done.push([i, [0, 1, 2, 3].map((c) => known.reduce((n, j) => n + data[j * 4 + c], 0) / known.length)]);
+    }
+    // A selection covering nearly everything has no surroundings to copy.
+    if (!done.length) break;
+    for (const [i, colour] of done) { data.set(colour, i * 4); left[i] = 0; }
+    edge = edge.filter((i) => left[i]);
+  }
+}
+
+/** Pushes the pixels under a soft brush along by (dx, dy). Returns the rectangle that changed. */
+export function push(img: Pixels, x: number, y: number, r: number, dx: number, dy: number) {
+  const { width: w, height: h, data } = img;
+  const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
+  const x1 = Math.min(w - 1, Math.ceil(x + r)), y1 = Math.min(h - 1, Math.ceil(y + r));
+  const before = data.slice();
+  for (let py = y0; py <= y1; py++)
+    for (let px = x0; px <= x1; px++) {
+      const k = 1 - Math.hypot(px - x, py - y) / r;
+      if (k <= 0) continue;
+      const sx = Math.min(w - 1, Math.max(0, Math.round(px - dx * k * 1.5))), sy = Math.min(h - 1, Math.max(0, Math.round(py - dy * k * 1.5)));
+      for (let c = 0; c < 4; c++) data[(py * w + px) * 4 + c] = before[(sy * w + sx) * 4 + c];
+    }
+  return { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}

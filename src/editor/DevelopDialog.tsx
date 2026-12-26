@@ -38,8 +38,16 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
   const [busy, setBusy] = useState(false);
   const view = useRef<HTMLCanvasElement>(null);
 
+  // Adjustments stay editable: reopening starts again from the untouched picture.
+  const source = useRef('');
   useEffect(() => {
-    load(useEditor.getState().page().objects[id].assetId!).then(setImg, (e) => { fail(e); onClose(); });
+    const { doc, page } = useEditor.getState();
+    const o = page().objects[id];
+    const kept = o.meta?.develop as { from: string; made: string; settings: Develop } | undefined;
+    const reuse = kept && kept.made === o.assetId && doc.assets[kept.from];
+    source.current = reuse ? kept.from : o.assetId!;
+    if (reuse) setSettings({ ...NEUTRAL, ...kept.settings });
+    load(source.current).then(setImg, (e) => { fail(e); onClose(); });
   }, [id, onClose]);
   useEffect(() => {
     if (!img) return;
@@ -53,7 +61,11 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
       const out = document.createElement('canvas');
       paint(out, img!, 4096, settings);
       const blob = await new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('The browser could not save the result.'))), 'image/png'));
-      if (await replacePicture(id, blob)) toast('Picture updated. Undo brings the old one back.');
+      if (await replacePicture(id, blob)) {
+        const made = useEditor.getState().page().objects[id].assetId;
+        useEditor.getState().commit((p) => ({ ...p, objects: { ...p.objects, [id]: { ...p.objects[id], meta: { ...p.objects[id].meta, develop: { from: source.current, made, settings } } } } }));
+        toast('Picture updated. Open this again to change the same settings.');
+      }
       onClose();
     } catch (e) { fail(e); setBusy(false); }
   };

@@ -20,6 +20,8 @@ import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
 import { DevelopDialog } from './DevelopDialog';
+import { replacePicture } from './imageActions';
+import { ScanDialog } from './ScanDialog';
 import { FramePanel, AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
 import { BRUSHES } from '../model/stroke';
@@ -349,12 +351,15 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   const [busy, setBusy] = useState(false);
   const [retouch, setRetouch] = useState(false);
   const [tuning, setTuning] = useState(false);
+  const [flat, setFlat] = useState<Blob>();
   const closeTuning = useCallback(() => setTuning(false), []);
   return (
     <section>
       <h3>Image</h3>
       <button type="button" className="btn" onClick={() => setRetouch(true)}>Retouch and select</button>
       <button type="button" className="btn" onClick={() => setTuning(true)}>Light, colour and detail</button>
+      <button type="button" className="btn" onClick={() => void db.assets.get(o.assetId!).then((row) => (row ? setFlat(row.blob) : fail(new Error('The picture file is missing.'))))}>Straighten perspective</button>
+      {flat && <ScanDialog source={flat} onClose={() => setFlat(undefined)} onDone={(picture) => replacePicture(o.id, picture)} />}
       {tuning && <DevelopDialog id={o.id} onClose={closeTuning} />}
       {retouch && <Retouch id={o.id} onClose={() => setRetouch(false)} />}
       {asset?.mime === 'image/svg+xml' && (
