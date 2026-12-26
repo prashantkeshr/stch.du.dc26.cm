@@ -988,3 +988,19 @@ test('customise hides a tool, moves the toolbar and runs a quick key', async ({ 
   await page.keyboard.press('Alt+1');
   await expect(page.getByLabel('Chart data')).toBeVisible();
 });
+
+test('a six-way mirrored stroke really is six different strokes', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('p');
+  await page.getByLabel('Symmetry').selectOption('6');
+  await page.getByLabel('Shape assist').selectOption('off');
+  await stroke(page, [[520, 420], [560, 370], [600, 400]]);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Format').selectOption('svg');
+  await page.getByLabel('Area').selectOption('page');
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export SVG' }).click();
+  const fs = await import('node:fs/promises');
+  const svg = await fs.readFile(await (await saved).path(), 'utf8');
+  expect(new Set(svg.match(/<path d="[^"]+"/g)).size).toBe(6);
+});

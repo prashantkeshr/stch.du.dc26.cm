@@ -8,7 +8,7 @@ import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
 import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
 import { columnEdges } from '../model/guides';
-import { createObj, textStyle } from '../model/factory';
+import { createObj, textStyle, uid } from '../model/factory';
 import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
 import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
 import * as cmd from '../store/commands';
@@ -444,7 +444,7 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   // Mirrored copies are ordinary strokes, so each can be edited on its own afterwards.
   const mode = pen.symmetry ?? 'off';
   const centre = pen.axis ?? { x: 0, y: 0 };
-  const twins = mirrors([[start.world.x, start.world.y, 0.5]], mode, centre).map(() => createObj('path', { ...base, id: undefined }).id);
+  const twins = mirrors([[start.world.x, start.world.y, 0.5]], mode, centre).map(() => uid());
   const show = (list: number[][]) => s().preview(() => mirrors(list, mode, centre).reduce(
     (next, copy, i) => cmd.addObj(next, { ...build(copy), id: twins[i] }), cmd.addObj(page, build(list))));
   show(pts);
