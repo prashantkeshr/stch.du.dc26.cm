@@ -5,7 +5,7 @@ import { toggleCollapse } from '../model/boards';
 import { FORMATS } from './StudioDialogs';
 import { slides } from '../model/slides';
 import { swapVariant } from '../model/components';
-import { recolourToken, setSpace, setTypeStyle, typeOf } from '../model/tokens';
+import { setMode, recolourToken, setSpace, setTypeStyle, typeOf } from '../model/tokens';
 import type { AutoLayout, Obj, Pin } from '../model/types';
 import { textHeight } from '../render/text';
 import * as cmd from '../store/commands';
@@ -115,6 +115,7 @@ export function LinkPanel({ o }: { o: Obj }) {
 
 export function StylesPanel({ sel }: { sel: Obj[] }) {
   const tokens = useEditor((s) => s.doc.tokens) ?? [];
+  const mode = useEditor((s) => s.doc.mode);
   const ids = sel.map((o) => o.id);
   const linked = sel[0]?.fillToken;
   const add = () => {
@@ -134,12 +135,23 @@ export function StylesPanel({ sel }: { sel: Obj[] }) {
             onBlur={(e) => e.target.value !== t.color && useEditor.getState().commitDoc((d) => recolourToken(d, t.id, e.target.value))} />
           <input className="token-name" aria-label="Style name" defaultValue={t.name}
             onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && useEditor.getState().commitDoc((d) => ({ ...d, tokens: d.tokens!.map((x) => (x.id === t.id ? { ...x, name: e.target.value.trim() } : x)) }))} />
+          <input type="color" key={`dark-${t.dark}`} aria-label={`${t.name} dark colour`} title="Value in dark" defaultValue={t.dark ?? t.color}
+            onBlur={(e) => e.target.value !== (t.dark ?? t.color) && useEditor.getState().commitDoc((d) => {
+              const next = { ...d, tokens: d.tokens!.map((x) => (x.id === t.id ? { ...x, dark: e.target.value } : x)) };
+              return d.mode === 'dark' ? setMode(next, 'dark') : next;
+            })} />
           {sel.length > 0 && (
             <button type="button" className={`btn${linked === t.id ? ' on' : ''}`} aria-label={`Apply ${t.name}`}
               onClick={() => commit(ids, () => ({ fill: t.color, fillToken: t.id, gradient: undefined }))}>{linked === t.id ? 'Applied' : 'Apply'}</button>
           )}
         </div>
       ))}
+      {tokens.length > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={mode === 'dark'} onChange={(e) => useEditor.getState().commitDoc((d) => setMode(d, e.target.checked ? 'dark' : 'light'))} />
+          Show dark values
+        </label>
+      )}
       {(sel.length === 0 || !!sel[0].fill) && <button type="button" className="btn" onClick={add}>{sel.length ? 'Save fill as style' : 'New colour style'}</button>}
     </section>
   );

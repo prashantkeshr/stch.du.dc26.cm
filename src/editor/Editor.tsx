@@ -1,4 +1,5 @@
 import { fromExcalidraw } from '../export/excalidraw';
+import { exportGif, exportPptx } from '../export/deck';
 import { attachFile, importPdf, insertSvgShapes } from '../store/editor';
 import { addComment } from '../model/session';
 import { Workshop } from './Session';
@@ -744,6 +745,8 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
   const [transparent, setTransparent] = useState(false);
   const [paper, setPaper] = useState<Paper | ''>('');
   const [busy, setBusy] = useState(false);
+  const [deck, setDeck] = useState<'' | 'pptx' | 'gif'>('');
+  const [seconds, setSeconds] = useState(2);
   const multi = scope === 'all-pages' || scope === 'all-frames';
   const size = multi ? null : target(page, scope as Scope, selection);
 
@@ -751,6 +754,10 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       let blob: Blob;
+      if (deck) {
+        download(deck === 'pptx' ? await exportPptx(page) : await exportGif(page, seconds), `${doc.name}.${deck}`);
+        return onClose();
+      }
       if (multi) {
         const list = pdfTargets(doc, scope === 'all-pages' ? 'pages' : 'frames', page);
         if (!list.length) throw new Error('There is nothing to export yet.');
@@ -768,15 +775,24 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="Export" onClose={onClose}>
       <label className="field">
         <span>Format</span>
-        <select value={format} onChange={(e) => {
+        <select value={deck || format} onChange={(e) => {
+          if (e.target.value === 'pptx' || e.target.value === 'gif') return setDeck(e.target.value);
+          setDeck('');
           const f = e.target.value as Format;
           setFormat(f);
           if (f !== 'pdf' && multi) setScope('page');
         }}>
           <option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option>
           <option value="svg">SVG</option><option value="pdf">PDF</option>
+          <option value="pptx">PowerPoint (frames as slides)</option><option value="gif">Animated GIF (frames in turn)</option>
         </select>
       </label>
+      {deck ? (
+        <>
+          {deck === 'gif' && <label className="field"><span>Seconds per frame</span><select value={seconds} onChange={(e) => setSeconds(Number(e.target.value))}>{[0.5, 1, 2, 3, 5].map((v) => <option key={v} value={v}>{v}</option>)}</select></label>}
+          <p className="hint">{deck === 'pptx' ? 'Each frame becomes a picture slide, with its speaker notes.' : 'Each frame is shown in turn, on a loop.'}</p>
+        </>
+      ) : (<>
       <label className="field">
         <span>Area</span>
         <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
@@ -810,7 +826,8 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
       {size && <p className="hint">{Math.round(size.box.width * (format === 'svg' ? 1 : scale))} × {Math.round(size.box.height * (format === 'svg' ? 1 : scale))} px</p>}
       {format === 'pdf' && <p className="hint">PDF pages are high-resolution images, so text is not selectable.</p>}
       {format === 'svg' && <p className="hint">Text stays editable in SVG, but the viewer needs the same fonts installed.</p>}
-      <button type="button" className="btn primary block" disabled={busy} onClick={run}>{busy ? 'Exporting…' : `Export ${format.toUpperCase()}`}</button>
+      </>)}
+      <button type="button" className="btn primary block" disabled={busy} onClick={run}>{busy ? 'Exporting…' : `Export ${(deck || format).toUpperCase()}`}</button>
     </Dialog>
   );
 }

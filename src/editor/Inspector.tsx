@@ -30,6 +30,7 @@ import { BLENDS } from '../model/types';
 import { applyShape, bendTextOntoPath, maskSelection, detachInstance, editPath, makeComponent, runBoolean, autoLayout, growMind, recognizeStroke, tidyMind } from '../store/editor';
 import { isMind } from '../model/mind';
 import { BOOLEAN_OPS, booleanOperands } from '../model/boolean';
+import { cssFor } from '../export/css';
 import { defaultGradient } from '../model/gradient';
 import { PAPER_STYLES, PATTERNS, type PaperKind, type PatternKind } from '../model/patterns';
 import { toPath } from '../model/path';
@@ -207,6 +208,7 @@ export function Inspector() {
       {sel.length === 1 && first.type === 'frame' && <MotionPanel o={first} field="transition" label="Slide transition" choices={TRANSITIONS} />}
       {sel.every((o) => page.objects[o.parentId ?? '']?.type === 'frame') && <MotionPanel o={first} ids={ids} field="anim" label="Entrance on slide" choices={ENTRANCES} />}
       {hasPaint && !linear && !all(['image']) && <StylesPanel sel={sel} />}
+      {sel.length === 1 && first.type !== 'group' && first.type !== 'connector' && <CssPanel o={first} />}
       <EffectsPanel o={first} ids={ids} />
       {sel.length === 2 && sel.some((o) => o.type === 'text') && (
         <section>
@@ -518,6 +520,22 @@ function PatternPanel({ o, ids }: { o: Obj; ids: string[] }) {
         <>
           <ColorRow label="Mark colour" value={p.color} allowNone={false} onChange={(color) => color && set({ ...p, color })} />
           <NumberField label="Size %" value={Math.round(p.scale * 100)} onChange={(v) => set({ ...p, scale: Math.min(8, Math.max(0.25, v / 100)) })} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function CssPanel({ o }: { o: Obj }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section>
+      <h3>For developers</h3>
+      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide CSS' : 'Show CSS'}</button>
+      {open && (
+        <>
+          <pre className="css-box">{cssFor(o)}</pre>
+          <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(cssFor(o)).then(() => toast('CSS copied.'), () => toast('Select the text and copy it.'))}>Copy CSS</button>
         </>
       )}
     </section>

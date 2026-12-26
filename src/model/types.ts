@@ -52,7 +52,7 @@ export type Pin = 'start' | 'end' | 'both' | 'center' | 'scale';
 export interface TypeValues { font: string; size: number; weight: number; italic: boolean; lineHeight: number; letterSpacing: number }
 export interface TextToken extends TypeValues { id: string; name: string }
 export interface SpaceToken { id: string; name: string; value: number }
-export interface Token { id: string; name: string; color: string }
+export interface Token { id: string; name: string; color: string; /** value used when the drawing is switched to dark */ dark?: string }
 
 export interface Gradient { type: 'linear' | 'radial'; angle: number; stops: { at: number; color: string }[] }
 
@@ -184,6 +184,8 @@ export interface Doc {
   activePageId: string;
   assets: Record<string, AssetMeta>;
   tokens?: Token[];
+  /** which value of each colour style is showing */
+  mode?: 'dark';
   textStyles?: TextToken[];
   spaces?: SpaceToken[];
 }

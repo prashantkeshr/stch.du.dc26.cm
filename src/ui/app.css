@@ -430,3 +430,5 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .scan-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .scan-frame polygon { fill: rgb(194 24 75 / .14); stroke: #c2184b; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .scan-corner { position: absolute; width: 26px; height: 26px; translate: -50% -50%; padding: 0; background: #fff; border: 3px solid #c2184b; border-radius: 50%; cursor: move; }
+
+.css-box { margin: 8px 0; padding: 8px; max-height: 220px; overflow: auto; font: 12px/1.5 "JetBrains Mono Variable", monospace; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; user-select: text; }

@@ -953,3 +953,22 @@ test('pen strokes become text, a scribble deletes them, and a photo can be strai
   await page.getByRole('button', { name: 'Straighten and add' }).click();
   await expect(objects(page)).toHaveCount(2);
 });
+
+test('frames export as PowerPoint and GIF, and a shape shows its CSS', async ({ page }) => {
+  await newCanvas(page);
+  await page.keyboard.press('f');
+  await drag(page, [120, 80], [320, 220]);
+  await page.getByRole('button', { name: 'Show CSS' }).click();
+  await expect(page.locator('.css-box')).toContainText('width:');
+  for (const [format, label, start] of [['pptx', 'Export PPTX', 'PK'], ['gif', 'Export GIF', 'GIF89a']]) {
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByLabel('Format').selectOption(format);
+    const saved = page.waitForEvent('download');
+    await page.getByRole('button', { name: label }).click();
+    const file = await (await saved).path();
+    const fs = await import('node:fs/promises');
+    const bytes = await fs.readFile(file);
+    expect(bytes.subarray(0, start.length).toString('latin1')).toBe(start);
+    if (format === 'pptx') await fs.copyFile(file, 'test-results/deck.pptx');
+  }
+});

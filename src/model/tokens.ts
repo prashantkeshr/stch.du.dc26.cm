@@ -2,16 +2,25 @@
 import * as cmd from '../store/commands';
 import type { Doc, TextStyle, TypeValues } from './types';
 
-export function recolourToken(doc: Doc, id: string, color: string): Doc {
-  return {
-    ...doc,
-    tokens: (doc.tokens ?? []).map((t) => (t.id === id ? { ...t, color } : t)),
-    pages: doc.pages.map((page) => {
+const paintLinked = (doc: Doc, id: string, color: string): Doc => ({
+  ...doc,
+  pages: doc.pages.map((page) => {
       const linked = Object.values(page.objects).filter((o) => o.fillToken === id);
       // The token is passed along so the change does not count as a manual colour.
       return linked.length ? cmd.patch(page, linked.map((o) => o.id), () => ({ fill: color, fillToken: id, gradient: undefined })) : page;
-    }),
-  };
+  }),
+});
+
+/** Changes the value of a colour style that is showing now. */
+export function recolourToken(doc: Doc, id: string, color: string): Doc {
+  const tokens = (doc.tokens ?? []).map((t) => (t.id === id ? (doc.mode === 'dark' ? { ...t, dark: color } : { ...t, color }) : t));
+  return paintLinked({ ...doc, tokens }, id, color);
+}
+
+/** Shows the light or dark value of every colour style. */
+export function setMode(doc: Doc, mode: 'light' | 'dark'): Doc {
+  const next: Doc = { ...doc, mode: mode === 'dark' ? 'dark' : undefined };
+  return (doc.tokens ?? []).reduce((d, t) => paintLinked(d, t.id, mode === 'dark' ? t.dark ?? t.color : t.color), next);
 }
 
 export const TYPE_KEYS = ['font', 'size', 'weight', 'italic', 'lineHeight', 'letterSpacing'] as const;

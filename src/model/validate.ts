@@ -257,8 +257,9 @@ export function validateDoc(raw: unknown): Doc {
     ...(Array.isArray(raw.spaces) ? {
       spaces: raw.spaces.slice(0, 100).filter(isObj).map((t) => ({ id: str(t.id, uid(), 80), name: str(t.name, 'Spacing', 60), value: num(t.value, 8, 0, 1000) })),
     } : {}),
+    ...(raw.mode === 'dark' ? { mode: 'dark' as const } : {}),
     ...(Array.isArray(raw.tokens) ? {
-      tokens: raw.tokens.slice(0, 200).filter(isObj).map((t) => ({ id: str(t.id, uid(), 80), name: str(t.name, 'Colour', 60), color: safeColor(t.color, null) ?? '#000000' })),
+      tokens: raw.tokens.slice(0, 200).filter(isObj).map((t) => ({ id: str(t.id, uid(), 80), name: str(t.name, 'Colour', 60), color: safeColor(t.color, null) ?? '#000000', ...(safeColor(t.dark, null) ? { dark: safeColor(t.dark, null)! } : {}) })),
     } : {}),
     activePageId: pages.some((p) => p.id === raw.activePageId) ? (raw.activePageId as string) : pages[0].id,
     assets,
