@@ -476,3 +476,14 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 @media (min-width: 901px) {
   :root[data-size='larger'] .editor { grid-template-rows: 59px minmax(0, 1fr); grid-template-columns: 59px auto minmax(0, 1fr) auto; }
 }
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; max-height: 232px; overflow-y: auto; margin: 8px 0; }
+.look { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; background: none; border: 1px solid var(--line); border-radius: 5px; font-size: 11px; }
+.look canvas { width: 100%; height: 60px; object-fit: cover; border-radius: 3px; }
+.look.on { border-color: var(--ink); background: var(--ink-soft); }
+.curves { display: grid; justify-items: center; gap: 8px; margin: 8px 0; }
+.curves svg { width: min(255px, 100%); aspect-ratio: 1; border: 1px solid var(--line); border-radius: 4px; background: var(--raise); touch-action: none; overflow: visible; }
+.curves .grid { stroke: var(--line); fill: none; }
+.curves circle { cursor: grab; }
+.btn.on { border-color: var(--ink); color: var(--ink); }
+.file-btn { cursor: pointer; margin: 6px 0; } .file-btn:focus-within { outline: 2px solid var(--ink); }
+.file-btn { cursor: pointer; margin: 6px 0; } .file-btn:focus-within { outline: 2px solid var(--ink); }

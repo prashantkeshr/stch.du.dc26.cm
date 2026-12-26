@@ -20,7 +20,7 @@ import { cutOutBackground } from './imageActions';
 import { fail, IconButton, NumberField, toast } from '../ui/controls';
 import { SWATCHES } from './Overlays';
 import { DevelopDialog } from './DevelopDialog';
-import { replacePicture } from './imageActions';
+import { fillWithPicture, replacePicture } from './imageActions';
 import { ScanDialog } from './ScanDialog';
 import { FramePanel, AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
 import { HEADS } from '../model/connect';
@@ -160,6 +160,7 @@ export function Inspector() {
           <p className="hint">Tab adds a child, Enter a sibling.</p>
         </section>
       )}
+      {sel.length === 1 && sel[0].meta?.slot === true && sel[0].type !== 'image' && <section><PicturePick id={sel[0].id} label="Choose picture" /></section>}
       {sel.filter((o) => !o.conn).length > 1 && <LayoutSection />}
       {sel.every((o) => ['rect', 'ellipse', 'polygon', 'star', 'vector', 'frame'].includes(o.type)) && <><GradientPanel o={first} ids={ids} /><PatternPanel o={first} ids={ids} /></>}
       {booleanOperands(page, ids) && (
@@ -371,6 +372,7 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
           } catch (e) { fail(e); }
         }}>Convert to editable shapes</button>
       )}
+      <PicturePick id={o.id} label="Replace picture" />
       <div className="btn-row">
         <IconButton icon={FlipHorizontal2} label="Flip horizontally" active={o.flipX} onClick={() => commit(ids, (x) => ({ flipX: !x.flipX }))} />
         <IconButton icon={FlipVertical2} label="Flip vertically" active={o.flipY} onClick={() => commit(ids, (x) => ({ flipY: !x.flipY }))} />
@@ -733,5 +735,15 @@ function MotionPanel({ o, ids = [o.id], field, label, choices }: { o: Obj; ids?:
         </select>
       </label>
     </section>
+  );
+}
+
+function PicturePick({ id, label }: { id: string; label: string }) {
+  return (
+    <label className="btn file-btn">
+      {label}
+      <input type="file" className="sr-only" aria-label={label} accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fillWithPicture(id, f).catch(fail); }} />
+    </label>
   );
 }

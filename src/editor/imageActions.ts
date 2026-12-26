@@ -1,4 +1,5 @@
 import { removeBackground } from '../model/image';
+import { coverCrop } from '../model/collage';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { storeImage } from '../storage/assets';
@@ -41,4 +42,18 @@ export async function replacePicture(id: string, blob: Blob, doc = useEditor.get
     pages: d.pages.map((p) => (p.id === d.activePageId ? cmd.patch(p, [id], () => ({ assetId: meta.id })) : p)),
   }));
   return true;
+}
+
+/** Puts a chosen file into a picture or a photo slot, covering the box it already has. */
+export async function fillWithPicture(id: string, file: File): Promise<void> {
+  const doc = useEditor.getState().doc;
+  const meta = await storeImage(file, file.name.replace(/\.[^.]+$/, '') || 'Picture');
+  if (useEditor.getState().doc !== doc) return;
+  useEditor.getState().commitDoc((d) => ({
+    ...d, assets: { ...d.assets, [meta.id]: meta },
+    pages: d.pages.map((p) => (p.id === d.activePageId ? cmd.patch(p, [id], (o) => {
+      const { develop: _old, ...kept } = o.meta ?? {};
+      return { type: 'image' as const, assetId: meta.id, fill: null, stroke: null, crop: coverCrop(meta.width, meta.height, o.width, o.height), meta: kept };
+    }) : p)),
+  }));
 }

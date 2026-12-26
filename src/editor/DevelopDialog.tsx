@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { CONTROLS, develop, histogram, NEUTRAL, type Develop } from '../model/develop';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BALANCE, cleanLook, CONTROLS, develop, histogram, NEUTRAL, type Develop, type NumberKey } from '../model/develop';
+import { EFFECTS } from '../model/effects';
+import { CurveEditor } from './CurveEditor';
 import { useEditor } from '../store/editor';
 import { db } from '../storage/db';
 import { Dialog, fail, toast } from '../ui/controls';
@@ -32,10 +34,44 @@ function paint(canvas: HTMLCanvasElement, img: HTMLImageElement, limit: number, 
   ctx.putImageData(data, 0, 0);
 }
 
+const LOOKS: [string, Partial<Develop>][] = [
+  ['Original', {}],
+  ['Bright', { exposure: 0.3, shadows: 25 }],
+  ['Punchy', { shadows: -35, highlights: 35, sharpen: 20 }],
+  ['Matte', { black: 0, curves: { rgb: [{ x: 1, y: 34 }, { x: 128, y: 134 }] } }],
+  ['Golden', { temperature: 45, exposure: 0.1, vignette: 25 }],
+  ['Arctic', { temperature: -45, highlights: 15 }],
+  ['Vintage', { effect: 'film', effectAmount: 80, grain: 25, vignette: 35 }],
+  ...EFFECTS.map(([effect, name]): [string, Partial<Develop>] => [name, { effect }]),
+];
+
+const SAVED = 'dsketch:looks';
+function savedLooks(): [string, Partial<Develop>][] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SAVED) ?? '[]');
+    return Array.isArray(v) ? v.slice(0, 24).map((l, i): [string, Partial<Develop>] => [String(l?.name || `Mine ${i + 1}`).slice(0, 30), cleanLook(l?.settings)]) : [];
+  } catch { return []; }
+}
+
+function Thumb({ img, name, look, on, pick }: { img: HTMLImageElement; name: string; look: Partial<Develop>; on: boolean; pick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => paint(ref.current!, img, 84, { ...NEUTRAL, ...look }), [img, look]);
+  return (
+    <button type="button" className={`look${on ? ' on' : ''}`} aria-pressed={on} onClick={pick}>
+      <canvas ref={ref} aria-hidden />
+      <span>{name}</span>
+    </button>
+  );
+}
+
 export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const [settings, setSettings] = useState<Develop>(NEUTRAL);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'filters' | 'light' | 'curves' | 'colour'>('filters');
+  const [before, setBefore] = useState(false);
+  const [mine, setMine] = useState(savedLooks);
+  const [picked, setPicked] = useState('');
   const view = useRef<HTMLCanvasElement>(null);
   const [levels, setLevels] = useState<number[]>([]);
   const others = useEditor.getState().selection.filter((i) => i !== id && useEditor.getState().page().objects[i]?.type === 'image');
@@ -56,11 +92,25 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
     const frame = requestAnimationFrame(() => {
       const c = view.current;
       if (!c) return;
-      paint(c, img, 640, settings);
+      paint(c, img, 640, before ? NEUTRAL : settings);
       setLevels(histogram(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data));
     });
     return () => cancelAnimationFrame(frame);
-  }, [img, settings]);
+  }, [img, settings, before]);
+
+  const looks = useMemo(() => [...LOOKS, ...mine], [mine]);
+  const slider = ([key, name, min, max, step]: [NumberKey, string, number, number, number]) => (
+    <label className="slider" key={key}>
+      <span>{name} {settings[key]}</span>
+      <input type="range" aria-label={name} min={min} max={max} step={step} value={settings[key]} onChange={(e) => setSettings({ ...settings, [key]: Number(e.target.value) })} />
+    </label>
+  );
+  const keep = () => {
+    const next: [string, Partial<Develop>][] = [...mine, [`Mine ${mine.length + 1}`, cleanLook(settings)]];
+    setMine(next);
+    localStorage.setItem(SAVED, JSON.stringify(next.map(([name, s]) => ({ name, settings: s }))));
+    toast('Saved with your filters.');
+  };
 
   const apply = async () => {
     setBusy(true);
@@ -97,14 +147,25 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
       <svg className="histogram" viewBox="0 0 256 40" preserveAspectRatio="none" role="img" aria-label="Histogram">
         <path d={`M0 40${levels.map((v, i) => `L${i} ${40 - Math.sqrt(v / (Math.max(...levels) || 1)) * 40}`).join('')}L255 40Z`} fill="currentColor" />
       </svg>
-      <div className="develop-grid">
-        {CONTROLS.map(([key, name, min, max, step]) => (
-          <label className="slider" key={key}>
-            <span>{name} {settings[key]}</span>
-            <input type="range" aria-label={name} min={min} max={max} step={step} value={settings[key]} onChange={(e) => setSettings({ ...settings, [key]: Number(e.target.value) })} />
-          </label>
+      <div className="btn-row" role="tablist" aria-label="Kind of change">
+        {([['filters', 'Filters'], ['light', 'Light and detail'], ['curves', 'Curves'], ['colour', 'Colour']] as const).map(([k, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}>{n}</button>
         ))}
+        <span className="spacer" />
+        <button type="button" className="btn" aria-pressed={before} onClick={() => setBefore(!before)}>{before ? 'Show changes' : 'Show original'}</button>
       </div>
+      {tab === 'filters' && img && (
+        <>
+          <div className="looks">
+            {looks.map(([name, look]) => <Thumb key={name} img={img} name={name} look={look} on={picked === name} pick={() => { setPicked(name); setSettings({ ...NEUTRAL, ...look }); }} />)}
+          </div>
+          {settings.effect && slider(['effectAmount', 'Strength', 0, 100, 1])}
+          <button type="button" className="btn" onClick={keep}>Save as my filter</button>
+        </>
+      )}
+      {tab === 'light' && <div className="develop-grid">{CONTROLS.map(slider)}</div>}
+      {tab === 'curves' && <CurveEditor curves={settings.curves} onChange={(curves) => setSettings({ ...settings, curves })} />}
+      {tab === 'colour' && <div className="develop-grid">{BALANCE.map(slider)}</div>}
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => setSettings(NEUTRAL)}>Reset</button>
         <span className="spacer" />

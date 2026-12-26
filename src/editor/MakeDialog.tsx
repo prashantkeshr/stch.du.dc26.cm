@@ -2,18 +2,22 @@
 import { useState } from 'react';
 import { barcodeObjects, calendar, ganttObjects, mathText, mockup, qrObjects } from '../model/inserts';
 import { createObj, textStyle } from '../model/factory';
+import * as cmd from '../store/commands';
+import { useEditor } from '../store/editor';
 import { arcPoints } from '../model/offset';
+import { gridSlots, GRIDS } from '../model/collage';
 import { fromWorld } from '../model/path';
 import type { Obj } from '../model/types';
 import { Dialog, fail } from '../ui/controls';
 import { viewCenter } from './Canvas';
 import { addMeasurement, applyFooter, masterFromSelection, offsetSelected, outlineStroke, place } from './shapeActions';
 
-const KINDS = [['qr', 'QR code'], ['barcode', 'Barcode'], ['equation', 'Equation'], ['calendar', 'Calendar'], ['gantt', 'Gantt chart'], ['mockup', 'Device mock-up'], ['arc', 'Arc (compass)'], ['shape', 'Offset, outline, measure'], ['frames', 'Page numbers and master']] as const;
+const KINDS = [['grid', 'Photo grid'], ['qr', 'QR code'], ['barcode', 'Barcode'], ['equation', 'Equation'], ['calendar', 'Calendar'], ['gantt', 'Gantt chart'], ['mockup', 'Device mock-up'], ['arc', 'Arc (compass)'], ['shape', 'Offset, outline, measure'], ['frames', 'Page numbers and master']] as const;
 type Kind = (typeof KINDS)[number][0];
 
 export function MakeDialog({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<Kind>('qr');
+  const [layout, setLayout] = useState('2x2');
   const [text, setText] = useState('https://sketch.dhurta.com');
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [tasks, setTasks] = useState('Plan, 2026-12-01, 3\nDesign, 2026-12-04, 5\nBuild, 2026-12-09, 8');
@@ -36,6 +40,14 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
   const done = (run: () => void) => () => { run(); onClose(); };
 
   const insert = () => {
+    if (kind === 'grid') {
+      // Not grouped, so each slot can be clicked and filled on its own.
+      const c = viewCenter(), s = useEditor.getState();
+      const slots = gridSlots(layout, 600, 600, 12).map((b, i) => createObj('rect', { name: `Photo slot ${i + 1}`, x: c.x - 300 + b.x, y: c.y - 300 + b.y, width: b.width, height: b.height, fill: '#d9dbe3', stroke: null, meta: { slot: true } }));
+      s.commit((p) => slots.reduce((page, o) => cmd.addObj(page, o), p));
+      s.select(slots.map((o) => o.id));
+      onClose();
+    }
     if (kind === 'qr') put((x, y) => qrObjects(text, x, y), 'QR code');
     if (kind === 'barcode') put((x, y) => barcodeObjects(text, x, y), 'Barcode');
     if (kind === 'equation') put((x, y) => [createObj('text', { name: 'Equation', x, y, width: 420, height: 40, text: textStyle({ content: mathText(maths), size: 28, font: 'Source Serif 4 Variable' }) })], 'Equation');
@@ -50,6 +62,10 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
       <label className="field"><span>What</span>
         <select aria-label="What to make" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>{KINDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
       </label>
+      {kind === 'grid' && <>
+        <label className="field"><span>Layout</span><select aria-label="Grid layout" value={layout} onChange={(e) => setLayout(e.target.value)}>{GRIDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+        <p className="hint">Drop a picture onto a slot, or select a slot and use Choose picture.</p>
+      </>}
       {(kind === 'qr' || kind === 'barcode') && <label className="field"><span>Content</span><input aria-label="Content" value={text} onChange={(e) => setText(e.target.value)} /></label>}
       {kind === 'equation' && <>
         <label className="field"><span>Equation</span><input aria-label="Equation" value={maths} onChange={(e) => setMaths(e.target.value)} /></label>

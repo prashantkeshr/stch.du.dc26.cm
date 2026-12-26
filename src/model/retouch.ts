@@ -52,6 +52,28 @@ export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, 
   return { x: x0, y: y0, width: Math.max(0, x1 - x0 + 1), height: Math.max(0, y1 - y0 + 1) };
 }
 
+export type Touch = 'dodge' | 'burn' | 'sponge' | 'redeye';
+/** A soft brush that lightens, darkens, drains colour or takes the red out of an eye. */
+export function tune(img: Pixels, x: number, y: number, r: number, mode: Touch, mask: Mask) {
+  const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
+  const x1 = Math.min(img.width - 1, Math.ceil(x + r)), y1 = Math.min(img.height - 1, Math.ceil(y + r));
+  for (let py = y0; py <= y1; py++)
+    for (let px = x0; px <= x1; px++) {
+      const i = py * img.width + px;
+      if (mask && !mask[i]) continue;
+      const a = Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * 0.35)));
+      if (!a) continue;
+      const k = i * 4, d = img.data;
+      if (mode === 'redeye') {
+        if (d[k] > 60 && d[k] > 1.8 * Math.max(d[k + 1], d[k + 2])) d[k] += ((d[k + 1] + d[k + 2]) / 2 - d[k]) * a;
+        continue;
+      }
+      const grey = d[k] * 0.299 + d[k + 1] * 0.587 + d[k + 2] * 0.114;
+      for (let c = 0; c < 3; c++) d[k + c] += mode === 'dodge' ? (255 - d[k + c]) * 0.12 * a : mode === 'burn' ? -d[k + c] * 0.12 * a : (grey - d[k + c]) * 0.3 * a;
+    }
+  return { x: x0, y: y0, width: Math.max(0, x1 - x0 + 1), height: Math.max(0, y1 - y0 + 1) };
+}
+
 /** Everything inside a closed outline (even-odd). */
 export function polygonMask(points: Point[], width: number, height: number): Uint8Array {
   const mask = new Uint8Array(width * height);

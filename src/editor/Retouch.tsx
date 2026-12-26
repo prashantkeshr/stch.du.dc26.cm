@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createObj } from '../model/factory';
 import * as cmd from '../store/commands';
-import { dab, maskCount, polygonMask, push, removeSelected, smudge, soften, wandMask, type Brush, type Mask, type Pixels } from '../model/retouch';
+import { tune, type Touch, dab, maskCount, polygonMask, push, removeSelected, smudge, soften, wandMask, type Brush, type Mask, type Pixels } from '../model/retouch';
+
+const isTouch = (t: string): t is Touch => ['dodge', 'burn', 'sponge', 'redeye'].includes(t);
 import type { Point } from '../model/types';
 import { useEditor } from '../store/editor';
 import { storeImage } from '../storage/assets';
@@ -10,7 +12,7 @@ import { db } from '../storage/db';
 import { Dialog, fail, toast } from '../ui/controls';
 import { replacePicture } from './imageActions';
 
-const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['push', 'Push (liquify)'], ['smudge', 'Smudge'], ['blur', 'Blur'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['wand', 'Select colour']] as const;
+const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['push', 'Push (liquify)'], ['smudge', 'Smudge'], ['blur', 'Blur'], ['dodge', 'Dodge'], ['burn', 'Burn'], ['sponge', 'Sponge'], ['redeye', 'Red eye'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['wand', 'Select colour']] as const;
 type Tool = (typeof TOOLS)[number][0];
 const MAX_UNDO = 10;
 
@@ -97,6 +99,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     remember();
     if (tool === 'push' || tool === 'smudge') return;
     if (tool === 'blur') return show(soften(img.current!, p.x, p.y, radius()));
+    if (isTouch(tool)) return show(tune(img.current!, p.x, p.y, radius(), tool, mask.current));
     const hex = (i: number) => parseInt(color.slice(i, i + 2), 16);
     stroke.current.brush = tool === 'paint' ? { mode: 'paint', color: [hex(1), hex(3), hex(5)] } : tool === 'erase' ? { mode: 'erase' }
       : { mode: tool, from: { data: img.current!.data.slice(), width: img.current!.width, height: img.current!.height } as Pixels, dx: source.current!.x - p.x, dy: source.current!.y - p.y };
@@ -118,6 +121,11 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
       return;
     }
     if (tool === 'blur') return show(soften(img.current!, p.x, p.y, radius()));
+    if (isTouch(tool)) {
+      // Spaced out, so holding still does not burn a hole.
+      if (Math.hypot(p.x - s.last.x, p.y - s.last.y) >= radius() / 3) { show(tune(img.current!, p.x, p.y, radius(), tool, mask.current)); s.last = p; }
+      return;
+    }
     if (tool === 'push' || tool === 'smudge') {
       if (Math.hypot(p.x - s.last.x, p.y - s.last.y) < 1) return;
       show((tool === 'push' ? push : smudge)(img.current!, p.x, p.y, radius(), p.x - s.last.x, p.y - s.last.y));
@@ -178,7 +186,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
             <button key={key} type="button" className={`btn${tool === key ? ' on' : ''}`} aria-pressed={tool === key} onClick={() => setTool(key)}>{name}</button>
           ))}
           {tool === 'paint' && <input type="color" aria-label="Paint colour" value={color} onChange={(e) => setColor(e.target.value)} />}
-          {['paint', 'erase', 'clone', 'heal', 'push', 'smudge', 'blur'].includes(tool) && (
+          {['paint', 'erase', 'clone', 'heal', 'push', 'smudge', 'blur', 'dodge', 'burn', 'sponge', 'redeye'].includes(tool) && (
             <label>Size <input type="range" aria-label="Brush size" min={4} max={120} value={size} onChange={(e) => setSize(Number(e.target.value))} /></label>
           )}
           {(tool === 'clone' || tool === 'heal') && <button type="button" className={`btn${picking ? ' on' : ''}`} onClick={() => setPicking(!picking)}>Pick source</button>}

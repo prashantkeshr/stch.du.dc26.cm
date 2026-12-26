@@ -16,6 +16,8 @@ import { anchor, midpoint, SIDES } from '../model/connect';
 import { SHAPE_DEFS } from '../model/shapes';
 import { getImage, onImageReady } from '../storage/assets';
 import { columnEdges } from '../model/guides';
+import { fillWithPicture } from './imageActions';
+import { fail } from '../ui/controls';
 import { nightPage, NIGHT_INK } from '../model/night';
 import { dropDraft, keepDraft } from '../model/draft';
 import { ToolOptions } from './ToolOptions';
@@ -546,7 +548,14 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
     const drop = (e: DragEvent) => {
       e.preventDefault();
-      if (e.dataTransfer?.files.length) return onFiles([...e.dataTransfer.files], world(local(e)));
+      if (e.dataTransfer?.files.length) {
+        // One picture dropped on a photo slot fills it.
+        const files = [...e.dataTransfer.files], s = useEditor.getState();
+        const under = hitTest(s.page(), world(local(e)), 4 / s.view.zoom, s.entered);
+        const slot = under ? s.page().objects[under] : undefined;
+        if (files.length === 1 && files[0].type.startsWith('image/') && slot?.meta?.slot) return void fillWithPicture(slot.id, files[0]).catch(fail);
+        return onFiles(files, world(local(e)));
+      }
       const item = libraryItem(e.dataTransfer?.getData(ITEM_TYPE) ?? '');
       if (item) insertItem(item, world(local(e)));
     };
