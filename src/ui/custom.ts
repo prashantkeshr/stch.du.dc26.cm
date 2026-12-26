@@ -1,0 +1,45 @@
+// Personal look and layout, kept on this device.
+export interface Ui {
+  accent?: string;
+  /** tools taken off the toolbar (their keys still work) */
+  hidden?: string[];
+  side?: 'right';
+  layout?: { dock: 'layers' | 'media' | 'shapes' | null; inspector: boolean };
+  /** Alt+digit runs the command with this name */
+  quick?: Record<string, string>;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function cleanUi(raw: unknown): Ui {
+  const r = (raw ?? {}) as Record<string, any>;
+  const out: Ui = {};
+  if (typeof r.accent === 'string' && HEX.test(r.accent)) out.accent = r.accent;
+  if (Array.isArray(r.hidden)) out.hidden = r.hidden.filter((t: unknown) => typeof t === 'string');
+  if (r.side === 'right') out.side = 'right';
+  if (r.layout && typeof r.layout === 'object') out.layout = { dock: ['layers', 'media', 'shapes'].includes(r.layout.dock) ? r.layout.dock : null, inspector: !!r.layout.inspector };
+  if (r.quick && typeof r.quick === 'object') out.quick = Object.fromEntries(Object.entries(r.quick).filter(([k, v]) => /^[1-9]$/.test(k) && typeof v === 'string' && v) as [string, string][]);
+  return out;
+}
+
+/** The variables one accent colour replaces, with text on it dark or light as needed. */
+export function accentVars(accent: string | undefined): Record<string, string> {
+  if (!accent) return {};
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+  const bright = 0.299 * r + 0.587 * g + 0.114 * b > 150;
+  return { '--ink': accent, '--ink-soft': `color-mix(in srgb, ${accent} 16%, transparent)`, '--on-ink': bright ? '#111111' : '#ffffff' };
+}
+
+const KEY = 'dsketch:ui';
+export function loadUi(): Ui {
+  try { return cleanUi(JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { return {}; }
+}
+export function applyAccent(accent: string | undefined) {
+  const root = document.documentElement.style;
+  for (const name of ['--ink', '--ink-soft', '--on-ink']) root.removeProperty(name);
+  for (const [name, value] of Object.entries(accentVars(accent))) root.setProperty(name, value);
+}
+export function saveUi(ui: Ui) {
+  localStorage.setItem(KEY, JSON.stringify(ui));
+  applyAccent(ui.accent);
+}

@@ -972,3 +972,19 @@ test('frames export as PowerPoint and GIF, and a shape shows its CSS', async ({ 
     if (format === 'pptx') await fs.copyFile(file, 'test-results/deck.pptx');
   }
 });
+
+test('customise hides a tool, moves the toolbar and runs a quick key', async ({ page }) => {
+  await newCanvas(page);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Customise' }).click();
+  await page.getByRole('button', { name: 'Accent #2f4fe0' }).click();
+  await page.getByLabel('Star', { exact: true }).uncheck();
+  await page.getByLabel('Toolbar on the right').check();
+  await page.getByLabel('Alt 1 command').selectOption('Chart from data');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: 'Star' })).toHaveCount(0);
+  const bar = (await page.getByRole('navigation', { name: 'Tools' }).boundingBox())!;
+  expect(bar.x).toBeGreaterThan(600);
+  await page.keyboard.press('Alt+1');
+  await expect(page.getByLabel('Chart data')).toBeVisible();
+});

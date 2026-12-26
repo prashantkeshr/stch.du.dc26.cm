@@ -8,6 +8,8 @@ import { fromDrawioPages, toDrawio } from '../export/drawio';
 import { groupNotes, takeShape } from '../model/boards';
 import { inkToText } from '../model/ink';
 import { ScanDialog } from './ScanDialog';
+import { CustomiseDialog } from './CustomiseDialog';
+import { applyAccent, loadUi, saveUi, type Ui } from '../ui/custom';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml, pageImages } from '../export/exporter';
 import { PAPERS, type Paper } from '../export/paper';
@@ -29,7 +31,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -185,8 +187,13 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const hasSel = useEditor((s) => s.selection.length > 0);
   const minimap = useEditor((s) => s.prefs.minimap);
   const { status, flush } = useAutosave(rev);
-  const [dock, setDock] = useState<'layers' | 'media' | 'shapes' | null>(() => (innerWidth > 900 ? 'layers' : null));
-  const [inspector, setInspector] = useState(() => innerWidth > 900);
+  const [dock, setDock] = useState<'layers' | 'media' | 'shapes' | null>(() => (innerWidth > 900 ? (loadUi().layout ? loadUi().layout!.dock : 'layers') : null));
+  const [inspector, setInspector] = useState(() => innerWidth > 900 && (loadUi().layout?.inspector ?? true));
+  const [ui, setUi] = useState(loadUi);
+  const [customising, setCustomising] = useState(false);
+  const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
+  useEffect(() => applyAccent(ui.accent), [ui.accent]);
+  const quickRef = useRef<(digit: string) => boolean>(() => false);
   const [dialog, setDialog] = useState<Overlay>(null);
   const [mainMenu, setMainMenu] = useState<Point | null>(null);
   const [context, setContext] = useState<Point | null>(null);
@@ -301,6 +308,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         else if (k === '0') run(() => zoomTo(1));
         return;
       }
+      // Alt with a digit runs a command the person chose.
+      if (e.altKey && /^Digit[1-9]$/.test(e.code) && quickRef.current(e.code.slice(5))) return e.preventDefault();
       if (e.shiftKey && e.code === 'Digit1') return run(() => fitAll());
       if (e.shiftKey && e.code === 'Digit2') return run(() => fitAll(true));
       // Tab and Enter grow a mind map, but never steal keyboard navigation from a focused control.
@@ -493,11 +502,17 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Present frames', present, undefined, 'slideshow presentation prototype play');
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
+    add('View', 'Customise', () => setCustomising(true), undefined, 'accent colour toolbar layout keys settings');
     return list;
+  };
+  quickRef.current = (digit) => {
+    const found = ui.quick?.[digit] ? commands().find((c) => c.title === ui.quick![digit]) : undefined;
+    found?.run();
+    return !!found;
   };
 
   return (
-    <div className="editor">
+    <div className={`editor${ui.side === 'right' ? ' tools-right' : ''}`}>
       <header className="topbar">
         <button type="button" className="brand" aria-label="Dhurta Sketch: all projects" title="All projects" onClick={async () => { await flush(true); onExit(); }}>
           <img src="./logo.png" alt="" width={28} height={28} />
@@ -546,7 +561,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <button type="button" className="icon-btn phone-only" aria-label="All tools" title="All tools" onClick={() => setAllTools(true)}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden /></button>
         {TOOLS.map((group, i) => (
           <div className="tool-group" key={i}>
-            {group.map(([t, icon, label]) => (
+            {group.filter(([t]) => !ui.hidden?.includes(t) || tool === t).map(([t, icon, label]) => (
               <IconButton key={t} icon={icon} label={label} keys={loadKeys(DEFAULT_KEYS)[t]} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
             ))}
           </div>
@@ -645,6 +660,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
           <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
           <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
+          <Item icon={SlidersHorizontal} label="Customise" onClick={() => setCustomising(true)} />
           <Item icon={Columns3} label="Arrange notes by colour" onClick={tidyNotes} />
           <Item icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
           <Item icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
@@ -679,6 +695,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {icons && <Suspense fallback={null}><IconDialog onClose={() => setIcons(false)} /></Suspense>}
       {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
       {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
+      {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={TOOLS.flat().map(([t, , label]) => [t, label])} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onDone={(picture) => insertImage(picture, 'Scan', viewCenter())} />}
       {checking && <BoardCheck onClose={() => setChecking(false)} />}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
