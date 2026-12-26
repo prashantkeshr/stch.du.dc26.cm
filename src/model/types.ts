@@ -81,6 +81,8 @@ export interface Obj {
   radius?: number;
   /** rect only: top left, top right, bottom right, bottom left */
   corners?: [number, number, number, number];
+  /** layers of a retouched picture; used while `flat` is still the picture shown */
+  layers?: { flat: string; list: SavedLayer[] };
   shadow?: boolean;
   /** how the drop shadow falls; the usual soft one when absent */
   shadowStyle?: { x: number; y: number; blur: number; color: string };
@@ -178,6 +180,16 @@ export interface Page {
   objects: Record<string, Obj>;
   order: string[];
   comments?: Comment[];
+}
+
+export interface SavedLayer {
+  name: string;
+  visible: boolean;
+  opacity: number;
+  blend: 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten';
+  asset?: string;
+  mask?: string;
+  adjust?: { brightness: number; contrast: number; saturation: number; invert: boolean };
 }
 
 export interface AssetMeta {

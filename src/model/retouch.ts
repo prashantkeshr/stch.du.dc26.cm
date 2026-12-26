@@ -25,7 +25,7 @@ function toneShift(img: Pixels, from: Pixels, x: number, y: number, r: number, d
 }
 
 /** One soft round touch of the brush. Returns the rectangle that changed. */
-export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, mask: Mask, soft = 0.35) {
+export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, mask: Mask, soft = 0.35, tip: Tip = 'round') {
   const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
   const x1 = Math.min(img.width - 1, Math.ceil(x + r)), y1 = Math.min(img.height - 1, Math.ceil(y + r));
   const dx = 'from' in brush ? Math.round(brush.dx) : 0, dy = 'from' in brush ? Math.round(brush.dy) : 0;
@@ -35,7 +35,11 @@ export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, 
       const i = py * img.width + px;
       if (mask && !mask[i]) continue;
       // Solid in the middle, fading over the outer part (a third unless told otherwise).
-      const a = Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * soft)));
+      const far = tip === 'square' ? Math.max(Math.abs(px - x), Math.abs(py - y)) : Math.hypot(px - x, py - y);
+      let a = Math.min(1, Math.max(0, (r - far) / Math.max(1, r * soft)));
+      // Spray leaves separate dots; grain leaves paper showing through.
+      if (tip === 'spray') a = noise(px, py, Math.round(x + y)) > 0.82 ? a : 0;
+      else if (tip === 'grain') a *= 0.35 + 0.65 * noise(px, py, 0);
       if (!a) continue;
       const k = i * 4, d = img.data;
       if (brush.mode === 'erase') d[k + 3] *= 1 - a;
@@ -264,4 +268,76 @@ export function warp(img: Pixels, x: number, y: number, r: number, mode: 'bloat'
       }
     }
   return { x: x0, y: y0, width: Math.max(0, x1 - x0 + 1), height: Math.max(0, y1 - y0 + 1) };
+}
+
+export type Tip = 'round' | 'square' | 'spray' | 'grain';
+/** The same scattered value for the same place, so strokes look alike every time. */
+function noise(x: number, y: number, seed: number) {
+  let n = (x * 374761393 + y * 668265263 + seed * 2246822519) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Fills the masked pixels from the outside in, copying from whichever nearby patch looks most alike. */
+export function inpaint(img: Pixels, mask: Uint8Array) {
+  const { width, height, data } = img;
+  const left = mask.slice();
+  const known = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height && !left[y * width + x];
+  const P = 3, REACH = 24;
+  let todo: number[] = [];
+  left.forEach((v, i) => { if (v) todo.push(i); });
+  for (let pass = 0; todo.length && pass < width + height; pass++) {
+    const edge = todo.filter((i) => {
+      const x = i % width, y = (i / width) | 0;
+      return known(x - 1, y) || known(x + 1, y) || known(x, y - 1) || known(x, y + 1);
+    });
+    if (!edge.length) break;
+    for (const i of edge) {
+      const x = i % width, y = (i / width) | 0;
+      let best = Infinity, from = -1;
+      const tries = 220;
+      for (let n = 0; n < tries; n++) {
+        const sx = x + Math.round((noise(i, n, 1) - 0.5) * 2 * REACH), sy = y + Math.round((noise(i, n, 2) - 0.5) * 2 * REACH);
+        // Only copy pixels that were there to begin with.
+        if (sx < 0 || sy < 0 || sx >= width || sy >= height || mask[sy * width + sx]) continue;
+        let score = 0, seen = 0;
+        for (let dy = -P; dy <= P && score / Math.max(1, seen) < best * 4; dy++)
+          for (let dx = -P; dx <= P; dx++) {
+            if (!known(x + dx, y + dy) || !known(sx + dx, sy + dy)) continue;
+            const a = ((y + dy) * width + x + dx) * 4, b = ((sy + dy) * width + sx + dx) * 4;
+            score += (data[a] - data[b]) ** 2 + (data[a + 1] - data[b + 1]) ** 2 + (data[a + 2] - data[b + 2]) ** 2;
+            seen++;
+          }
+        if (seen > 4 && score / seen < best) { best = score / seen; from = sy * width + sx; }
+      }
+      if (from >= 0) data.copyWithin(i * 4, from * 4, from * 4 + 4);
+      else for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (known(x + dx, y + dy)) { data.copyWithin(i * 4, ((y + dy) * width + x + dx) * 4, ((y + dy) * width + x + dx) * 4 + 4); break; }
+      left[i] = 0;
+    }
+    todo = todo.filter((i) => left[i]);
+  }
+}
+
+/** The strongest edge near a point, so a lasso can follow outlines. Stays put on flat colour. */
+export function snapToEdge(img: Pixels, p: Point, reach: number): Point {
+  const { width, height, data } = img;
+  const light = (x: number, y: number) => { const k = (y * width + x) * 4; return data[k] * 0.299 + data[k + 1] * 0.587 + data[k + 2] * 0.114; };
+  let best = 40, found = p;
+  for (let y = Math.max(1, Math.round(p.y - reach)); y <= Math.min(height - 2, p.y + reach); y++)
+    for (let x = Math.max(1, Math.round(p.x - reach)); x <= Math.min(width - 2, p.x + reach); x++) {
+      // Nearer edges are preferred over slightly stronger far ones.
+      const score = Math.hypot(light(x + 1, y) - light(x - 1, y), light(x, y + 1) - light(x, y - 1)) * (1 - Math.hypot(x - p.x, y - p.y) / (reach * 2 + 1));
+      if (score > best) { best = score; found = { x, y }; }
+    }
+  return found;
+}
+
+export function tilePattern(tile: Pixels, width: number, height: number): Pixels {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const s = ((y % tile.height) * tile.width + (x % tile.width)) * 4;
+      data.set(tile.data.subarray(s, s + 4), (y * width + x) * 4);
+    }
+  return { data, width, height };
 }

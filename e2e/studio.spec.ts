@@ -98,3 +98,30 @@ test('a picture can be turned and resized, cropped to a shape and painted with t
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('picture layers with a mask and an adjustment are kept with the picture', async ({ page }) => {
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await page.getByRole('button', { name: 'Add layer' }).click();
+  await page.getByRole('button', { name: 'Add mask' }).click();
+  await page.getByRole('button', { name: 'Add adjustment' }).click();
+  await page.getByLabel('Invert colours').check();
+  await page.getByRole('button', { name: 'Magnetic lasso', exact: true }).click();
+  const b = (await page.getByLabel('Picture', { exact: true }).boundingBox())!;
+  await page.mouse.move(b.x + 2, b.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 2, b.y + 4, { steps: 3 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height - 2, { steps: 3 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Select box', exact: true }).click();
+  await page.mouse.move(b.x + 2, b.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 2, b.y + b.height - 2);
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Define pattern' }).click();
+  await page.getByLabel('Brush preset').selectOption({ label: 'Spray can' });
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await expect(page.locator('.retouch-layers li')).toHaveCount(3);
+});

@@ -98,6 +98,17 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (isObj(raw.stroke2))
     o.stroke2 = { color: safeColor(raw.stroke2.color, '#1c1d21') ?? '#1c1d21', width: num(raw.stroke2.width, 1, 0, 500), dash: oneOf(raw.stroke2.dash, ['solid', 'dashed', 'dotted'], 'solid') };
   if (o.stroke && isObj(raw.stroke) && (raw.stroke.align === 'inside' || raw.stroke.align === 'outside')) o.stroke.align = raw.stroke.align;
+  if (isObj(raw.layers) && typeof raw.layers.flat === 'string' && Array.isArray(raw.layers.list))
+    o.layers = {
+      flat: str(raw.layers.flat, '', 80),
+      list: raw.layers.list.slice(0, 50).filter(isObj).map((l: Raw) => ({
+        name: str(l.name, 'Layer', 60), visible: l.visible !== false, opacity: num(l.opacity, 1, 0, 1),
+        blend: oneOf(l.blend, ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten'], 'normal'),
+        ...(typeof l.asset === 'string' ? { asset: str(l.asset, '', 80) } : {}),
+        ...(typeof l.mask === 'string' ? { mask: str(l.mask, '', 80) } : {}),
+        ...(isObj(l.adjust) ? { adjust: { brightness: num(l.adjust.brightness, 0, -100, 100), contrast: num(l.adjust.contrast, 0, -100, 100), saturation: num(l.adjust.saturation, 0, -100, 100), invert: l.adjust.invert === true } } : {}),
+      })).filter((l) => l.asset || l.adjust),
+    };
   if (raw.shadow === true) o.shadow = true;
   if (isObj(raw.shadowStyle))
     o.shadowStyle = { x: num(raw.shadowStyle.x, 0, -500, 500), y: num(raw.shadowStyle.y, 8, -500, 500), blur: num(raw.shadowStyle.blur, 24, 0, 500), color: safeColor(raw.shadowStyle.color, '#10121e38') ?? '#10121e38' };
