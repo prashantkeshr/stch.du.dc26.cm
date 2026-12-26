@@ -16,6 +16,16 @@ export function CustomiseDialog({ ui, onChange, tools, commands, layout, onClose
         <input type="color" className="swatch custom" aria-label="Any accent colour" value={ui.accent ?? ACCENTS[0]} onChange={(e) => onChange({ ...ui, accent: e.target.value })} />
         <button type="button" className="btn" onClick={() => onChange({ ...ui, accent: undefined })}>Standard</button>
       </div>
+      <h3 className="check-head">Seeing and reaching</h3>
+      <label className="check"><input type="checkbox" checked={ui.contrast === 'high'} onChange={(e) => onChange({ ...ui, contrast: e.target.checked ? 'high' : undefined })} />High contrast</label>
+      <label className="field">
+        <span>Words and buttons</span>
+        <select aria-label="Words and buttons size" value={ui.size ?? ''} onChange={(e) => onChange({ ...ui, size: (e.target.value || undefined) as Ui['size'] })}>
+          <option value="">Standard</option>
+          <option value="large">Large</option>
+          <option value="larger">Larger</option>
+        </select>
+      </label>
       <h3 className="check-head">Layout</h3>
       <label className="check"><input type="checkbox" checked={ui.side === 'right'} onChange={(e) => onChange({ ...ui, side: e.target.checked ? 'right' : undefined })} />Toolbar on the right (for left-handed drawing)</label>
       <div className="btn-row">
@@ -32,7 +42,7 @@ export function CustomiseDialog({ ui, onChange, tools, commands, layout, onClose
         ))}
       </div>
       <h3 className="check-head">Quick keys</h3>
-      {['1', '2', '3', '4'].map((n) => (
+      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => (
         <label className="field" key={n}>
           <span>Alt + {n}</span>
           <select aria-label={`Alt ${n} command`} value={ui.quick?.[n] ?? ''} onChange={(e) => onChange({ ...ui, quick: { ...ui.quick, [n]: e.target.value } })}>

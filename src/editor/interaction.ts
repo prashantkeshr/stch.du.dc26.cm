@@ -675,6 +675,14 @@ export function doubleClick(world: Point) {
   else editLabel(o);
 }
 
+/** What Enter does on the selected object: type in it, or open its cells. */
+export function editObject(o: Obj) {
+  if (o.locked) return;
+  if (o.type === 'text') useEditor.setState({ editing: o, selection: [o.id] });
+  else if (o.table) useEditor.setState({ cell: { id: o.id, row: 0, col: 0 }, selection: [o.id] });
+  else editLabel(o);
+}
+
 /** Opens the on-canvas editor for the text inside a shape or on a connector. */
 export function editLabel(o: Obj) {
   if (o.locked || !(bindable(o) || o.type === 'connector') || o.type === 'image' || o.type === 'text') return;

@@ -583,7 +583,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
   }, [onMenu, onFiles]);
 
   return (
-    <div ref={host} className="canvas-host" style={{ cursor: cursor || toolCursor(tool) }} role="application" aria-label="Drawing canvas">
+    <div ref={host} className="canvas-host" style={{ cursor: cursor || toolCursor(tool) }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
+      <p id="canvas-help" className="sr-only">Tab or full stop selects the next object, comma the one before. Arrows move it, Alt with arrows resizes it, Alt with comma or full stop turns it, Enter types in it.</p>
       <canvas ref={scene} />
       <canvas ref={over} />
       <TextEditor />

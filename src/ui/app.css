@@ -451,3 +451,28 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
   .menu:has(> button:nth-of-type(24)) { columns: 3 210px; width: 700px; column-gap: 4px; }
   .menu:has(> button:nth-of-type(24)) > * { break-inside: avoid; }
 }
+
+/* seeing and reaching */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 60; padding: 8px 12px; background: var(--ink); color: var(--on-ink); border-radius: 5px; }
+.skip:focus { top: 6px; }
+.canvas-host:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.swatch { min-width: 24px; min-height: 24px; }
+:root[data-contrast='high'] { --bg: #ffffff; --panel: #ffffff; --raise: #ffffff; --line: #000000; --hover: #e4e4e4; --text: #000000; --muted: #1a1a1a; --ink: #8a0030; --ink-soft: #ffd9e3; --on-ink: #ffffff; --danger: #8b0000; }
+:root[data-contrast='high'][data-theme='dark'] { --bg: #000000; --panel: #000000; --raise: #000000; --line: #ffffff; --hover: #2a2a2a; --text: #ffffff; --muted: #ececec; --ink: #ffd400; --ink-soft: #3d3300; --on-ink: #000000; --danger: #ffb4b4; }
+:root[data-contrast='high'] :focus-visible { outline-width: 3px; }
+:root[data-contrast='high'] button:disabled { opacity: 0.6; }
+@media (forced-colors: active) { .icon-btn.active, .btn.primary, .menu button:focus-visible { outline: 2px solid Highlight; } .swatch { forced-color-adjust: none; } }
+:root[data-size='large'] body { font-size: 15px; }
+:root[data-size='larger'] body { font-size: 17px; }
+:root[data-size] .icon-btn { width: 38px; height: 38px; }
+:root[data-size] .icon-btn svg { width: 21px; height: 21px; }
+:root[data-size] .btn, :root[data-size] input[type='text'], :root[data-size] input:not([type]), :root[data-size] select { height: 38px; }
+:root[data-size] .hint, :root[data-size] h3, :root[data-size] .save-state { font-size: 14px; }
+@media (min-width: 901px) {
+  :root[data-size] .editor { grid-template-rows: 53px minmax(0, 1fr); grid-template-columns: 53px auto minmax(0, 1fr) auto; }
+}
+:root[data-size='larger'] .icon-btn { width: 44px; height: 44px; }
+@media (min-width: 901px) {
+  :root[data-size='larger'] .editor { grid-template-rows: 59px minmax(0, 1fr); grid-template-columns: 59px auto minmax(0, 1fr) auto; }
+}

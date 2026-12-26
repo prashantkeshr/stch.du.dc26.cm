@@ -1,0 +1,88 @@
+# Dhurta Sketch: what is still missing
+
+Checked 2026-12-26 against the live build (`23429db`): code search, the README, and a short measurement of the
+live site in Edge at laptop (1366 x 768) and phone (390 x 844) size. The seven apps are compared from general
+knowledge of them, not from trying each one today. "Missing" means not found in the code.
+
+## 1. Filters and photo editing (Pixelmator Pro, Canva)
+
+Today: 6 one-tap filters (black and white, sepia, vivid, muted, warm, cool), 7 sliders, and an adjustments
+window (exposure, three-point curve, temperature, tint, sharpen, noise reduction, grain, levels, vignette,
+duotone).
+
+- A filter gallery with a small preview of each filter, and a strength slider per filter
+- Effects: pixelate, mosaic, posterise, threshold, emboss, edge detect, halftone, glitch, motion blur,
+  zoom blur, tilt-shift, bokeh-style blur, film looks, gradient map
+- A real curves editor with draggable points and separate red, green and blue channels
+- Colour balance and selective colour (change only one colour range)
+- Before/after compare
+- Dodge, burn, sponge and red-eye brushes
+- Replace a picture while keeping its size, crop and effects
+- Saving your own filter preset
+- Collage and photo-grid frames you drop pictures into
+
+## 2. Drawing and design tools (Figma, Canva, Freeform, Excalidraw)
+
+- Flip shapes, text and groups (flip buttons exist for pictures only)
+- Skew
+- Inner shadow
+- More than one fill or stroke on an object; stroke inside/centre/outside
+- A different radius for each corner
+- Angular (conic) gradient
+- Text outline, glow and curved-text presets (text on a path exists)
+- Justified text and top/middle/bottom alignment in a box
+- Different sizes for words in one box
+- Lock proportions switch in the side panel (Shift-drag works)
+- Select all objects with the same colour or type
+- Outline view and pixel preview
+- Typing sums into number boxes, and dragging a label to change a value
+- Emoji reactions (Miro, Freeform)
+- Vector networks, plugins, live shared libraries (Figma)
+
+## 3. Accessibility
+
+Good already: every control checked has a name, no text under 12px, visible focus outline, reduced motion
+respected, menus and command search work with arrow keys, messages are announced.
+
+Missing or weak:
+
+- Objects on the canvas cannot be reached one by one with the keyboard (Tab only grows mind maps)
+- The canvas is not read by screen readers; selecting or moving something is not announced
+- After closing the main menu with Escape, keyboard focus is lost instead of returning to the button
+- No high-contrast theme, and no support for Windows high-contrast mode
+- No setting for larger interface text or buttons
+- Colour swatches are 20px (below the 24px minimum); 12 controls on the laptop layout are under 24px
+- On phone, buttons are under the 44px size recommended for fingers (all 37 measured)
+- No "skip to canvas" link and no page heading in the editor
+- Only the single-letter tool keys can be changed
+- English only
+
+## 4. Friendliness and interaction
+
+- A search box for layers
+- Undo button on the pop-up message after a delete or big change
+- A short guided tour per tool, and a searchable help page (today: four first-run tips and a shortcut list)
+- Preview of a colour, font or filter on hover before applying it
+- A colour picker of our own with hex, opacity and saved swatches (today the browser's picker)
+- A phone layout made for thumbs: bottom sheets instead of a sideways-scrolling tool row
+- Radial or long-press quick menu for touch and stylus
+
+## 5. Smart and quality items from your prompt
+
+- Real spelling and grammar suggestions (today: simple checks plus the browser's underline)
+- Web Workers for heavy work; speed with thousands of objects
+- Firefox, Safari, real phones, tablets and stylus are untested
+- Voice typing, read aloud, screen recording are untested
+- PowerPoint export never opened in PowerPoint
+
+## 6. Cannot be done without a server, AI model or payment
+
+Live co-editing, follow presenter, accounts, cloud sync, AI image or design generation, AI background
+removal, translation, shared team libraries, stock libraries that need a key.
+
+## Suggested order
+
+1. Accessibility (section 3)
+2. Filters and photo editing (section 1)
+3. Friendliness and the phone layout (section 4)
+4. Design tools (section 2, without vector networks and plugins)

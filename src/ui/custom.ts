@@ -4,6 +4,9 @@ export interface Ui {
   /** tools taken off the toolbar (their keys still work) */
   hidden?: string[];
   side?: 'right';
+  contrast?: 'high';
+  /** bigger words and buttons */
+  size?: 'large' | 'larger';
   layout?: { dock: 'layers' | 'media' | 'shapes' | null; inspector: boolean };
   /** Alt+digit runs the command with this name */
   quick?: Record<string, string>;
@@ -17,6 +20,8 @@ export function cleanUi(raw: unknown): Ui {
   if (typeof r.accent === 'string' && HEX.test(r.accent)) out.accent = r.accent;
   if (Array.isArray(r.hidden)) out.hidden = r.hidden.filter((t: unknown) => typeof t === 'string');
   if (r.side === 'right') out.side = 'right';
+  if (r.contrast === 'high') out.contrast = 'high';
+  if (r.size === 'large' || r.size === 'larger') out.size = r.size;
   if (r.layout && typeof r.layout === 'object') out.layout = { dock: ['layers', 'media', 'shapes'].includes(r.layout.dock) ? r.layout.dock : null, inspector: !!r.layout.inspector };
   if (r.quick && typeof r.quick === 'object') out.quick = Object.fromEntries(Object.entries(r.quick).filter(([k, v]) => /^[1-9]$/.test(k) && typeof v === 'string' && v) as [string, string][]);
   return out;
@@ -41,5 +46,12 @@ export function applyAccent(accent: string | undefined) {
 }
 export function saveUi(ui: Ui) {
   localStorage.setItem(KEY, JSON.stringify(ui));
+  applyLook(ui);
+}
+/** Accent, contrast and size, on the page as a whole. */
+export function applyLook(ui: Ui) {
   applyAccent(ui.accent);
+  const data = document.documentElement.dataset;
+  if (ui.contrast) data.contrast = ui.contrast; else delete data.contrast;
+  if (ui.size) data.size = ui.size; else delete data.size;
 }

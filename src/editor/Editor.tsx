@@ -29,7 +29,8 @@ import { Tips } from './Overlays';
 import { isMind } from '../model/mind';
 import { growMind, insertItem, insertInstance } from '../store/editor';
 import { deleteSelectedNode, finishPen, pen } from './vectorTools';
-import { parentOf } from './interaction';
+import { editObject, parentOf } from './interaction';
+import { describeSelection, nextObject } from '../model/a11y';
 import { editLabel, textDraft } from './interaction';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -319,6 +320,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       if (e.altKey && /^Digit[1-9]$/.test(e.code) && quickRef.current(e.code.slice(5))) return e.preventDefault();
       if (e.shiftKey && e.code === 'Digit1') return run(() => fitAll());
       if (e.shiftKey && e.code === 'Digit2') return run(() => fitAll(true));
+      if (keyboardAccess(e, run)) return;
       // Tab and Enter grow a mind map, but never steal keyboard navigation from a focused control.
       if ((k === 'tab' || k === 'enter') && !e.shiftKey && s.selection.length === 1 && !(e.target as HTMLElement).closest?.('button:focus-visible,a') &&
         isMind(s.page().objects[s.selection[0]])) {
@@ -529,6 +531,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
 
   return (
     <div className={`editor${ui.side === 'right' ? ' tools-right' : ''}`}>
+      <a className="skip" href="#canvas" onClick={(e) => { e.preventDefault(); document.getElementById('canvas')?.focus(); }}>Skip to canvas</a>
+      <h1 className="sr-only">Dhurta Sketch editor</h1>
+      <Announcer />
       <header className="topbar">
         <button type="button" className="brand" aria-label="Dhurta Sketch: all projects" title="All projects" onClick={async () => { await flush(true); onExit(); }}>
           <img src="./logo.png" alt="" width={28} height={28} />
@@ -733,6 +738,50 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {dialog === 'keys' && <ShortcutsDialog onClose={() => setDialog(null)} />}
     </div>
   );
+}
+
+/** Selecting, resizing, turning, typing and the context menu without a pointer. */
+function keyboardAccess(e: KeyboardEvent, run: (fn: () => void) => void): boolean {
+  const s = useEditor.getState();
+  const target = e.target as HTMLElement;
+  const onCanvas = target.id === 'canvas';
+  const only = s.selection.length === 1 ? s.page().objects[s.selection[0]] : undefined;
+  const movable = s.selection.filter((i) => !s.page().objects[i]?.locked);
+  const mind = !!only && isMind(only);
+  const step = e.code === 'Period' ? 1 : e.code === 'Comma' ? -1 : 0;
+  if (e.altKey && step && movable.length) {
+    const by = step * (e.shiftKey ? 15 : 1);
+    run(() => s.commit((p) => cmd.patch(p, movable, (o) => ({ rotation: (((o.rotation + by) % 360) + 360) % 360 }))));
+    return true;
+  }
+  if (e.altKey && e.key.startsWith('Arrow') && movable.length) {
+    const by = e.shiftKey ? 10 : 1;
+    const dw = e.key === 'ArrowRight' ? by : e.key === 'ArrowLeft' ? -by : 0;
+    const dh = e.key === 'ArrowDown' ? by : e.key === 'ArrowUp' ? -by : 0;
+    run(() => s.commit((p) => cmd.patch(p, movable.filter((i) => !p.objects[i].conn && p.objects[i].type !== 'group'), (o) => ({ width: Math.max(1, o.width + dw), height: Math.max(1, o.height + dh) }))));
+    return true;
+  }
+  const walk = !e.altKey && !e.shiftKey && step ? step : onCanvas && e.key === 'Tab' && !mind ? (e.shiftKey ? -1 : 1) : 0;
+  if (walk) {
+    const next = nextObject(s.page(), only?.id ?? null, walk as 1 | -1);
+    if (next) run(() => { s.setTool('select'); s.select([next]); });
+    return true;
+  }
+  if (e.key === 'Enter' && onCanvas && only && !mind) {
+    run(() => editObject(only));
+    return true;
+  }
+  if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+    run(() => target.id === 'canvas' || target === document.body ? document.querySelector('.canvas-host')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 2 })) : undefined);
+    return true;
+  }
+  return false;
+}
+
+/** Says selection changes and moves out loud. */
+function Announcer() {
+  const text = useEditor((s) => describeSelection(s.page(), s.selection));
+  return <div className="sr-only" role="status" aria-live="polite">{text}</div>;
 }
 
 function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: () => void; onCopy: () => void; onExport: () => void }) {

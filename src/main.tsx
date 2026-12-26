@@ -13,6 +13,9 @@ import { OpenShared } from './dashboard/OpenShared';
 import { loadDoc } from './storage/db';
 import { useEditor } from './store/editor';
 import { fail, Toasts, useTheme } from './ui/controls';
+import { applyLook, loadUi } from './ui/custom';
+
+applyLook(loadUi());
 
 const shared = () => (location.hash.startsWith('#/s/') ? location.hash.slice(4) : null);
 const route = () => /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;

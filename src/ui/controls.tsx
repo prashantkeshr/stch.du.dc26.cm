@@ -39,6 +39,11 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
 export function Menu({ at, onClose, children }: { at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
+  // Focus goes back to whatever opened the menu, so keyboard users are not dropped at the top of the page.
+  const [from] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => () => {
+    if (from?.isConnected && (document.activeElement === document.body || !document.activeElement)) from.focus();
+  }, [from]);
   useEffect(() => {
     const el = ref.current!;
     const r = el.getBoundingClientRect();
