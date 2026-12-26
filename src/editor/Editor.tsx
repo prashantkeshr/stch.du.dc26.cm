@@ -9,6 +9,7 @@ import { groupNotes, takeShape } from '../model/boards';
 import { inkToText } from '../model/ink';
 import { ScanDialog } from './ScanDialog';
 import { CustomiseDialog } from './CustomiseDialog';
+import { cutWithLine, traceSelected } from './shapeActions';
 import { applyAccent, loadUi, saveUi, type Ui } from '../ui/custom';
 import { ColourIdeasDialog, TextDiagramDialog } from './SmartDialogs';
 import { exportHtml, pageImages } from '../export/exporter';
@@ -31,7 +32,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
-  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
+  Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
   PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, type LucideIcon,
 } from 'lucide-react';
 import { createObj, uid } from '../model/factory';
@@ -472,6 +473,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Arrange notes by colour', tidyNotes, '', 'group topic sticky cluster');
     add('Tools', 'Save selection to My shapes', saveShape, '', 'library custom');
     add('Tools', 'Turn drawing into text', readInk, '', 'handwriting convert ink recognise');
+    add('Tools', 'Cut with selected line', () => void cutWithLine(), '', 'knife slice split');
+    add('Tools', 'Trace picture into shapes', () => void traceSelected(), '', 'vectorise outline image');
     add('Insert', 'Scan with camera', () => setScanning(true), '', 'photo document perspective');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
@@ -665,6 +668,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
           <Item icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
           <Item icon={CaseSensitive} label="Turn drawing into text" onClick={readInk} />
+          <Item icon={Slice} label="Cut with selected line" onClick={() => void cutWithLine()} />
+          <Item icon={Spline} label="Trace picture into shapes" onClick={() => void traceSelected()} />
           <Item icon={ScanLine} label="Scan with camera" onClick={() => setScanning(true)} />
           <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />

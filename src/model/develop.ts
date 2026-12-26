@@ -1,13 +1,15 @@
 // Light, colour and detail changes worked out pixel by pixel. The result is stored as a new picture.
-export interface Develop { exposure: number; shadows: number; midtones: number; highlights: number; temperature: number; tint: number; sharpen: number; soften: number; grain: number }
+export interface Develop { exposure: number; shadows: number; midtones: number; highlights: number; temperature: number; tint: number; sharpen: number; soften: number; grain: number; black: number; white: number; gamma: number; vignette: number; duotone: number }
 
-export const NEUTRAL: Develop = { exposure: 0, shadows: 0, midtones: 0, highlights: 0, temperature: 0, tint: 0, sharpen: 0, soften: 0, grain: 0 };
+export const NEUTRAL: Develop = { exposure: 0, shadows: 0, midtones: 0, highlights: 0, temperature: 0, tint: 0, sharpen: 0, soften: 0, grain: 0, black: 0, white: 255, gamma: 1, vignette: 0, duotone: 0 };
 
 export const CONTROLS: [keyof Develop, string, number, number, number][] = [
   // key, name, min, max, step
   ['exposure', 'Exposure', -2, 2, 0.1], ['shadows', 'Curve: shadows', -100, 100, 1], ['midtones', 'Curve: midtones', -100, 100, 1],
   ['highlights', 'Curve: highlights', -100, 100, 1], ['temperature', 'Temperature', -100, 100, 1], ['tint', 'Tint', -100, 100, 1],
   ['sharpen', 'Sharpen', 0, 100, 1], ['soften', 'Noise reduction', 0, 100, 1], ['grain', 'Grain', 0, 100, 1],
+  ['black', 'Levels: black point', 0, 200, 1], ['white', 'Levels: white point', 55, 255, 1], ['gamma', 'Levels: midpoint', 0.3, 3, 0.05],
+  ['vignette', 'Vignette', 0, 100, 1], ['duotone', 'Duotone', 0, 100, 1],
 ];
 
 /** A tone curve that keeps black and white fixed and bends around the quarter, half and three-quarter points. */
@@ -15,7 +17,8 @@ function curve(d: Develop): Uint8ClampedArray {
   const bump = (x: number, at: number) => Math.max(0, 1 - Math.abs(x - at) / 0.25);
   const gain = 2 ** d.exposure;
   return Uint8ClampedArray.from({ length: 256 }, (_, i) => {
-    const x = Math.min(1, (i / 255) * gain);
+    const level = Math.min(1, Math.max(0, (i - d.black) / Math.max(1, d.white - d.black))) ** (1 / d.gamma);
+    const x = Math.min(1, level * gain);
     const bend = d.shadows * bump(x, 0.25) + d.midtones * bump(x, 0.5) + d.highlights * bump(x, 0.75);
     return Math.round((x + (bend / 100) * 0.18) * 255);
   });
@@ -58,4 +61,27 @@ export function develop(data: Uint8ClampedArray, w: number, h: number, d: Develo
       for (let c = 0; c < 3; c++) data[i + c] = data[i + c] + n;
     }
   }
+  if (d.duotone) {
+    // Shadows take a deep ink and highlights a warm paper.
+    const dark = [29, 24, 74], light = [255, 225, 200], k = d.duotone / 100;
+    for (let i = 0; i < data.length; i += 4) {
+      const v = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255;
+      for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - k) + (dark[c] + (light[c] - dark[c]) * v) * k;
+    }
+  }
+  if (d.vignette) {
+    const cx = (w - 1) / 2, cy = (h - 1) / 2, far = Math.hypot(cx, cy) || 1;
+    for (let i = 0; i < data.length; i += 4) {
+      const x = (i / 4) % w, y = Math.floor(i / 4 / w);
+      const fall = Math.max(0, Math.hypot(x - cx, y - cy) / far - 0.35) / 0.65;
+      for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - fall * fall * (d.vignette / 100));
+    }
+  }
+}
+
+/** How many pixels there are at each brightness. */
+export function histogram(data: Uint8ClampedArray): number[] {
+  const out = new Array<number>(256).fill(0);
+  for (let i = 0; i < data.length; i += 4) out[Math.round(data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114)]++;
+  return out;
 }

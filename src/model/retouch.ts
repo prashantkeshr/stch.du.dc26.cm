@@ -134,3 +134,45 @@ export function push(img: Pixels, x: number, y: number, r: number, dx: number, d
     }
   return { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
 }
+
+/** The pixels under a soft brush, each with how strongly the brush covers it. */
+function under(img: Pixels, x: number, y: number, r: number, each: (px: number, py: number, k: number) => void) {
+  const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
+  const x1 = Math.min(img.width - 1, Math.ceil(x + r)), y1 = Math.min(img.height - 1, Math.ceil(y + r));
+  for (let py = y0; py <= y1; py++)
+    for (let px = x0; px <= x1; px++) {
+      const k = Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * 0.5)));
+      if (k) each(px, py, k);
+    }
+  return { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
+export function soften(img: Pixels, x: number, y: number, r: number) {
+  const { width: w, height: h, data } = img;
+  const before = data.slice(), step = Math.max(1, Math.round(r / 8));
+  return under(img, x, y, r, (px, py, k) => {
+    for (let c = 0; c < 4; c++) {
+      let sum = 0, n = 0;
+      for (let dy = -step; dy <= step; dy += step)
+        for (let dx = -step; dx <= step; dx += step) {
+          const a = px + dx, b = py + dy;
+          if (a >= 0 && b >= 0 && a < w && b < h) { sum += before[(b * w + a) * 4 + c]; n++; }
+        }
+      const i = (py * w + px) * 4 + c;
+      data[i] = before[i] + (sum / n - before[i]) * k;
+    }
+  });
+}
+
+/** Drags colour along with the finger: each pixel mixes with the one behind it. */
+export function smudge(img: Pixels, x: number, y: number, r: number, dx: number, dy: number) {
+  const { width: w, height: h, data } = img;
+  const before = data.slice();
+  return under(img, x, y, r, (px, py, k) => {
+    const a = Math.min(w - 1, Math.max(0, Math.round(px - dx))), b = Math.min(h - 1, Math.max(0, Math.round(py - dy)));
+    for (let c = 0; c < 4; c++) {
+      const i = (py * w + px) * 4 + c;
+      data[i] = before[i] + (before[(b * w + a) * 4 + c] - before[i]) * k * 0.75;
+    }
+  });
+}
