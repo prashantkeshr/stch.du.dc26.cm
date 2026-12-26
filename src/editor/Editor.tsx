@@ -13,6 +13,8 @@ import { cutWithLine, exportMyShapes, importShapes, readAloud, traceSelected, vo
 import { HelpDialog } from './HelpDialog';
 import { ToolHint } from './ToolHint';
 import { flipObjects, sameAs } from '../model/design';
+import { PenDialog } from './PenDialog';
+import { StepsDialog } from './StepsDialog';
 import { MakeDialog } from './MakeDialog';
 import { FindDialog } from './FindDialog';
 import { MotionDialog } from './MotionDialog';
@@ -202,6 +204,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [ui, setUi] = useState(loadUi);
   const [help, setHelp] = useState(false);
   const [customising, setCustomising] = useState(false);
+  const [penSetup, setPenSetup] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
   const [extra, setExtra] = useState<'make' | 'find' | 'motion' | null>(null);
   const shapePick = useRef<HTMLInputElement>(null);
   const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
@@ -527,6 +531,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
     add('Help', 'Search help', () => setHelp(true), undefined, 'how do i guide');
+    add('View', 'Pen and touch', () => setPenSetup(true), undefined, 'stylus tablet writing pad pressure eraser fingers');
+    add('View', 'Undo history', () => setShowSteps(true), undefined, 'undo steps go back');
     add('View', 'Customise', () => setCustomising(true), undefined, 'accent colour toolbar layout keys settings');
     return list;
   };
@@ -690,6 +696,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
           <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
           <Item icon={SlidersHorizontal} label="Customise" onClick={() => setCustomising(true)} />
+          <Item icon={PenTool} label="Pen and touch" onClick={() => setPenSetup(true)} />
+          <Item icon={History} label="Undo history" onClick={() => setShowSteps(true)} />
           <Item icon={Columns3} label="Arrange notes by colour" onClick={tidyNotes} />
           <Item icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
           <Item icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
@@ -734,6 +742,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {icons && <Suspense fallback={null}><IconDialog onClose={() => setIcons(false)} /></Suspense>}
       {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
       {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
+      {penSetup && <PenDialog onClose={() => setPenSetup(false)} />}
+      {showSteps && <StepsDialog onClose={() => setShowSteps(false)} />}
       {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={TOOLS.flat().map(([t, , label]) => [t, label])} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       {extra === 'make' && <MakeDialog onClose={() => setExtra(null)} />}

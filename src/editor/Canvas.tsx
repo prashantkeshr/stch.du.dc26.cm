@@ -25,7 +25,8 @@ import { HandPad } from './HandPad';
 import { Signature } from 'lucide-react';
 import { handleCursor, toolCursor } from './cursors';
 import * as cmd from '../store/commands';
-import { applyShape, insertItem, useEditor } from '../store/editor';
+import { type Tool, applyShape, insertItem, useEditor } from '../store/editor';
+import { loadInput, penButtons, pressureCurve, tapGesture, tilted } from '../model/input';
 import { ITEM_TYPE, libraryItem } from '../model/library';
 import { worldPaths, type WPath } from '../model/path';
 import { finishPen, pen } from './vectorTools';
@@ -456,8 +457,12 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
     const ptr = (e: PointerEvent): Ptr => ({
       screen: local(e), world: world(local(e)), shift: e.shiftKey, alt: e.altKey, button: e.button,
-      pressure: e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5, stylus: e.pointerType === 'pen',
+      pressure: e.pointerType === 'pen' ? pressureCurve(input.tilt && useEditor.getState().tool === 'pencil' ? tilted(e.pressure || 0.5, e.tiltX, e.tiltY) : e.pressure || 0.5, input.softness) : 0.5, stylus: e.pointerType === 'pen',
     });
+    let input = loadInput();
+    let borrowed: Tool | null = null;
+    const touches = new Map<number, Point>();
+    let tap: { at: number; fingers: number; moved: number } | null = null;
     const zoomAt = (p: Point, zoom: number) => {
       const w = world(p);
       useEditor.getState().setView({ zoom });
@@ -487,6 +492,12 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       (document.activeElement as HTMLElement | null)?.blur?.();
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
+      input = loadInput();
+      if (e.pointerType === 'touch') {
+        if (!touches.size) tap = { at: e.timeStamp, fingers: 0, moved: 0 };
+        touches.set(e.pointerId, local(e));
+        if (tap) tap.fingers = Math.max(tap.fingers, touches.size);
+      }
       pointers.set(e.pointerId, local(e));
       if (pointers.size === 2) {
         drag = null;
@@ -496,12 +507,18 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         return;
       }
       overlay.hover = null;
-      drag = pointerDown(ptr(e), space.current);
+      const asked = e.pointerType === 'pen' ? penButtons(e.button, e.buttons) : 'draw';
+      // The eraser end of a pen erases, whatever tool is chosen, then hands the tool back.
+      if (asked === 'erase') { borrowed = useEditor.getState().tool; useEditor.getState().setTool('eraser'); }
+      const fingerPans = input.penOnly && e.pointerType === 'touch' && useEditor.getState().tool !== 'select';
+      drag = pointerDown(asked === 'erase' ? { ...ptr(e), button: 0 } : ptr(e), space.current || asked === 'pan' || fingerPans);
       if (drag?.cursor) setCursor(drag.cursor);
     };
     const moveEv = (e: PointerEvent) => {
       if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) release();
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, local(e));
+      const from = touches.get(e.pointerId);
+      if (tap && from) tap.moved = Math.max(tap.moved, Math.hypot(local(e).x - from.x, local(e).y - from.y));
       if (pen.nodes.length && useEditor.getState().tool === 'pen') {
         pen.cursor = e.buttons ? null : world(local(e));
         request(false);
@@ -541,9 +558,15 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     const up = (e: PointerEvent) => {
       release();
       pointers.delete(e.pointerId);
+      if (touches.delete(e.pointerId) && !touches.size && tap) {
+        const meant = input.taps && e.type === 'pointerup' ? tapGesture({ fingers: tap.fingers, ms: e.timeStamp - tap.at, moved: tap.moved }) : null;
+        tap = null;
+        if (meant) { drag = null; pinch = null; useEditor.getState().cancel(); useEditor.getState()[meant](); return; }
+      }
       if (pinch) { if (pointers.size < 2) pinch = null; return; }
       drag?.up(ptr(e));
       drag = null;
+      if (borrowed) { useEditor.getState().setTool(borrowed); borrowed = null; }
       setCursor(space.current ? 'grab' : '');
       request(false);
     };

@@ -1,4 +1,5 @@
 import { Retouch } from './Retouch';
+import { SizeDialog } from './SizeDialog';
 import { SYMMETRIES, type Symmetry } from '../model/symmetry';
 import { viewCenter } from './Canvas';
 import { insertSvgShapes } from '../store/editor';
@@ -23,6 +24,12 @@ import { DevelopDialog } from './DevelopDialog';
 import { fillWithPicture, replacePicture } from './imageActions';
 import { ColourPanel } from './ColourPanel';
 import { ShapeExtras } from './ShapeExtras';
+import { ratioCrop } from '../model/collage';
+
+const SHADOWS: Record<string, { x: number; y: number; blur: number; color: string }> = {
+  Soft: { x: 0, y: 8, blur: 24, color: '#10121e38' }, Lifted: { x: 0, y: 24, blur: 60, color: '#10121e4d' }, Hard: { x: 8, y: 8, blur: 0, color: '#10121e' },
+  Long: { x: 40, y: 40, blur: 8, color: '#10121e40' }, Glow: { x: 0, y: 0, blur: 32, color: '#2f4fe0' },
+};
 import { curvePreset, flipObjects, type CurveName } from '../model/design';
 import { ScanDialog } from './ScanDialog';
 import { FramePanel, AutoLayoutPanel, ColumnGridPanel, LinkPanel, PinPanel, StylesPanel, TypeStyles, VariantPanel } from './DesignPanels';
@@ -296,6 +303,25 @@ export function Inspector() {
             <input type="checkbox" checked={!!first.shadow} onChange={(e) => commit(ids, () => ({ shadow: e.target.checked || undefined }))} />
             Drop shadow
           </label>
+          {first.shadow && (() => {
+            const fall = first.shadowStyle ?? { x: 0, y: 8, blur: 24, color: '#10121e38' };
+            const set = (p: Partial<typeof fall>) => commit(ids, () => ({ shadowStyle: { ...fall, ...p } }));
+            return (
+              <>
+                <label className="field"><span>Look</span>
+                  <select aria-label="Shadow look" value="" onChange={(e) => commit(ids, () => ({ shadowStyle: SHADOWS[e.target.value] }))}>
+                    <option value="" disabled>Choose a style</option>{Object.keys(SHADOWS).map((k) => <option key={k} value={k}>{k}</option>)}
+                  </select>
+                </label>
+                <div className="grid-2">
+                  <NumberField label="Across" min={-200} max={200} value={fall.x} onChange={(x) => set({ x })} />
+                  <NumberField label="Down" min={-200} max={200} value={fall.y} onChange={(y) => set({ y })} />
+                  <NumberField label="Softness" min={0} max={200} value={fall.blur} onChange={(blur) => set({ blur })} />
+                </div>
+                <ColorRow label="Shadow colour" value={fall.color} allowNone={false} onChange={(color) => color && set({ color })} />
+              </>
+            );
+          })()}
         </section>
       )}
       {hasPaint && !linear && !all(['text']) && !all(['image']) && <ShapeExtras key={ids.join()} sel={sel} />}
@@ -401,6 +427,7 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   const [tolerance, setTolerance] = useState(12);
   const [busy, setBusy] = useState(false);
   const [retouch, setRetouch] = useState(false);
+  const [sizing, setSizing] = useState(false);
   const [tuning, setTuning] = useState(false);
   const [flat, setFlat] = useState<Blob>();
   const closeTuning = useCallback(() => setTuning(false), []);
@@ -408,6 +435,8 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
     <section>
       <h3>Image</h3>
       <button type="button" className="btn" onClick={() => setRetouch(true)}>Retouch and select</button>
+      <button type="button" className="btn" onClick={() => setSizing(true)}>Turn, straighten and resize</button>
+      {sizing && <SizeDialog id={o.id} onClose={() => setSizing(false)} />}
       <button type="button" className="btn" onClick={() => setTuning(true)}>Light, colour and detail</button>
       <button type="button" className="btn" onClick={() => void db.assets.get(o.assetId!).then((row) => (row ? setFlat(row.blob) : fail(new Error('The picture file is missing.'))))}>Straighten perspective</button>
       {flat && <ScanDialog source={flat} onClose={() => setFlat(undefined)} onDone={(picture) => replacePicture(o.id, picture)} />}
@@ -444,6 +473,17 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
         </label>
       ))}
       <h3>Crop</h3>
+      <label className="field"><span>Shape</span>
+        <select aria-label="Crop shape" value="" onChange={(e) => {
+          const meta = useEditor.getState().doc.assets[o.assetId!];
+          if (!meta?.width || !meta.height) return;
+          const ratio = e.target.value === 'original' ? meta.width / meta.height : Number(e.target.value);
+          commit(ids, (x) => setCrop(x, ratioCrop(meta.width!, meta.height!, ratio)));
+        }}>
+          <option value="" disabled>Choose</option><option value="original">As taken</option><option value="1">Square</option>
+          <option value={4 / 3}>4 : 3</option><option value={3 / 4}>3 : 4</option><option value={16 / 9}>16 : 9</option><option value={9 / 16}>9 : 16</option>
+        </select>
+      </label>
       <div className="grid-2">
         {([['Left', 'x'], ['Top', 'y'], ['Right', 'w'], ['Bottom', 'h']] as const).map(([name, side]) => {
           const c = o.crop ?? { x: 0, y: 0, w: 1, h: 1 };

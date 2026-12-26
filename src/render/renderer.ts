@@ -447,9 +447,11 @@ export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, e
     ctx.translate(-c.x, -c.y);
   }
   if (o.shadow) {
-    ctx.shadowColor = 'rgba(16,18,30,.22)';
-    ctx.shadowBlur = 24 * ctx.getTransform().a;
-    ctx.shadowOffsetY = 8 * ctx.getTransform().a;
+    const fall = o.shadowStyle ?? { x: 0, y: 8, blur: 24, color: 'rgba(16,18,30,.22)' }, k = ctx.getTransform().a;
+    ctx.shadowColor = fall.color;
+    ctx.shadowBlur = fall.blur * k;
+    ctx.shadowOffsetX = fall.x * k;
+    ctx.shadowOffsetY = fall.y * k;
   }
   if (env.outline) {
     ctx.strokeStyle = '#6b7085';

@@ -24,3 +24,13 @@ export function coverCrop(imageW: number, imageH: number, boxW: number, boxH: nu
   const w = picture > box ? box / picture : 1, h = picture > box ? 1 : picture / box;
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 }
+
+/** A centred crop of the given width-to-height shape. */
+export const ratioCrop = (imageW: number, imageH: number, ratio: number) => coverCrop(imageW, imageH, ratio, 1);
+
+/** The biggest upright rectangle of the same shape that fits inside the picture after turning it. */
+export function innerCrop(width: number, height: number, degrees: number) {
+  const a = (Math.abs(degrees) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const k = Math.min(width / (width * cos + height * sin), height / (width * sin + height * cos));
+  return { width: Math.round(width * k), height: Math.round(height * k) };
+}

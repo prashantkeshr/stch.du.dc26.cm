@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYEJRAAAHyAC/2TFsFwAAAAASUVORK5CYII=', 'base64');
+const errors: string[] = [];
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Infinite canvas/ }).click();
+  await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+const command = async (page: Page, name: string) => {
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog.palette input').fill(name);
+  await page.keyboard.press('Enter');
+};
+/** A pointer event of a chosen kind, which the mouse helpers cannot make. */
+const pointer = (page: Page, type: string, x: number, y: number, extra: Record<string, unknown>) =>
+  page.getByLabel('Drawing canvas').evaluate((el, a) => {
+    const host = el.closest('#canvas') ?? el;
+    const r = host.getBoundingClientRect();
+    // Made-up pointers cannot be captured.
+    for (let n: Element | null = el; n; n = n.parentElement) n.setPointerCapture = () => {};
+    el.dispatchEvent(new PointerEvent(a.type, { bubbles: true, cancelable: true, clientX: r.x + a.x, clientY: r.y + a.y, isPrimary: true, ...a.extra }));
+  }, { type, x, y, extra });
+const layers = (page: Page) => page.locator('.layer');
+
+test('the eraser end of a pen erases and two fingers tapping undo', async ({ page }) => {
+  await page.keyboard.press('p');
+  const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.move(box.x + 200, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 320, box.y + 200, { steps: 8 });
+  await page.mouse.up();
+  await expect(layers(page)).toHaveCount(1);
+  const pen = { pointerType: 'pen', pointerId: 9, button: 5, buttons: 32, pressure: 0.6 };
+  await pointer(page, 'pointerdown', 260, 180, pen);
+  await pointer(page, 'pointermove', 260, 200, { ...pen, button: -1 });
+  await pointer(page, 'pointermove', 260, 220, { ...pen, button: -1 });
+  await pointer(page, 'pointerup', 260, 220, { ...pen, buttons: 0 });
+  await expect(layers(page)).toHaveCount(0);
+  for (const id of [21, 22]) await pointer(page, 'pointerdown', 100 + id, 300, { pointerType: 'touch', pointerId: id, button: 0, buttons: 1, isPrimary: id === 21 });
+  for (const id of [21, 22]) await pointer(page, 'pointerup', 100 + id, 300, { pointerType: 'touch', pointerId: id, button: 0 });
+  await expect(layers(page)).toHaveCount(1);
+});
+
+test('pen settings and history are reachable and history goes back', async ({ page }) => {
+  await command(page, 'Pen and touch');
+  await page.getByLabel('Only the pen draws; fingers move the page').check();
+  await expect(page.getByLabel('Pen test patch')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('r');
+  const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.move(box.x + 200, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 300, box.y + 260, { steps: 5 });
+  await page.mouse.up();
+  await page.getByLabel('Drop shadow').check();
+  await page.getByLabel('Shadow look').selectOption('Long');
+  await command(page, 'Undo history');
+  await expect(page.locator('.history li')).toHaveCount(3);
+  await page.locator('.history li button').last().click();
+  await expect(layers(page)).toHaveCount(0);
+});
+
+test('a picture can be turned and resized, cropped to a shape and painted with the new tools', async ({ page }) => {
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await expect(layers(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Turn, straighten and resize' }).click();
+  await page.getByRole('button', { name: 'Turn right' }).click();
+  await page.getByRole('textbox', { name: 'Width in pixels' }).fill('64');
+  await page.getByRole('textbox', { name: 'Width in pixels' }).press('Enter');
+  await expect(page.getByText('Result: 64 × 64 pixels')).toBeVisible();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByLabel('Crop shape').selectOption({ label: '16 : 9' });
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  const stage = async () => (await page.getByLabel('Picture', { exact: true }).boundingBox())!;
+  for (const tool of ['Fill', 'Gradient', 'Bloat', 'Pinch', 'Twirl', 'Paint']) {
+    await page.getByRole('button', { name: tool, exact: true }).click();
+    const b = await stage();
+    await page.mouse.move(b.x + 4, b.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width - 4, b.y + b.height - 4, { steps: 4 });
+    await page.mouse.up();
+  }
+  await page.getByRole('button', { name: 'Select box', exact: true }).click();
+  const b = await stage();
+  await page.mouse.move(b.x + 2, b.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Invert selection' }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

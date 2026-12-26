@@ -1,5 +1,23 @@
 # Dhurta Sketch: what is still missing
 
+## Devices and Photoshop-style tools (2026-12-26, evening)
+
+Built: pen pressure feel, pen eraser end, side button to move, tilt for the pencil, pen-only drawing, two and three finger tap for undo and redo, pen test patch, brush strength and hardness, fill, gradient, bloat, pinch, twirl, add/take away/invert/soft-edge selections, turn, straighten and resize pictures, crop shapes, undo history list, shadow styles.
+
+Still to build (all possible without a server):
+1. Painted layer masks and adjustment layers
+2. Layers inside one picture while retouching
+3. Brush presets, brush tip textures, pattern stamp, history brush
+4. Edge-following (magnetic) lasso and better content-aware fill
+5. Perspective, warp and mesh transforms for pictures and text
+6. PSD import and export
+7. Batch export and recorded actions
+8. Turning the canvas with two fingers, pen hover preview of the brush
+9. Panorama joining, focus stacking, HDR merge
+10. Vector networks, plugins, other languages
+
+Needs a server or AI model, so out of scope: generative fill, subject selection by AI, live collaboration, cloud libraries.
+
 **Update, later on 2026-12-26:** sections 1 to 4 below were then built (local commits, not pushed). Still open:
 vector networks, plugins, live shared libraries, stroke caps beyond round, real spelling and grammar
 suggestions, Web Workers, languages other than English, full rebinding of every shortcut, the canvas as a

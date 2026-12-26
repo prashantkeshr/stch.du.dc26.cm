@@ -547,3 +547,8 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
   :root[data-size='large'] .editor { grid-template-columns: 86px minmax(0, 1fr); }
   :root[data-size='larger'] .editor { grid-template-columns: 98px minmax(0, 1fr); }
 }
+.pen-test { width: 100%; height: auto; margin: 8px 0; border: 1px dashed var(--line); border-radius: 6px; color: var(--ink); touch-action: none; }
+.history { list-style: none; margin: 0; padding: 0; }
+.history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.size-preview { display: block; max-width: 100%; max-height: 40vh; margin: 0 auto 8px; }
+.retouch-tools input[type=range], .slider input[type=range] { accent-color: var(--ink); }

@@ -280,7 +280,8 @@ export function toSvg(page: Page, opt: SvgOptions): string {
     const turn = o.rotation ? ` transform="rotate(${n(o.rotation)} ${n(c.x)} ${n(c.y)})"` : '';
     let filter = soft;
     if (o.shadow) {
-      defs.push(`<filter id="s-${esc(o.id)}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#10121e" flood-opacity=".22"/></filter>`);
+      const fall = o.shadowStyle ?? { x: 0, y: 8, blur: 24, color: '#10121e38' };
+      defs.push(`<filter id="s-${esc(o.id)}" x="-100%" y="-100%" width="300%" height="300%"><feDropShadow dx="${n(fall.x)}" dy="${n(fall.y)}" stdDeviation="${n(fall.blur / 2)}" flood-color="${esc(fall.color)}"/></filter>`);
       filter = ` filter="url(#s-${esc(o.id)})"`;
     }
     if (o.type === 'frame') {

@@ -82,6 +82,8 @@ export interface Obj {
   /** rect only: top left, top right, bottom right, bottom left */
   corners?: [number, number, number, number];
   shadow?: boolean;
+  /** how the drop shadow falls; the usual soft one when absent */
+  shadowStyle?: { x: number; y: number; blur: number; color: string };
   innerShadow?: boolean;
   /** a second colour over the fill */
   fill2?: string;

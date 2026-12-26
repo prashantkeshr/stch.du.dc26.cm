@@ -3,12 +3,12 @@ import * as cmd from '../store/commands';
 import { textHeight } from '../render/text';
 import type { Obj, Page, TextStyle } from './types';
 
-export type Style = Partial<Pick<Obj, 'fill' | 'stroke' | 'opacity' | 'radius' | 'shadow' | 'gradient'>> & { text?: Omit<TextStyle, 'content'> };
+export type Style = Partial<Pick<Obj, 'fill' | 'stroke' | 'opacity' | 'radius' | 'shadow' | 'shadowStyle' | 'gradient'>> & { text?: Omit<TextStyle, 'content'> };
 
 export function styleOf(o: Obj): Style {
   const { content: _c, ...text } = o.text ?? ({} as TextStyle);
   return {
-    fill: o.fill, stroke: o.stroke, opacity: o.opacity, radius: o.radius, shadow: o.shadow, gradient: o.gradient,
+    fill: o.fill, stroke: o.stroke, opacity: o.opacity, radius: o.radius, shadow: o.shadow, shadowStyle: o.shadowStyle, gradient: o.gradient,
     ...(o.text ? { text } : {}),
   };
 }
@@ -20,7 +20,7 @@ export const pasteStyle = (page: Page, ids: string[], style: Style): Page =>
     const change: Partial<Obj> = { opacity: style.opacity ?? o.opacity };
     if (style.stroke && (LINES.includes(o.type) || o.type !== 'text')) change.stroke = style.stroke;
     if (!LINES.includes(o.type) && o.type !== 'image' && o.type !== 'group') {
-      Object.assign(change, { fill: style.fill ?? o.fill, gradient: style.gradient, radius: style.radius, shadow: style.shadow });
+      Object.assign(change, { fill: style.fill ?? o.fill, gradient: style.gradient, radius: style.radius, shadow: style.shadow, shadowStyle: style.shadowStyle });
     }
     if (o.text && style.text) {
       const text = { ...style.text, content: o.text.content };

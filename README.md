@@ -168,3 +168,10 @@ Not built: plugins, vector networks, live shared libraries, automatic (AI) backg
 - **Design:** flip, slant, lock proportions, per-corner radius, second fill and line, line inside or outside, inner shadow, angular gradient, justified and vertically placed text, outline, glow, curve presets, word size, reactions, select same, outline view and pixel preview, sums in number boxes.
 
 Limits: an angular gradient exports to SVG as a straight one; justified text stays ragged in browsers without canvas word spacing; slant turns a shape into a path.
+
+## Pen, tablet and picture tools
+
+- **Pen and touch** (main menu): pressure feel, pen-only drawing, tilt, finger-tap undo and redo, test patch. A pen's eraser end erases; its side button moves the page.
+- **Retouch:** fill, gradient, bloat, pinch, twirl, brush strength and hardness, combined, inverted and soft-edged selections.
+- **Pictures:** turn, straighten, resize, crop to a shape.
+- **Also:** undo history list, shadow styles.

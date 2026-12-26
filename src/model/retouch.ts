@@ -25,7 +25,7 @@ function toneShift(img: Pixels, from: Pixels, x: number, y: number, r: number, d
 }
 
 /** One soft round touch of the brush. Returns the rectangle that changed. */
-export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, mask: Mask) {
+export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, mask: Mask, soft = 0.35) {
   const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
   const x1 = Math.min(img.width - 1, Math.ceil(x + r)), y1 = Math.min(img.height - 1, Math.ceil(y + r));
   const dx = 'from' in brush ? Math.round(brush.dx) : 0, dy = 'from' in brush ? Math.round(brush.dy) : 0;
@@ -34,8 +34,8 @@ export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, 
     for (let px = x0; px <= x1; px++) {
       const i = py * img.width + px;
       if (mask && !mask[i]) continue;
-      // Solid in the middle, fading over the outer third.
-      const a = Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * 0.35)));
+      // Solid in the middle, fading over the outer part (a third unless told otherwise).
+      const a = Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * soft)));
       if (!a) continue;
       const k = i * 4, d = img.data;
       if (brush.mode === 'erase') d[k + 3] *= 1 - a;
@@ -197,4 +197,71 @@ export function smudge(img: Pixels, x: number, y: number, r: number, dx: number,
       data[i] = before[i] + (before[(b * w + a) * 4 + c] - before[i]) * k * 0.75;
     }
   });
+}
+
+type Rgb = [number, number, number];
+
+/** Paints the connected area of a similar colour. */
+export function floodFill(img: Pixels, x: number, y: number, color: Rgb, tolerance: number, mask: Mask) {
+  const area = wandMask(img, x, y, tolerance);
+  area.forEach((v, i) => { if (v && (!mask || mask[i])) img.data.set([...color, 255], i * 4); });
+}
+
+/** A straight blend between two colours along the line that was dragged. */
+export function gradientFill(img: Pixels, from: Point, to: Point, a: Rgb, b: Rgb, mask: Mask) {
+  const dx = to.x - from.x, dy = to.y - from.y, long = dx * dx + dy * dy || 1;
+  for (let i = 0; i < img.width * img.height; i++) {
+    if (mask && !mask[i]) continue;
+    const t = Math.max(0, Math.min(1, ((i % img.width - from.x) * dx + (Math.floor(i / img.width) - from.y) * dy) / long));
+    img.data.set([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 255], i * 4);
+  }
+}
+
+export const invertMask = (m: Uint8Array) => m.map((v) => (v ? 0 : 1));
+export const combineMask = (old: Uint8Array, next: Uint8Array, how: 'add' | 'subtract') =>
+  old.map((v, i) => (how === 'add' ? v || next[i] : v && !next[i] ? 1 : 0));
+
+/** How strongly each pixel belongs to the selection, with its edge softened over `r` pixels. */
+export function featherMask(mask: Uint8Array, width: number, height: number, r: number): Float32Array {
+  let from = Float32Array.from(mask);
+  if (r < 1) return from;
+  for (const [step, along, lines, length] of [[1, width, height, width], [width, 1, width, height]]) {
+    const out = new Float32Array(from.length);
+    for (let line = 0; line < lines; line++) {
+      const at = (n: number) => from[line * along + Math.max(0, Math.min(length - 1, n)) * step];
+      let sum = 0;
+      for (let n = -r; n <= r; n++) sum += at(n);
+      for (let n = 0; n < length; n++) {
+        out[line * along + n * step] = sum / (2 * r + 1);
+        sum += at(n + r + 1) - at(n - r);
+      }
+    }
+    from = out;
+  }
+  return from;
+}
+
+/** Liquify inside a round brush: swell, squeeze or swirl. */
+export function warp(img: Pixels, x: number, y: number, r: number, mode: 'bloat' | 'pinch' | 'twirl') {
+  const { width, height, data } = img;
+  const src = data.slice();
+  const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
+  const x1 = Math.min(width - 1, Math.ceil(x + r)), y1 = Math.min(height - 1, Math.ceil(y + r));
+  for (let py = y0; py <= y1; py++)
+    for (let px = x0; px <= x1; px++) {
+      const dx = px - x, dy = py - y, far = Math.hypot(dx, dy) / r;
+      if (far >= 1) continue;
+      const k = (1 - far) ** 2;
+      // Where this pixel's colour comes from.
+      const turn = mode === 'twirl' ? k * 1.2 : 0, grow = mode === 'bloat' ? 1 - k * 0.45 : mode === 'pinch' ? 1 + k * 0.6 : 1;
+      const sx = Math.max(0, Math.min(width - 1, x + (dx * Math.cos(turn) - dy * Math.sin(turn)) * grow));
+      const sy = Math.max(0, Math.min(height - 1, y + (dx * Math.sin(turn) + dy * Math.cos(turn)) * grow));
+      const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+      const right = Math.min(width - 1, ix + 1), below = Math.min(height - 1, iy + 1);
+      for (let c = 0; c < 4; c++) {
+        const at = (qx: number, qy: number) => src[(qy * width + qx) * 4 + c];
+        data[(py * width + px) * 4 + c] = (at(ix, iy) * (1 - fx) + at(right, iy) * fx) * (1 - fy) + (at(ix, below) * (1 - fx) + at(right, below) * fx) * fy;
+      }
+    }
+  return { x: x0, y: y0, width: Math.max(0, x1 - x0 + 1), height: Math.max(0, y1 - y0 + 1) };
 }
