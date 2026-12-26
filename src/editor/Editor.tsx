@@ -14,6 +14,8 @@ import { HelpDialog } from './HelpDialog';
 import { ToolHint } from './ToolHint';
 import { flipObjects, sameAs } from '../model/design';
 import { PenDialog } from './PenDialog';
+import { ActionsDialog } from './ActionsDialog';
+import { batchExport, combinePictures, exportPsd, importPsd } from './studioActions';
 import { StepsDialog } from './StepsDialog';
 import { MakeDialog } from './MakeDialog';
 import { FindDialog } from './FindDialog';
@@ -205,6 +207,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [help, setHelp] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [penSetup, setPenSetup] = useState(false);
+  const [showActions, setShowActions] = useState(false);
+  const psdInput = useRef<HTMLInputElement>(null);
   const [showSteps, setShowSteps] = useState(false);
   const [extra, setExtra] = useState<'make' | 'find' | 'motion' | null>(null);
   const shapePick = useRef<HTMLInputElement>(null);
@@ -531,6 +535,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Help', 'Keyboard shortcuts', () => setDialog('keys'), '?');
     add('Help', 'Show tips', () => setTips(true), undefined, 'tour onboarding guide');
     add('Help', 'Search help', () => setHelp(true), undefined, 'how do i guide');
+    add('File', 'Import a PSD', () => psdInput.current?.click(), undefined, 'photoshop layers');
+    add('File', 'Export page as PSD', () => void exportPsd().catch(fail), undefined, 'photoshop');
+    add('File', 'Export each as PNG', () => void batchExport().catch(fail), undefined, 'batch zip frames');
+    add('Edit', 'Actions', () => setShowActions(true), undefined, 'record macro repeat');
     add('View', 'Pen and touch', () => setPenSetup(true), undefined, 'stylus tablet writing pad pressure eraser fingers');
     add('View', 'Undo history', () => setShowSteps(true), undefined, 'undo steps go back');
     add('View', 'Customise', () => setCustomising(true), undefined, 'accent colour toolbar layout keys settings');
@@ -695,6 +703,13 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
           <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
           <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
+          <Item icon={FileDown} label="Import a PSD" onClick={() => psdInput.current?.click()} />
+          <Item icon={FileDown} label="Export page as PSD" onClick={() => void exportPsd().catch(fail)} />
+          <Item icon={FileDown} label="Export each as PNG (.zip)" onClick={() => void batchExport().catch(fail)} />
+          <Item icon={Shapes} label="Join pictures as panorama" onClick={() => void combinePictures('panorama').catch(fail)} />
+          <Item icon={Shapes} label="Focus stack pictures" onClick={() => void combinePictures('focus').catch(fail)} />
+          <Item icon={Shapes} label="Merge exposures (HDR)" onClick={() => void combinePictures('hdr').catch(fail)} />
+          <Item icon={History} label="Actions" onClick={() => setShowActions(true)} />
           <Item icon={SlidersHorizontal} label="Customise" onClick={() => setCustomising(true)} />
           <Item icon={PenTool} label="Pen and touch" onClick={() => setPenSetup(true)} />
           <Item icon={History} label="Undo history" onClick={() => setShowSteps(true)} />
@@ -742,6 +757,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {icons && <Suspense fallback={null}><IconDialog onClose={() => setIcons(false)} /></Suspense>}
       {studio === 'chart' && <ChartDialog onClose={() => setStudio(null)} />}
       {studio === 'brand' && <BrandDialog onClose={() => setStudio(null)} onLogo={(file) => insertImage(file, 'Logo', viewCenter())} />}
+      <input ref={psdInput} type="file" accept=".psd" hidden aria-label="PSD file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importPsd(f).catch(fail); }} />
+      {showActions && <ActionsDialog onClose={() => setShowActions(false)} />}
       {penSetup && <PenDialog onClose={() => setPenSetup(false)} />}
       {showSteps && <StepsDialog onClose={() => setShowSteps(false)} />}
       {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={TOOLS.flat().map(([t, , label]) => [t, label])} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}

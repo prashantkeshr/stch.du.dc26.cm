@@ -1,5 +1,6 @@
 import { Retouch } from './Retouch';
 import { SizeDialog } from './SizeDialog';
+import { WarpDialog } from './WarpDialog';
 import { SYMMETRIES, type Symmetry } from '../model/symmetry';
 import { viewCenter } from './Canvas';
 import { insertSvgShapes } from '../store/editor';
@@ -428,6 +429,7 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
   const [busy, setBusy] = useState(false);
   const [retouch, setRetouch] = useState(false);
   const [sizing, setSizing] = useState(false);
+  const [warping, setWarping] = useState(false);
   const [tuning, setTuning] = useState(false);
   const [flat, setFlat] = useState<Blob>();
   const closeTuning = useCallback(() => setTuning(false), []);
@@ -437,6 +439,8 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
       <button type="button" className="btn" onClick={() => setRetouch(true)}>Retouch and select</button>
       <button type="button" className="btn" onClick={() => setSizing(true)}>Turn, straighten and resize</button>
       {sizing && <SizeDialog id={o.id} onClose={() => setSizing(false)} />}
+      <button type="button" className="btn" onClick={() => setWarping(true)}>Warp and perspective</button>
+      {warping && <WarpDialog id={o.id} onClose={() => setWarping(false)} />}
       <button type="button" className="btn" onClick={() => setTuning(true)}>Light, colour and detail</button>
       <button type="button" className="btn" onClick={() => void db.assets.get(o.assetId!).then((row) => (row ? setFlat(row.blob) : fail(new Error('The picture file is missing.'))))}>Straighten perspective</button>
       {flat && <ScanDialog source={flat} onClose={() => setFlat(undefined)} onDone={(picture) => replacePicture(o.id, picture)} />}

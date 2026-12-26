@@ -140,3 +140,32 @@ test('picture layers with a mask and an adjustment are kept with the picture', a
   await page.getByRole('button', { name: 'Retouch and select' }).click();
   await expect(page.locator('.retouch-layers li')).toHaveCount(3);
 });
+
+test('warp, combine, PSD out and in, batch export and actions', async ({ page }) => {
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: await picture(page, 20) });
+  await expect(layers(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Warp and perspective' }).click();
+  await page.getByRole('button', { name: 'Point 1', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: await picture(page, 140) });
+  await expect(layers(page)).toHaveCount(2);
+  await page.getByLabel('Drawing canvas').focus();
+  await page.keyboard.press('Control+a');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('menuitem', { name: 'Merge exposures (HDR)' }).click();
+  await expect(layers(page)).toHaveCount(3);
+  const [psd] = await Promise.all([page.waitForEvent('download'), command(page, 'Export page as PSD')]);
+  const file = await psd.path();
+  await page.getByLabel('PSD file').setInputFiles({ name: 'x.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: await (await import('node:fs/promises')).readFile(file) });
+  await expect(layers(page)).toHaveCount(6);
+  const [zip] = await Promise.all([page.waitForEvent('download'), command(page, 'Export each as PNG')]);
+  expect(zip.suggestedFilename()).toMatch(/\.zip$/);
+  await command(page, 'Actions');
+  await page.getByRole('button', { name: 'Record from the selected object' }).click();
+  await page.keyboard.press('ArrowRight');
+  await command(page, 'Actions');
+  await page.getByRole('button', { name: 'Stop and save' }).click();
+  await page.getByRole('button', { name: 'Run Action 1' }).click();
+});
