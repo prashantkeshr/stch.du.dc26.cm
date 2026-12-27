@@ -66,6 +66,7 @@ import {
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
 import { applyDraft, dropDraft, readDraft } from '../model/draft';
 import { ShareDialog } from './ShareDialog';
+import { ReferenceWindow } from './ReferenceWindow';
 import { BoardCheck } from './BoardCheck';
 import { BrandDialog, ChartDialog } from './StudioDialogs';
 // Loaded when first opened: it carries the whole icon set.
@@ -213,6 +214,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const psdInput = useRef<HTMLInputElement>(null);
   const [showSteps, setShowSteps] = useState(false);
   const [extra, setExtra] = useState<'make' | 'find' | 'motion' | null>(null);
+  const [reference, setReference] = useState(false);
   const shapePick = useRef<HTMLInputElement>(null);
   const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
   useEffect(() => applyAccent(ui.accent), [ui.accent]);
@@ -509,6 +511,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Trace picture into shapes', () => void traceSelected(), '', 'vectorise outline image');
     add('Insert', 'Insert and make', () => setExtra('make'), '', 'qr barcode equation maths calendar gantt mockup arc compass offset outline measure footer page number master');
     add('Tools', 'Find and replace', () => setExtra('find'), `${mod}H`, 'search text');
+    add('View', 'Reference picture', () => setReference(true), '', 'trace float window');
     add('View', 'Replay, video and recording', () => setExtra('motion'), '', 'animation timeline export webm screen voice record');
     add('Insert', 'Voice typing', () => voiceType(viewCenter()), '', 'dictate speech microphone');
     add('Tools', 'Read aloud', readAloud, '', 'speak text to speech');
@@ -737,6 +740,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Spline} label="Trace picture into shapes" onClick={() => void traceSelected()} />
           <Item icon={Blocks} label="Insert and make" onClick={() => setExtra('make')} />
           <Item icon={Replace} label="Find and replace" keys={`${mod}H`} onClick={() => setExtra('find')} />
+          <Item icon={Images} label="Reference picture" onClick={() => setReference(true)} />
           <Item icon={Clapperboard} label="Replay, video and recording" onClick={() => setExtra('motion')} />
           <Item icon={Mic} label="Voice typing" onClick={() => voiceType(viewCenter())} />
           <Item icon={Volume2} label="Read aloud" onClick={readAloud} />
@@ -782,6 +786,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {extra === 'make' && <MakeDialog onClose={() => setExtra(null)} />}
       {extra === 'find' && <FindDialog onClose={() => setExtra(null)} />}
       {extra === 'motion' && <MotionDialog onClose={() => setExtra(null)} />}
+      {reference && <ReferenceWindow onClose={() => setReference(false)} />}
       <input ref={shapePick} type="file" hidden accept=".json,application/json" aria-label="Shape library file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importShapes(f); }} />
       {scanning && <ScanDialog onClose={() => setScanning(false)} onDone={(picture) => insertImage(picture, 'Scan', viewCenter())} />}
       {checking && <BoardCheck onClose={() => setChecking(false)} />}

@@ -59,7 +59,10 @@ export function adoptInside(page: Page, frameId: string): Page {
 }
 
 export function move(page: Page, ids: string[], dx: number, dy: number): Page {
-  return patch(page, withDescendants(page, ids).map((o) => o.id), (o) => shifted(o, dx, dy));
+  const moving = new Set(withDescendants(page, ids).map((o) => o.id));
+  // What is painted inside something travels with it.
+  for (const o of Object.values(page.objects)) if (o.clipTo && moving.has(o.clipTo)) moving.add(o.id);
+  return patch(page, [...moving], (o) => shifted(o, dx, dy));
 }
 
 /** New position, including a connector's loose ends. */
@@ -110,6 +113,7 @@ export function cloneObjects(objs: Obj[], roots: string[], dx = 0, dy = 0): { ob
     objects: objs.map((o) => ({
       ...o,
       ...(o.conn ? { conn: { ...o.conn, a: end(o.conn.a), b: end(o.conn.b) } } : {}),
+      ...(o.clipTo ? { clipTo: ids.get(o.clipTo) ?? o.clipTo } : {}),
       id: ids.get(o.id)!,
       parentId: o.parentId && ids.has(o.parentId) ? ids.get(o.parentId)! : null,
       children: o.children?.filter((c) => ids.has(c)).map((c) => ids.get(c)!),

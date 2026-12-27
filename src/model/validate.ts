@@ -119,6 +119,7 @@ function cleanObj(raw: Raw, id: string): Obj {
     })).filter((c) => c.pts.length);
     if (cuts.length) o.cuts = cuts;
   }
+  if (typeof raw.clipTo === 'string') o.clipTo = str(raw.clipTo, '', 80);
   if (raw.shadow === true) o.shadow = true;
   if (isObj(raw.shadowStyle))
     o.shadowStyle = { x: num(raw.shadowStyle.x, 0, -500, 500), y: num(raw.shadowStyle.y, 8, -500, 500), blur: num(raw.shadowStyle.blur, 24, 0, 500), color: safeColor(raw.shadowStyle.color, '#10121e38') ?? '#10121e38' };

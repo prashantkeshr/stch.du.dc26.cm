@@ -1,4 +1,5 @@
 import { cutPath, cutRadius } from '../model/cuts';
+import { clipBase } from '../model/sketch';
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
 import { nibPath, type Nib } from '../model/nib';
@@ -302,7 +303,14 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       return `<g${alpha}><g${turn}${filter}>${shape(o)}</g><g clip-path="url(#f-${esc(o.id)})">${(o.children ?? []).map(node).join('')}</g></g>`;
     }
     const drawn = holed(o, `<g${alpha}${turn}${filter}>${shape(o)}${label(o)}</g>`);
-    return o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${drawn}</a>` : drawn;
+    const base = clipBase(page, o);
+    let shown = drawn;
+    if (base && !base.clipTo) {
+      const at = `x="${n(base.x - 4000)}" y="${n(base.y - 4000)}" width="${n(base.width + 8000)}" height="${n(base.height + 8000)}"`;
+      defs.push(`<mask id="k-${esc(o.id)}" maskUnits="userSpaceOnUse" ${at} style="mask-type:alpha">${node(base.id)}</mask>`);
+      shown = `<g mask="url(#k-${esc(o.id)})">${drawn}</g>`;
+    }
+    return o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${shown}</a>` : shown;
   };
 
   const { box } = opt;

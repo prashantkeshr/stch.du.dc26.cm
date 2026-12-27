@@ -1,4 +1,5 @@
 // The active tool's settings sit on the canvas, so brushes and erasers are reachable on any screen.
+import { viewCenter } from './Canvas';
 import { Eraser, Trash2 } from 'lucide-react';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
@@ -24,6 +25,13 @@ export function ToolOptions() {
   const setPrefs = useEditor((s) => s.setPrefs);
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter') return null;
   const opacity = pen.opacity ?? 1;
+
+  /** Starting places for the vanishing points, around what is on screen now. They can be dragged. */
+  const vanishing = (count: number) => {
+    const c = viewCenter(), { size, view } = useEditor.getState(), w = size.width / view.zoom, h = size.height / view.zoom;
+    const at = [[[0, -0.15]], [[-0.45, -0.15], [0.45, -0.15]], [[-0.45, -0.2], [0.45, -0.2], [0, 0.45]]][count - 1];
+    return at?.map(([x, y]) => ({ x: c.x + x * w, y: c.y + y * h }));
+  };
 
   const clear = () => {
     const s = useEditor.getState();
@@ -74,6 +82,16 @@ export function ToolOptions() {
             </div>
           )}
           <Range label="Thickness" min={1} max={32} value={pen.width} onChange={(width) => setPen({ width })} />
+          <button type="button" className="btn" aria-pressed={!!prefs.lockShape} title="Strokes stay inside the shape they start on" onClick={() => setPrefs({ lockShape: !prefs.lockShape })}>Stay inside shape</button>
+          <button type="button" className="btn" aria-pressed={!!prefs.seamless} title="Inside a frame, what runs off one side comes back on the other" onClick={() => setPrefs({ seamless: !prefs.seamless })}>Repeating tile</button>
+          <label className="field"><span>Perspective</span>
+            <select value={prefs.vps?.length ?? 0} onChange={(e) => setPrefs({ vps: vanishing(Number(e.target.value)) })}>
+              <option value={0}>Off</option>
+              <option value={1}>1 point</option>
+              <option value={2}>2 points</option>
+              <option value={3}>3 points</option>
+            </select>
+          </label>
           {tool === 'pencil' && <Range label="Strength" min={0.1} max={1} step={0.05} value={opacity} show={`${Math.round(opacity * 100)}%`} onChange={(v) => setPen({ opacity: v })} />}
         </>
       )}

@@ -1,3 +1,4 @@
+import { clipToBelow } from '../model/sketch';
 import { Retouch } from './Retouch';
 import { SizeDialog } from './SizeDialog';
 import { WarpDialog } from './WarpDialog';
@@ -161,6 +162,7 @@ export function Inspector() {
           <NumberField label="Opacity" suffix="%" min={0} max={100} step={5} value={first.opacity * 100} onChange={(v) => commit(ids, () => ({ opacity: v / 100 }))} />
         </div>
         <label className="check"><input type="checkbox" checked={locked} onChange={(e) => commit(ids, (o) => ({ meta: { ...o.meta, lockRatio: e.target.checked || undefined } }))} />Lock proportions</label>
+        {sel.length === 1 && <label className="check"><input type="checkbox" checked={!!sel[0].clipTo} onChange={() => useEditor.getState().commit((p) => clipToBelow(p, sel[0].id))} />Clip to the layer below</label>}
         {sel.some((o) => o.cuts) && <button type="button" className="btn" onClick={() => commit(ids, () => ({ cuts: undefined }))}>Restore erased parts</button>}
         {!all(['image']) && (
           <div className="btn-row">

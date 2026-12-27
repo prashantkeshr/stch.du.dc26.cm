@@ -4,6 +4,7 @@ import { isScribble, scratchedOut } from '../model/ink';
 import { toast } from '../ui/controls';
 import { mirrors } from '../model/symmetry';
 import { eraseStroke } from '../model/erase';
+import { snapPerspective, wrapCopies } from '../model/sketch';
 import { cutArea, addCut } from '../model/cuts';
 import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
@@ -400,6 +401,7 @@ function createDrag(tool: Tool, start: Ptr): Drag {
       const sn = snapBox(page, { ...end, width: 0, height: 0 }, new Set(), s().view.zoom);
       end = { x: end.x + sn.dx, y: end.y + sn.dy };
       overlay.guides = sn.guides;
+      if (linear && s().prefs.vps?.length) end = snapPerspective(origin, p.world, s().prefs.vps!);
       made = build(end, p.shift, p.alt);
       s().preview(() => cmd.addObj(page, made!));
     },
@@ -426,11 +428,16 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   const { pen, view } = s();
   const marker = tool === 'highlighter';
   const brush = marker ? 'pen' : pen.brush;
+  // With "stay inside" on, the shape the stroke starts on holds the whole of it.
+  const hit = s().prefs.lockShape ? hitTest(page, start.world, 0) : null;
+  const under = hit && page.objects[hit].type !== 'frame' && page.objects[hit].type !== 'group' ? page.objects[hit] : null;
+  const vps = s().prefs.vps;
   const base = createObj('path', {
     name: marker ? 'Highlight' : 'Stroke',
     brush: brush === 'pen' ? undefined : brush,
     opacity: (brush === 'marker' ? 0.75 : 1) * (marker ? 1 : pen.opacity ?? 1),
-    parentId: frameAt(page, start.world),
+    parentId: under ? under.parentId : frameAt(page, start.world),
+    clipTo: under ? under.clipTo ?? under.id : undefined,
     stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
     highlight: marker || undefined,
     ...(!marker && pen.nib ? { meta: { nib: pen.nib } } : {}),
@@ -467,21 +474,28 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
         pressure = (pts[pts.length - 1][2] * 2 + Math.max(0.15, Math.min(0.85, 0.85 - speed / 40))) / 3;
       }
       const put = onRuler(last);
-      pts.push([put.x, put.y, pressure]);
+      // Perspective drawing is by straight strokes, aimed at a vanishing point.
+      if (vps?.length) { const to = snapPerspective(origin, p.world, vps); pts.splice(1, pts.length, [to.x, to.y, pressure]); }
+      else pts.push([put.x, put.y, pressure]);
       show(pts);
     },
     up: (p) => {
-      const end = onRuler(p.world);
+      const end = vps?.length ? snapPerspective(origin, p.world, vps) : onRuler(p.world);
       pts.push([end.x, end.y, pts[pts.length - 1][2]]);
       // Variable-width brushes need their samples; uniform ones can be thinned.
       show(brush === 'brush' || brush === 'calligraphy' ? pts : simplify(pts, 0.4 / view.zoom));
+      if (s().prefs.seamless) {
+        const now = s().page(), stroke = now.objects[base.id], tile = stroke?.parentId ? now.objects[stroke.parentId] : null;
+        if (tile) s().preview(() => wrapCopies(stroke, tile).reduce((next, copy) => cmd.addObj(next, copy), now));
+        else toast('Draw inside a frame to make a repeating tile.');
+      }
       s().end();
       if (!marker && s().prefs.scribbleErase && isScribble(pts.map(([x, y]) => ({ x, y })))) {
         const gone = scratchedOut(s().page(), pts.map(([x, y]) => ({ x, y })), [base.id, ...twins]);
         // A scribble over nothing is just a drawing.
         if (gone.length) return s().commit((p) => cmd.remove(p, [...gone, base.id, ...twins]));
       }
-      if (marker || pen.assist === 'off' || mode !== 'off') return;
+      if (marker || pen.assist === 'off' || mode !== 'off' || vps?.length || s().prefs.seamless) return;
       const found = recognizeStroke(base.id);
       if (!found) return;
       // Auto converts as a second step, so one Undo returns the hand-drawn stroke.
@@ -639,6 +653,9 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
     if (p.screen.y <= RULER && p.screen.x > RULER) return guideDrag('y', -1);
     if (p.screen.x <= RULER && p.screen.y > RULER) return guideDrag('x', -1);
   }
+  const vps = s().prefs.vps;
+  const grabbed = vps?.findIndex((v) => Math.hypot(v.x - p.world.x, v.y - p.world.y) * s().view.zoom < 12) ?? -1;
+  if (grabbed >= 0) return { move: (q) => s().setPrefs({ vps: s().prefs.vps!.map((v, i) => (i === grabbed ? { x: q.world.x, y: q.world.y } : v)) }), up: () => {} };
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
   if (tool === 'eraser') return eraseDrag(p);
   if (tool === 'cutter') return cutDrag(p);

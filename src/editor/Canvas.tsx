@@ -319,6 +319,27 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     ctx.fillRect(a.x, a.y, overlay.marquee.width * k, overlay.marquee.height * k);
     ctx.strokeRect(a.x, a.y, overlay.marquee.width * k, overlay.marquee.height * k);
   }
+  const vps = useEditor.getState().prefs.vps;
+  if (vps?.length) {
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(192,22,74,.28)';
+    const reach = 4000;
+    for (const v of vps) {
+      const p = sc(v);
+      ctx.beginPath();
+      for (let a = 0; a < 24; a++) {
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.cos((a * Math.PI) / 12) * reach, p.y + Math.sin((a * Math.PI) / 12) * reach);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#c0164a';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   if (overlay.lasso.length > 1) {
     ctx.setLineDash([4, 4]);
     poly(overlay.lasso);

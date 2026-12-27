@@ -88,6 +88,8 @@ export interface Obj {
   layers?: { flat: string; list: SavedLayer[] };
   /** parts rubbed or cut away */
   cuts?: Cut[];
+  /** id of the object this one is painted inside */
+  clipTo?: string;
   shadow?: boolean;
   /** how the drop shadow falls; the usual soft one when absent */
   shadowStyle?: { x: number; y: number; blur: number; color: string };
