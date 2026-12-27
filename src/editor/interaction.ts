@@ -5,6 +5,7 @@ import { toast } from '../ui/controls';
 import { mirrors } from '../model/symmetry';
 import { eraseStroke } from '../model/erase';
 import { snapPerspective, wrapCopies } from '../model/sketch';
+import { snapIso } from '../model/solid';
 import { cutArea, addCut } from '../model/cuts';
 import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
@@ -402,6 +403,7 @@ function createDrag(tool: Tool, start: Ptr): Drag {
       end = { x: end.x + sn.dx, y: end.y + sn.dy };
       overlay.guides = sn.guides;
       if (linear && s().prefs.vps?.length) end = snapPerspective(origin, p.world, s().prefs.vps!);
+      if (linear && s().prefs.iso) end = snapIso(origin, p.world);
       made = build(end, p.shift, p.alt);
       s().preview(() => cmd.addObj(page, made!));
     },
@@ -432,6 +434,8 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   const hit = s().prefs.lockShape ? hitTest(page, start.world, 0) : null;
   const under = hit && page.objects[hit].type !== 'frame' && page.objects[hit].type !== 'group' ? page.objects[hit] : null;
   const vps = s().prefs.vps;
+  // Where a straight stroke must end, when a guide is on.
+  const aim = s().prefs.iso ? snapIso : vps?.length ? (a: Point, b: Point) => snapPerspective(a, b, vps) : null;
   const base = createObj('path', {
     name: marker ? 'Highlight' : 'Stroke',
     brush: brush === 'pen' ? undefined : brush,
@@ -475,12 +479,12 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
       }
       const put = onRuler(last);
       // Perspective drawing is by straight strokes, aimed at a vanishing point.
-      if (vps?.length) { const to = snapPerspective(origin, p.world, vps); pts.splice(1, pts.length, [to.x, to.y, pressure]); }
+      if (aim) { const to = aim(origin, p.world); pts.splice(1, pts.length, [to.x, to.y, pressure]); }
       else pts.push([put.x, put.y, pressure]);
       show(pts);
     },
     up: (p) => {
-      const end = vps?.length ? snapPerspective(origin, p.world, vps) : onRuler(p.world);
+      const end = aim ? aim(origin, p.world) : onRuler(p.world);
       pts.push([end.x, end.y, pts[pts.length - 1][2]]);
       // Variable-width brushes need their samples; uniform ones can be thinned.
       show(brush === 'brush' || brush === 'calligraphy' ? pts : simplify(pts, 0.4 / view.zoom));
@@ -495,7 +499,7 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
         // A scribble over nothing is just a drawing.
         if (gone.length) return s().commit((p) => cmd.remove(p, [...gone, base.id, ...twins]));
       }
-      if (marker || pen.assist === 'off' || mode !== 'off' || vps?.length || s().prefs.seamless) return;
+      if (marker || pen.assist === 'off' || mode !== 'off' || aim || s().prefs.seamless) return;
       const found = recognizeStroke(base.id);
       if (!found) return;
       // Auto converts as a second step, so one Undo returns the hand-drawn stroke.

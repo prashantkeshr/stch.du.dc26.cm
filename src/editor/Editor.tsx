@@ -69,6 +69,7 @@ import { ShareDialog } from './ShareDialog';
 import { ReferenceWindow } from './ReferenceWindow';
 import { CodeDialog } from './CodeDialog';
 import { MapDialog } from './MapDialog';
+import { SolidDialog } from './SolidDialog';
 import { BoardCheck } from './BoardCheck';
 import { BrandDialog, ChartDialog } from './StudioDialogs';
 // Loaded when first opened: it carries the whole icon set.
@@ -515,6 +516,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Find and replace', () => setExtra('find'), `${mod}H`, 'search text');
     add('Create', 'Draw with code', () => setExtra('code'), '', 'python turtle css mermaid graphviz dot plantuml illustration');
     add('Create', 'Maps', () => setExtra('map'), '', 'geojson geography choropleth pin route scale');
+    add('Create', '3D shapes and depth', () => setExtra('solid'), '', 'solid cube box cylinder sphere extrude model obj');
     add('View', 'Reference picture', () => setReference(true), '', 'trace float window');
     add('View', 'Replay, video and recording', () => setExtra('motion'), '', 'animation timeline export webm screen voice record');
     add('Insert', 'Voice typing', () => voiceType(viewCenter()), '', 'dictate speech microphone');
@@ -746,6 +748,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Replace} label="Find and replace" keys={`${mod}H`} onClick={() => setExtra('find')} />
           <Item icon={Blocks} label="Draw with code" onClick={() => setExtra('code')} />
           <Item icon={Table} label="Maps" onClick={() => setExtra('map')} />
+          <Item icon={Blocks} label="3D shapes and depth" onClick={() => setExtra('solid')} />
           <Item icon={Images} label="Reference picture" onClick={() => setReference(true)} />
           <Item icon={Clapperboard} label="Replay, video and recording" onClick={() => setExtra('motion')} />
           <Item icon={Mic} label="Voice typing" onClick={() => voiceType(viewCenter())} />
@@ -793,6 +796,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {extra === 'find' && <FindDialog onClose={() => setExtra(null)} />}
       {extra === 'code' && <CodeDialog onClose={() => setExtra(null)} />}
       {extra === 'map' && <MapDialog onClose={() => setExtra(null)} />}
+      {extra === 'solid' && <SolidDialog onClose={() => setExtra(null)} />}
       {extra === 'motion' && <MotionDialog onClose={() => setExtra(null)} />}
       {reference && <ReferenceWindow onClose={() => setReference(false)} />}
       <input ref={shapePick} type="file" hidden accept=".json,application/json" aria-label="Shape library file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importShapes(f); }} />

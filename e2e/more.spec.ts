@@ -48,3 +48,30 @@ test('a GeoJSON file becomes a map that can be coloured from numbers', async ({ 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/map.png' });
 });
+
+test('solids, depth and isometric lines', async ({ page }) => {
+  await menu(page, '3D shapes and depth');
+  await page.getByLabel('Solid', { exact: true }).selectOption('torus');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('r');
+  const r = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.move(r.x + 200, r.y + 250);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 320, r.y + 350, { steps: 6 });
+  await page.mouse.up();
+  await menu(page, '3D shapes and depth');
+  await page.getByRole('button', { name: 'Add depth' }).click();
+  await expect(page.locator('.layer')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
+  await page.getByLabel('Drawing aids').click();
+  await page.getByLabel('Perspective').selectOption('iso');
+  await page.getByLabel('Drawing aids').click();
+  await page.mouse.move(r.x + 420, r.y + 350);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 520, r.y + 300, { steps: 6 });
+  await page.mouse.up();
+  await page.screenshot({ path: 'test-results/solid.png' });
+});

@@ -626,3 +626,4 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
 .aids.up > div { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
 @media (max-width: 600px), (max-height: 500px) { .aids.up > div { position: fixed; left: 8px; right: 8px; bottom: 60px; width: auto; max-height: 60dvh; overflow: auto; } }
 textarea.code { width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; tab-size: 4; }
+.solid-preview { width: 180px; height: 180px; justify-self: center; margin: 0 auto; display: block; }

@@ -340,6 +340,28 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     }
     ctx.restore();
   }
+  if (useEditor.getState().prefs.iso) {
+    const { width, height } = useEditor.getState().size;
+    const gap = 40 * k, lean = Math.tan(Math.PI / 6), o = sc({ x: 0, y: 0 });
+    if (gap > 6) {
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(192,22,74,.18)';
+      ctx.beginPath();
+      for (let x = o.x % gap; x < width; x += gap) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
+      const step = gap * lean * 2;
+      for (const way of [1, -1]) {
+        const from = o.y - way * lean * -o.x;
+        const reach = lean * width;
+        for (let y = (from % step) - Math.ceil(reach / step) * step; y < height + reach; y += step) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y + way * reach);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   if (overlay.lasso.length > 1) {
     ctx.setLineDash([4, 4]);
     poly(overlay.lasso);
