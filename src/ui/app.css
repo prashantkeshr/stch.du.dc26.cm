@@ -627,3 +627,7 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
 @media (max-width: 600px), (max-height: 500px) { .aids.up > div { position: fixed; left: 8px; right: 8px; bottom: 60px; width: auto; max-height: 60dvh; overflow: auto; } }
 textarea.code { width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; tab-size: 4; }
 .solid-preview { width: 180px; height: 180px; justify-self: center; margin: 0 auto; display: block; }
+.wheel summary { cursor: pointer; font-size: 12px; padding: 4px 0; }
+.wheel-disc { position: relative; width: 140px; height: 140px; margin: 6px auto; border-radius: 50%; touch-action: none; cursor: crosshair;
+  background: radial-gradient(closest-side, #fff, rgba(255,255,255,0)), conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.wheel-disc span { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }

@@ -1,8 +1,9 @@
 // A picture editor with layers: paint, repair, warp and select. The original stays in undo.
 import { useEffect, useRef, useState } from 'react';
+import { parseAbr, shrink, stampFromRgba, type Stamp } from '../model/brushes';
 import { createObj } from '../model/factory';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
-import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp,
+import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp, wetColor,
   type Brush, type Mask, type Pixels, type Tip, type Touch } from '../model/retouch';
 import type { Point } from '../model/types';
 import * as cmd from '../store/commands';
@@ -36,6 +37,29 @@ const PRESETS: Preset[] = [
   { name: 'Grain', size: 32, hardness: 60, opacity: 80, tip: 'grain' },
 ];
 const PRESET_KEY = 'dsketch:brushes';
+const TIP_KEY = 'dsketch:tips';
+interface Named { name: string; stamp: Stamp }
+function savedTips(): Named[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TIP_KEY) ?? '[]') as { name: string; w: number; h: number; a: string }[];
+    return raw.slice(0, 12).map((t) => ({ name: String(t.name), stamp: { width: t.w, height: t.h, alpha: Uint8Array.from(atob(t.a), (c) => c.charCodeAt(0)) } }))
+      .filter((t) => t.stamp.alpha.length === t.stamp.width * t.stamp.height);
+  } catch { return []; }
+}
+/** Tips read from a picture or a Photoshop brush file, made small enough to keep. */
+async function readTips(file: File): Promise<Named[]> {
+  const name = file.name.replace(/\.\w+$/, '').slice(0, 30);
+  if (file.size > 30_000_000) throw new Error('That file is too big for a brush.');
+  if (/\.abr$/i.test(file.name)) return parseAbr(new Uint8Array(await file.arrayBuffer())).map((s, i) => ({ name: `${name} ${i + 1}`, stamp: shrink(s, 128) }));
+  const bitmap = await createImageBitmap(file);
+  const k = Math.min(1, 128 / Math.max(bitmap.width, bitmap.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bitmap.width * k));
+  c.height = Math.max(1, Math.round(bitmap.height * k));
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+  return [{ name, stamp: stampFromRgba(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height) }];
+}
 function savedPresets(): Preset[] {
   try {
     const raw = JSON.parse(localStorage.getItem(PRESET_KEY) ?? '[]');
@@ -56,7 +80,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const undo = useRef<Step[]>([]);
   const mask = useRef<Mask>(null);
   const source = useRef<Point | null>(null);
-  const stroke = useRef<{ brush?: Brush; last: Point; start: Point; path: Point[]; before?: Uint8ClampedArray; full?: Pixels; how?: 'add' | 'subtract' } | null>(null);
+  const stroke = useRef<{ brush?: Brush; last: Point; start: Point; path: Point[]; before?: Uint8ClampedArray; full?: Pixels; how?: 'add' | 'subtract'; carried?: [number, number, number] } | null>(null);
   const [tool, setTool] = useState<Tool>('paint');
   const [color, setColor] = useState('#d9372b');
   const [color2, setColor2] = useState('#ffffff');
@@ -65,6 +89,20 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const [hardness, setHardness] = useState(65);
   const [tip, setTip] = useState<Tip>('round');
   const [presets, setPresets] = useState(savedPresets);
+  const [tips, setTips] = useState(savedTips);
+  const [picture, setPicture] = useState(-1);
+  const [wet, setWet] = useState(0);
+  const [scatter, setScatter] = useState(0);
+  const addTips = async (file: File) => {
+    try {
+      const next = [...tips, ...(await readTips(file))].slice(-12);
+      setTips(next);
+      setPicture(next.length - 1);
+      try {
+        localStorage.setItem(TIP_KEY, JSON.stringify(next.map((t) => ({ name: t.name, w: t.stamp.width, h: t.stamp.height, a: btoa(Array.from(t.stamp.alpha, (v) => String.fromCharCode(v)).join('')) }))));
+      } catch { toast('The new tip works now, but there is no room to keep it for next time.'); }
+    } catch (e) { fail(e); }
+  };
   const [feather, setFeather] = useState(0);
   const [move2, setMove2] = useState(STILL);
   const [mode, setMode] = useState<'new' | 'add' | 'subtract'>('new');
@@ -157,7 +195,13 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const radius = () => (size / 2) * scale();
   const touch = (p: Point) => {
     const s = stroke.current!, buffer = target()!, full = s.full ?? buffer;
-    const r = dab(full, p.x, p.y, radius(), s.brush!, mask.current, Math.max(0.02, 1 - hardness / 100), tip);
+    if (wet && s.brush!.mode === 'paint' && !onMask) {
+      s.carried = wetColor(full, p.x, p.y, radius(), s.carried ?? rgb(color), rgb(color), wet / 100);
+      s.brush = { mode: 'paint', color: s.carried };
+    }
+    // Scatter throws each touch off the line by up to this share of the brush width.
+    const off = () => (Math.random() - 0.5) * (scatter / 100) * radius() * 4;
+    const r = dab(full, p.x + (scatter ? off() : 0), p.y + (scatter ? off() : 0), radius(), s.brush!, mask.current, Math.max(0.02, 1 - hardness / 100), tips[picture]?.stamp ?? tip);
     if (s.full) {
       const k = opacity / 100, to = buffer.data, from = s.before!;
       for (let y = r.y; y < r.y + r.height; y++)
@@ -299,7 +343,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     onClose();
   };
 
-  const usePreset = (p: Preset) => { setSize(p.size); setHardness(p.hardness); setOpacity(p.opacity); setTip(p.tip); };
+  const usePreset = (p: Preset) => { setPicture(-1); setSize(p.size); setHardness(p.hardness); setOpacity(p.opacity); setTip(p.tip); };
   const keepPreset = () => {
     const next = [...presets, { name: `My brush ${presets.length + 1}`, size, hardness, opacity, tip }];
     localStorage.setItem(PRESET_KEY, JSON.stringify(next));
@@ -327,12 +371,16 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
                 <option value="" disabled>Brush preset</option>
                 {[...PRESETS, ...presets].map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
               </select>
-              <select aria-label="Brush tip" value={tip} onChange={(e) => setTip(e.target.value as Tip)}>
+              <select aria-label="Brush tip" value={picture >= 0 ? `p${picture}` : tip} onChange={(e) => { const v = e.target.value; if (v.startsWith('p')) setPicture(Number(v.slice(1))); else { setPicture(-1); setTip(v as Tip); } }}>
                 <option value="round">Round tip</option><option value="square">Square tip</option><option value="spray">Spray tip</option><option value="grain">Grain tip</option>
+                {tips.map((t, i) => <option key={i} value={`p${i}`}>{t.name}</option>)}
               </select>
               {slider('Strength', opacity, 5, 100, setOpacity)}
               {slider('Hardness', hardness, 0, 100, setHardness)}
               <button type="button" className="btn" onClick={keepPreset}>Save brush</button>
+              <label className="btn">Import tip<input type="file" className="sr-only" aria-label="Import brush tip" accept=".abr,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addTips(f); e.target.value = ''; }} /></label>
+              {slider('Scatter', scatter, 0, 100, setScatter)}
+              {tool === 'paint' && slider('Wetness', wet, 0, 100, setWet)}
             </>
           )}
           {!SELECTS.includes(tool) && tool !== 'fill' && tool !== 'gradient' && slider('Brush size', size, 4, 120, setSize)}

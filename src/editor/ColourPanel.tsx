@@ -1,4 +1,5 @@
 // A colour picker with a hex box, sliders, opacity and swatches kept on this device.
+import { ColorWheel } from '../ui/ColorWheel';
 import { useState } from 'react';
 import { hexToHsla, hslaToHex, parseHex } from '../model/colour';
 
@@ -23,6 +24,7 @@ export function ColourPanel({ label, value, onChange }: { label: string; value: 
   };
   return (
     <div className="colour-panel" role="group" aria-label={`${label} picker`}>
+      <ColorWheel value={value ?? '#c0164a'} onPick={take} />
       <label className="field"><span>Hex</span>
         <input type="text" aria-label={`${label} hex`} value={text} spellCheck={false}
           onChange={(e) => { setText(e.target.value); const hex = parseHex(e.target.value); if (hex) setDraft(hexToHsla(hex)); }}

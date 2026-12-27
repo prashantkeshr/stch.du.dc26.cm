@@ -1,4 +1,5 @@
 // Pixel work on a picture: paint, erase, clone, heal, and selections that limit all of them.
+import type { Stamp } from './brushes';
 import type { Point } from './types';
 
 export interface Pixels { data: Uint8ClampedArray; width: number; height: number }
@@ -25,7 +26,7 @@ function toneShift(img: Pixels, from: Pixels, x: number, y: number, r: number, d
 }
 
 /** One soft round touch of the brush. Returns the rectangle that changed. */
-export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, mask: Mask, soft = 0.35, tip: Tip = 'round') {
+export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, mask: Mask, soft = 0.35, tip: Tip | Stamp = 'round') {
   const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
   const x1 = Math.min(img.width - 1, Math.ceil(x + r)), y1 = Math.min(img.height - 1, Math.ceil(y + r));
   const dx = 'from' in brush ? Math.round(brush.dx) : 0, dy = 'from' in brush ? Math.round(brush.dy) : 0;
@@ -37,6 +38,12 @@ export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, 
       // Solid in the middle, fading over the outer part (a third unless told otherwise).
       const far = tip === 'square' ? Math.max(Math.abs(px - x), Math.abs(py - y)) : Math.hypot(px - x, py - y);
       let a = Math.min(1, Math.max(0, (r - far) / Math.max(1, r * soft)));
+      if (typeof tip === 'object') {
+        // The picture, fitted to the brush size.
+        const k = Math.max(tip.width, tip.height) / (2 * r);
+        const u = Math.floor((px + 0.5 - x) * k + tip.width / 2), v = Math.floor((py + 0.5 - y) * k + tip.height / 2);
+        a = u < 0 || v < 0 || u >= tip.width || v >= tip.height ? 0 : tip.alpha[v * tip.width + u] / 255;
+      }
       // Spray leaves separate dots; grain leaves paper showing through.
       if (tip === 'spray') a = noise(px, py, Math.round(x + y)) > 0.82 ? a : 0;
       else if (tip === 'grain') a *= 0.35 + 0.65 * noise(px, py, 0);
@@ -54,6 +61,25 @@ export function dab(img: Pixels, x: number, y: number, r: number, brush: Brush, 
       }
     }
   return { x: x0, y: y0, width: Math.max(0, x1 - x0 + 1), height: Math.max(0, y1 - y0 + 1) };
+}
+
+/** Wet paint: the colour on the brush takes up what it passes over, and recovers a little of its own. */
+export function wetColor(img: Pixels, x: number, y: number, r: number, carried: [number, number, number], own: [number, number, number], wet: number): [number, number, number] {
+  const sum = [0, 0, 0];
+  let n = 0;
+  const step = Math.max(1, r / 4);
+  for (let dy = -r / 2; dy <= r / 2; dy += step)
+    for (let dx = -r / 2; dx <= r / 2; dx += step) {
+      const px = Math.round(x + dx), py = Math.round(y + dy);
+      if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
+      const k = (py * img.width + px) * 4, a = img.data[k + 3] / 255;
+      for (let c = 0; c < 3; c++) sum[c] += img.data[k + c] * a;
+      n += a;
+    }
+  return carried.map((c, i) => {
+    const taken = n ? c + (sum[i] / n - c) * wet * 0.3 : c;
+    return Math.round(taken + (own[i] - taken) * (1 - wet) * 0.2);
+  }) as [number, number, number];
 }
 
 export type Touch = 'dodge' | 'burn' | 'sponge' | 'redeye';

@@ -88,6 +88,24 @@ function paintScene(canvas: HTMLCanvasElement) {
     clip: { x: view.x, y: view.y, width: size.width / k, height: size.height / k },
     outline: prefs.outline,
   };
+  if (prefs.onion) {
+    const { doc } = useEditor.getState();
+    const before = doc.pages[doc.pages.findIndex((p) => p.id === doc.activePageId) - 1];
+    if (before) {
+      // Drawn apart and laid on faintly, so its objects' own see-through settings still apply.
+      const ghost = document.createElement('canvas');
+      ghost.width = ctx.canvas.width;
+      ghost.height = ctx.canvas.height;
+      const to = ghost.getContext('2d')!;
+      to.setTransform(ctx.getTransform());
+      drawPage(to, dark ? nightPage(before) : before, env);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 0.25;
+      ctx.drawImage(ghost, 0, 0);
+      ctx.restore();
+    }
+  }
   if (prefs.pixels && k > 1) {
     // One pixel per unit, then enlarged without smoothing: what a 1x export will look like.
     const small = document.createElement('canvas');

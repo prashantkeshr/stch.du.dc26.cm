@@ -75,3 +75,36 @@ test('solids, depth and isometric lines', async ({ page }) => {
   await page.mouse.up();
   await page.screenshot({ path: 'test-results/solid.png' });
 });
+
+test('figure references, onion skin and frames to a GIF', async ({ page }) => {
+  await menu(page, 'Figure and head references');
+  await page.getByLabel('Pose').selectOption('Running');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/figure.png' });
+  await page.getByRole('button', { name: 'Add page' }).click();
+  await page.keyboard.press('p');
+  await page.getByLabel('Drawing aids').click();
+  await page.getByRole('button', { name: 'Onion skin' }).click();
+  await page.getByLabel('Drawing aids').click();
+  const r = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.move(r.x + 150, r.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 250, r.y + 330, { steps: 6 });
+  await page.mouse.up();
+  await page.screenshot({ path: 'test-results/onion.png' });
+  await menu(page, 'Replay, video and recording');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save frames as GIF' }).click();
+  expect((await download).suggestedFilename()).toBe('animation.gif');
+});
+
+test('a picture becomes a brush tip for wet paint', async ({ page }) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('input[type=file][accept*="image"]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await page.getByLabel('Import brush tip').setInputFiles({ name: 'leaf.png', mimeType: 'image/png', buffer: png });
+  await expect(page.getByLabel('Brush tip', { exact: true })).toContainText('leaf');
+  await page.getByLabel('Wetness').fill('60');
+});

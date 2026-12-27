@@ -82,8 +82,9 @@ export function ToolOptions() {
             </div>
           )}
           <details className="aids">
-            <summary className="btn" aria-label="Drawing aids">Aids{prefs.lockShape || prefs.seamless || prefs.vps?.length || prefs.iso ? ' •' : ''}</summary>
+            <summary className="btn" aria-label="Drawing aids">Aids{prefs.lockShape || prefs.seamless || prefs.vps?.length || prefs.iso || prefs.onion ? ' •' : ''}</summary>
             <div>
+          <button type="button" className="btn" aria-pressed={!!prefs.onion} title="Shows the page before this one faintly, to draw the next frame of an animation" onClick={() => setPrefs({ onion: !prefs.onion })}>Onion skin</button>
           <button type="button" className="btn" aria-pressed={!!prefs.lockShape} title="Strokes stay inside the shape they start on" onClick={() => setPrefs({ lockShape: !prefs.lockShape })}>Stay inside shape</button>
           <button type="button" className="btn" aria-pressed={!!prefs.seamless} title="Inside a frame, what runs off one side comes back on the other" onClick={() => setPrefs({ seamless: !prefs.seamless })}>Repeating tile</button>
           <label className="field"><span>Perspective</span>
