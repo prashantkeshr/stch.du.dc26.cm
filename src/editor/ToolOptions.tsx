@@ -81,7 +81,9 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any ink colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
-          <Range label="Thickness" min={1} max={32} value={pen.width} onChange={(width) => setPen({ width })} />
+          <details className="aids">
+            <summary className="btn" aria-label="Drawing aids">Aids{prefs.lockShape || prefs.seamless || prefs.vps?.length ? ' •' : ''}</summary>
+            <div>
           <button type="button" className="btn" aria-pressed={!!prefs.lockShape} title="Strokes stay inside the shape they start on" onClick={() => setPrefs({ lockShape: !prefs.lockShape })}>Stay inside shape</button>
           <button type="button" className="btn" aria-pressed={!!prefs.seamless} title="Inside a frame, what runs off one side comes back on the other" onClick={() => setPrefs({ seamless: !prefs.seamless })}>Repeating tile</button>
           <label className="field"><span>Perspective</span>
@@ -92,6 +94,9 @@ export function ToolOptions() {
               <option value={3}>3 points</option>
             </select>
           </label>
+            </div>
+          </details>
+          <Range label="Thickness" min={1} max={32} value={pen.width} onChange={(width) => setPen({ width })} />
           {tool === 'pencil' && <Range label="Strength" min={0.1} max={1} step={0.05} value={opacity} show={`${Math.round(opacity * 100)}%`} onChange={(v) => setPen({ opacity: v })} />}
         </>
       )}

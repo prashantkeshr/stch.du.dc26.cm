@@ -615,3 +615,10 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
 .reference header { display: flex; align-items: center; justify-content: space-between; cursor: move; touch-action: none; font-weight: 600; padding-top: 4px; }
 .reference img { width: 100%; }
 .reference input { min-width: 0; max-width: 100%; }
+.aids { position: relative; }
+.aids > summary { list-style: none; cursor: pointer; }
+.aids > summary::-webkit-details-marker { display: none; }
+.aids > div { position: absolute; top: calc(100% + 6px); right: 0; z-index: 6; display: grid; gap: 6px; width: max-content; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.aids .btn[aria-pressed="true"] { border-color: var(--ink); background: var(--ink-soft); }
+.aids > summary.btn { height: 22px; padding: 0 8px; }
+@media (pointer: coarse) { .aids > summary.btn { height: 36px; } }

@@ -29,7 +29,9 @@ test('a stroke stays inside the shape it starts on, and follows when the shape m
   const outside = await shade(page, 420, 271);
   const filled = await shade(page, 303, 271);
   await page.keyboard.press('p');
+  await page.getByLabel('Drawing aids').click();
   await page.getByRole('button', { name: 'Stay inside shape' }).click();
+  await page.getByLabel('Drawing aids').click();
   await drag(page, [250, 271], [460, 271]);
   await expect.poll(() => shade(page, 303, 271)).not.toBe(filled);
   expect(await shade(page, 420, 271)).toBe(outside);
@@ -44,12 +46,14 @@ test('a repeating tile brings strokes round, perspective aims them, and a refere
   await drag(page, [250, 200], [450, 400]);
   await page.keyboard.press('Escape');
   await page.keyboard.press('p');
+  await page.getByLabel('Drawing aids').click();
   await page.getByRole('button', { name: 'Repeating tile' }).click();
+  await page.getByLabel('Drawing aids').click();
   await drag(page, [420, 300], [500, 300]);
-  await page.keyboard.press('v');
-  await page.keyboard.press('p');
+  await page.getByLabel('Drawing aids').click();
   await page.getByRole('button', { name: 'Repeating tile' }).click();
   await page.getByLabel('Perspective').selectOption('2');
+  await page.getByLabel('Drawing aids').click();
   await drag(page, [300, 250], [360, 262]);
   await page.screenshot({ path: 'test-results/sketching.png' });
   await page.getByRole('button', { name: 'Main menu' }).click();
