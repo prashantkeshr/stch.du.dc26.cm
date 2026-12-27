@@ -160,6 +160,10 @@ export function Dashboard({ onOpen, theme, setTheme }: {
         <button type="button" className="btn" onClick={() => restore.current?.click()}>Restore backup</button>
         <input ref={restore} type="file" hidden accept=".zip,application/zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onRestore(f); e.target.value = ''; }} />
       </footer>
+      <nav className="about-links" aria-label="About Dhurta Sketch">
+        {[['online-sketchpad', 'Sketchpad'], ['photo-editor', 'Photo editor'], ['diagram-maker', 'Diagrams'], ['vector-design', 'Vector design'], ['help', 'Help'], ['privacy', 'Privacy']]
+          .map(([slug, name]) => <a key={slug} href={`./${slug}/`}>{name}</a>)}
+      </nav>
 
       {menu && (
         <Menu at={menu} onClose={() => setMenu(null)}>

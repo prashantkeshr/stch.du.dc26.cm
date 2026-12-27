@@ -40,3 +40,23 @@ test('a changed shortcut works, and the drawing is listed for screen readers', a
   await expect(page.locator('.layer')).toHaveCount(2);
   await page.getByLabel('Ends').selectOption('square');
 });
+
+const PAGES = ['online-sketchpad', 'photo-editor', 'diagram-maker', 'vector-design', 'help', 'privacy'];
+
+test('each topic has its own page, listed in the sitemap, even once the app works offline', async ({ page, request }) => {
+  const map = await (await request.get('/sitemap.xml')).text();
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  const titles = new Set<string>();
+  for (const slug of PAGES) {
+    expect(map).toContain(`https://sketch.dhurta.com/${slug}/`);
+    await page.goto(`/${slug}/`);
+    await expect(page.locator(`link[rel=canonical]`)).toHaveAttribute('href', `https://sketch.dhurta.com/${slug}/`);
+    await expect(page.locator('h1')).toBeVisible();
+    titles.add(await page.title());
+  }
+  expect(titles.size).toBe(PAGES.length);
+  await page.getByRole('link', { name: 'Open Dhurta Sketch' }).first().click();
+  await expect(page.getByRole('navigation', { name: 'About Dhurta Sketch' }).getByRole('link')).toHaveCount(PAGES.length);
+});
