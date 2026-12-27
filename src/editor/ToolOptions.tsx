@@ -22,7 +22,7 @@ export function ToolOptions() {
   const prefs = useEditor((s) => s.prefs);
   const setPen = useEditor((s) => s.setPen);
   const setPrefs = useEditor((s) => s.setPrefs);
-  if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket') return null;
+  if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter') return null;
   const opacity = pen.opacity ?? 1;
 
   const clear = () => {
@@ -42,11 +42,20 @@ export function ToolOptions() {
           ))}
           <input type="color" className="swatch custom" aria-label="Any fill colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
         </div>
+      ) : tool === 'cutter' ? (
+        <>
+          <div className="seg" role="group" aria-label="Cut shape">
+            {([['free', 'Freehand'], ['rect', 'Box'], ['ellipse', 'Oval']] as const).map(([k, name]) => <button key={k} type="button" aria-pressed={(prefs.cutShape ?? 'free') === k} onClick={() => setPrefs({ cutShape: k })}>{name}</button>)}
+          </div>
+          <div className="seg" role="group" aria-label="What to do with the area">
+            {([['erase', 'Erase it'], ['lift', 'Lift it out'], ['keep', 'Keep only it']] as const).map(([k, name]) => <button key={k} type="button" aria-pressed={(prefs.cutMode ?? 'erase') === k} onClick={() => setPrefs({ cutMode: k })}>{name}</button>)}
+          </div>
+        </>
       ) : tool === 'eraser' ? (
         <>
           <div className="seg" role="group" aria-label="Eraser type">
             <button type="button" aria-pressed={!prefs.erasePart} onClick={() => setPrefs({ erasePart: false })}><Eraser size={14} aria-hidden /> Whole item</button>
-            <button type="button" aria-pressed={!!prefs.erasePart} onClick={() => setPrefs({ erasePart: true })}>Part of a stroke</button>
+            <button type="button" aria-pressed={!!prefs.erasePart} onClick={() => setPrefs({ erasePart: true })}>Just the part rubbed</button>
           </div>
           <Range label="Size" min={6} max={80} value={prefs.eraserSize ?? 20} onChange={(eraserSize) => setPrefs({ eraserSize })} />
           <button type="button" className="btn" onClick={clear}><Trash2 size={14} aria-hidden /> Clear drawing</button>

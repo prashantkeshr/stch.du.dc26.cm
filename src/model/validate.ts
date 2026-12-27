@@ -109,6 +109,14 @@ function cleanObj(raw: Raw, id: string): Obj {
         ...(isObj(l.adjust) ? { adjust: { brightness: num(l.adjust.brightness, 0, -100, 100), contrast: num(l.adjust.contrast, 0, -100, 100), saturation: num(l.adjust.saturation, 0, -100, 100), invert: l.adjust.invert === true } } : {}),
       })).filter((l) => l.asset || l.adjust),
     };
+  if (Array.isArray(raw.cuts)) {
+    const cuts = raw.cuts.slice(0, 200).filter(isObj).filter((c: Raw) => Array.isArray(c.pts)).map((c: Raw) => ({
+      pts: (c.pts as unknown[]).slice(0, 2000).filter(Array.isArray).map((p: unknown[]) => [num(p[0], 0, -1e5, 1e5), num(p[1], 0, -1e5, 1e5)] as [number, number]),
+      ...(c.r !== undefined ? { r: num(c.r, 0.05, 0, 100) } : {}),
+      ...(c.keep === true ? { keep: true } : {}),
+    })).filter((c) => c.pts.length);
+    if (cuts.length) o.cuts = cuts;
+  }
   if (raw.shadow === true) o.shadow = true;
   if (isObj(raw.shadowStyle))
     o.shadowStyle = { x: num(raw.shadowStyle.x, 0, -500, 500), y: num(raw.shadowStyle.y, 8, -500, 500), blur: num(raw.shadowStyle.blur, 24, 0, 500), color: safeColor(raw.shadowStyle.color, '#10121e38') ?? '#10121e38' };

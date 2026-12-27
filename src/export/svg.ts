@@ -1,3 +1,4 @@
+import { cutPath, cutRadius } from '../model/cuts';
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
 import { nibPath, type Nib } from '../model/nib';
@@ -256,6 +257,18 @@ export function toSvg(page: Page, opt: SvgOptions): string {
     }
   };
 
+  /** Each cut becomes a mask: white stays, black goes. */
+  const holed = (o: Obj, drawn: string) => (o.cuts ?? []).reduce((inner, cut, i) => {
+    const id = `c-${esc(o.id)}-${i}`, pts = cutPath(o, cut), c = center(o);
+    const d = pts.map((p, k) => `${k ? 'L' : 'M'}${n(p.x)} ${n(p.y)}`).join('') + (pts.length === 1 ? 'h.01' : '');
+    const at = `x="${n(o.x - 4000)}" y="${n(o.y - 4000)}" width="${n(o.width + 8000)}" height="${n(o.height + 8000)}"`;
+    const turned = o.rotation ? ` transform="rotate(${n(o.rotation)} ${n(c.x)} ${n(c.y)})"` : '';
+    const hole = cut.r ? `<path d="${d}" fill="none" stroke="#000" stroke-width="${n(cutRadius(o, cut) * 2)}" stroke-linecap="round" stroke-linejoin="round"${turned}/>`
+      : `<path d="${d}Z" fill="${cut.keep ? '#fff' : '#000'}"${turned}/>`;
+    defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" ${at}>${cut.keep ? '' : `<rect ${at} fill="#fff"/>`}${hole}</mask>`);
+    return `<g mask="url(#${id})">${inner}</g>`;
+  }, drawn);
+
   const node = (id: string): string => {
     const o = page.objects[id];
     if (!o || !o.visible) return '';
@@ -288,7 +301,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       defs.push(`<clipPath id="f-${esc(o.id)}"><rect ${rectAttrs(o)}${turn}/></clipPath>`);
       return `<g${alpha}><g${turn}${filter}>${shape(o)}</g><g clip-path="url(#f-${esc(o.id)})">${(o.children ?? []).map(node).join('')}</g></g>`;
     }
-    const drawn = `<g${alpha}${turn}${filter}>${shape(o)}${label(o)}</g>`;
+    const drawn = holed(o, `<g${alpha}${turn}${filter}>${shape(o)}${label(o)}</g>`);
     return o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${drawn}</a>` : drawn;
   };
 

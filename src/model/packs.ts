@@ -28,7 +28,7 @@ export function cleanPack(raw: unknown): Pack | null {
 
 export type Lang = 'en' | 'hi';
 const HINDI: Record<string, string> = {
-  Select: 'चुनें', 'Lasso select': 'घेरकर चुनें', Pan: 'खिसकाएँ', Pencil: 'पेंसिल', Highlighter: 'हाइलाइटर', 'Object eraser': 'रबर', 'Fill bucket': 'रंग भरें', 'Laser pointer': 'लेज़र',
+  Select: 'चुनें', 'Lasso select': 'घेरकर चुनें', Pan: 'खिसकाएँ', Pencil: 'पेंसिल', Highlighter: 'हाइलाइटर', Eraser: 'रबर', 'Cut tool': 'हिस्सा काटें', 'Cut out part': 'हिस्सा काटें', 'Restore erased parts': 'मिटाया हिस्सा लौटाएँ', 'Fill bucket': 'रंग भरें', 'Laser pointer': 'लेज़र',
   Rectangle: 'आयत', Ellipse: 'अंडाकार', Polygon: 'बहुभुज', Star: 'तारा', Line: 'रेखा', Arrow: 'तीर', 'Pen (Bézier)': 'कलम (वक्र)', Text: 'लिखावट', 'Sticky note': 'नोट', Connector: 'जोड़', Frame: 'फ़्रेम',
   Undo: 'पूर्ववत करें', Redo: 'फिर करें', Cut: 'काटें', Copy: 'कॉपी', Paste: 'चिपकाएँ', Duplicate: 'दोहराएँ', Delete: 'हटाएँ', Export: 'निर्यात', 'Zoom in': 'बड़ा करें', 'Zoom out': 'छोटा करें',
   'Main menu': 'मुख्य मेनू', Help: 'मदद', Customise: 'अपने अनुसार', 'Save version': 'संस्करण सहेजें', 'Version history': 'पुराने संस्करण', 'Save as a copy': 'प्रति सहेजें', 'Share by link or QR': 'लिंक या QR से साझा करें',

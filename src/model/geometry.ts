@@ -1,3 +1,4 @@
+import { isCutAway } from './cuts';
 import { flattenPaths, worldPaths } from './path';
 import type { Box, Obj, Point } from './types';
 
@@ -97,6 +98,8 @@ export const pathPoints = (o: Obj): Point[] =>
 
 /** Is world point p on the object? `tol` is in world units. */
 export function hitObj(o: Obj, p: Point, tol: number): boolean {
+  // A click goes through a place that has been cut away.
+  if (isCutAway(o, p)) return false;
   const q = rotate(p, center(o), -o.rotation);
   const half = tol + (o.stroke?.width ?? 0) / 2;
   if (o.type === 'line' || o.type === 'arrow' || o.type === 'path' || o.type === 'connector') {

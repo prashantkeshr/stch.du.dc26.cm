@@ -4,9 +4,10 @@ import { isScribble, scratchedOut } from '../model/ink';
 import { toast } from '../ui/controls';
 import { mirrors } from '../model/symmetry';
 import { eraseStroke } from '../model/erase';
+import { cutArea, addCut } from '../model/cuts';
 import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
-import { boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
+import { intersects, boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
 import { columnEdges } from '../model/guides';
 import { ruled } from '../model/offset';
 import { createObj, textStyle, uid } from '../model/factory';
@@ -489,19 +490,51 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   };
 }
 
+/** Outline an area; it is erased from, lifted out of, or all that is kept of what it covers. */
+function cutDrag(start: Ptr): Drag {
+  const shape = s().prefs.cutShape ?? 'free';
+  const trail = [start.world];
+  const area = (to: Point): Point[] => {
+    if (shape === 'free') return trail;
+    const a = start.world, x = Math.min(a.x, to.x), y = Math.min(a.y, to.y), w = Math.abs(to.x - a.x), h = Math.abs(to.y - a.y);
+    if (shape === 'rect') return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+    return Array.from({ length: 48 }, (_, i) => ({ x: x + w / 2 + (Math.cos((i / 48) * Math.PI * 2) * w) / 2, y: y + h / 2 + (Math.sin((i / 48) * Math.PI * 2) * h) / 2 }));
+  };
+  let made = area(start.world);
+  return {
+    move: (p) => { trail.push(p.world); made = area(p.world); overlay.lasso = made; overlay.draw(); },
+    up: () => {
+      overlay.lasso = [];
+      overlay.draw();
+      const box = boxFromPoints(made);
+      if (box.width * s().view.zoom < 4 && box.height * s().view.zoom < 4) return;
+      // What is selected, or else everything the outline reaches.
+      const page = s().page();
+      const ids = s().selection.length ? s().selection : page.order.filter((id) => intersects(box, boundsOf(page, id)));
+      const out = cutArea(page, ids, made, s().prefs.cutMode ?? 'erase');
+      if (out.page === page) return toast('Nothing there to cut.');
+      s().commit(() => out.page);
+      if (out.made.length) { s().setTool('select'); s().select(out.made); toast('Lifted out. Drag the piece where you want it.'); }
+    },
+  };
+}
+
 function eraseDrag(start: Ptr): Drag {
   s().begin();
   const page = s().page();
   if (s().prefs.erasePart) {
     let cut = page;
+    // Everything but plain strokes is holed along the whole path rubbed so far.
+    const trail: Point[] = [], holed = new Set<string>();
     const rubPart = (p: Point) => {
       overlay.rubber = p;
+      trail.push(p);
       const radius = (s().prefs.eraserSize ?? 20) / 2 / s().view.zoom;
       for (const o of Object.values(cut.objects)) {
-        // Only freehand strokes can be partly erased; linked copies follow their main component.
-        if (o.locked || !o.visible || o.sourceId || !hitObj(o, p, radius)) continue;
-        const pieces = eraseStroke(o, p, radius);
-        if (!pieces) continue;
+        // Linked copies follow their main component.
+        if (o.locked || !o.visible || o.sourceId || o.type === 'group' || o.type === 'frame' || o.type === 'connector' || !hitObj(o, p, radius)) continue;
+        const pieces = o.cuts ? null : eraseStroke(o, p, radius);
+        if (!pieces) { holed.add(o.id); continue; }
         const list = o.parentId ? cut.objects[o.parentId].children! : cut.order;
         const at = list.indexOf(o.id);
         const swapped = [...list.slice(0, at), ...pieces.map((q) => q.id), ...list.slice(at + 1)];
@@ -511,7 +544,12 @@ function eraseDrag(start: Ptr): Drag {
         if (o.parentId) objects[o.parentId] = { ...objects[o.parentId], children: swapped };
         cut = { ...cut, objects, order: o.parentId ? cut.order : swapped };
       }
-      s().preview(() => cut);
+      let shown = cut;
+      for (const id of holed) {
+        const o = cut.objects[id], made = o && addCut(o, trail, { radius });
+        if (made) shown = { ...shown, objects: { ...shown.objects, [id]: made } };
+      }
+      s().preview(() => shown);
     };
     rubPart(start.world);
     return { move: (p) => rubPart(p.world), up: () => s().end() };
@@ -603,6 +641,7 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   }
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
   if (tool === 'eraser') return eraseDrag(p);
+  if (tool === 'cutter') return cutDrag(p);
   if (tool === 'bucket') {
     const next = fillAt(page, p.world, s().pen.color);
     if (next) s().commit(() => next);

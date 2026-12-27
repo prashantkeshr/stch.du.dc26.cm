@@ -184,3 +184,9 @@ Limits: an angular gradient exports to SVG as a straight one; justified text sta
 - **Also:** recorded actions, turning the view, joined points, add-on packs, Hindi menus.
 
 Limits are listed in `docs/feature-gaps.md`.
+
+## Erasing and cutting parts
+
+- **Eraser** (E): a whole item, or just the part rubbed, on shapes, text, pictures and drawings.
+- **Cut tool** (X): outline an area freehand, as a box or an oval, then erase it, lift it out or keep only it.
+- **Restore erased parts** brings holed shapes, text and pictures back. Strokes split by the eraser come back with Undo.

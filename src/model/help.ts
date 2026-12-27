@@ -37,5 +37,6 @@ export const TOOL_HELP: Partial<Record<string, string>> = {
   highlighter: 'Drag over words to mark them.',
   eraser: 'Drag across strokes to remove them.',
   bucket: 'Click a closed shape to fill it.',
+  cutter: 'Draw around an area to erase it, lift it out or keep only that.',
   laser: 'Drag to point; the trail fades.',
 };

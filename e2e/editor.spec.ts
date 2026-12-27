@@ -763,8 +763,8 @@ test('the pen and eraser settings on the canvas respond to real clicks', async (
   await bar.getByRole('button', { name: 'Ink #2f4fe0' }).click();
   await expect(bar.getByRole('button', { name: 'Ink #2f4fe0' })).toHaveClass(/on/);
   await page.keyboard.press('e');
-  await bar.getByRole('button', { name: 'Part of a stroke' }).click();
-  await expect(bar.getByRole('button', { name: 'Part of a stroke' })).toHaveAttribute('aria-pressed', 'true');
+  await bar.getByRole('button', { name: 'Just the part rubbed' }).click();
+  await expect(bar.getByRole('button', { name: 'Just the part rubbed' })).toHaveAttribute('aria-pressed', 'true');
   await expect(objects(page)).toHaveCount(0);
 });
 

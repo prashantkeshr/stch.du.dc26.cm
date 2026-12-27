@@ -1,3 +1,4 @@
+import { cutPath, cutRadius } from '../model/cuts';
 import { nibPath, type Nib } from '../model/nib';
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
@@ -416,6 +417,50 @@ function clipPath(o: Obj): Path2D {
   return turned;
 }
 
+/** Spare canvases for cut objects, one per level of nesting. */
+const spare: HTMLCanvasElement[] = [];
+let depth = 0;
+function drawCut(ctx: CanvasRenderingContext2D, page: Page, o: Obj, env: RenderEnv) {
+  const layer = (spare[depth] ??= document.createElement('canvas'));
+  if (layer.width !== ctx.canvas.width || layer.height !== ctx.canvas.height) {
+    layer.width = ctx.canvas.width;
+    layer.height = ctx.canvas.height;
+  }
+  const to = layer.getContext('2d')!;
+  to.setTransform(1, 0, 0, 1, 0, 0);
+  to.clearRect(0, 0, layer.width, layer.height);
+  to.setTransform(ctx.getTransform());
+  depth++;
+  // Opacity and blending belong to the finished piece, not to what goes into it.
+  drawObj(to, { ...page, objects: { ...page.objects, [o.id]: { ...o, cuts: undefined, opacity: 1, blend: undefined } } }, o.id, { ...env, clip: null });
+  depth--;
+  to.save();
+  const c = center(o);
+  to.translate(c.x, c.y);
+  to.rotate((o.rotation * Math.PI) / 180);
+  to.translate(-c.x, -c.y);
+  to.fillStyle = to.strokeStyle = '#000';
+  to.lineCap = to.lineJoin = 'round';
+  for (const cut of o.cuts!) {
+    to.globalCompositeOperation = cut.keep ? 'destination-in' : 'destination-out';
+    const pts = cutPath(o, cut);
+    to.beginPath();
+    pts.forEach((p, i) => (i ? to.lineTo(p.x, p.y) : to.moveTo(p.x, p.y)));
+    if (cut.r) {
+      if (pts.length === 1) to.lineTo(pts[0].x + 0.01, pts[0].y);
+      to.lineWidth = cutRadius(o, cut) * 2;
+      to.stroke();
+    } else to.fill('evenodd');
+  }
+  to.restore();
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha *= o.opacity;
+  if (o.blend) ctx.globalCompositeOperation = o.blend;
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
+}
+
 export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, env: RenderEnv) {
   const o = page.objects[id];
   if (!o || !o.visible) return;
@@ -425,6 +470,7 @@ export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, e
     const pad = (o.stroke?.width ?? 0) + (o.shadow ? 40 : 4);
     if (!intersects(env.clip, { x: b.x - pad, y: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2 })) return;
   }
+  if (o.cuts && !env.outline) return drawCut(ctx, page, o, env);
   ctx.save();
   ctx.globalAlpha *= o.opacity;
   if (o.blend) ctx.globalCompositeOperation = o.blend;

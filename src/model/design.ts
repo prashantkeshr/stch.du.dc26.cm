@@ -20,6 +20,7 @@ export function flipObjects(page: Page, ids: string[], axis: 'x' | 'y'): Page {
       next.conn = { ...o.conn, a: end(o.conn.a), b: end(o.conn.b) };
     }
     if (o.points) next.points = o.points.map(([u, v, ...rest]) => (x ? [1 - u, v, ...rest] : [u, 1 - v, ...rest]));
+    if (o.cuts) next.cuts = o.cuts.map((c) => ({ ...c, pts: c.pts.map(([u, v]): [number, number] => (x ? [1 - u, v] : [u, 1 - v])) }));
     if (o.curve) next.curve = o.curve.map(([u, v]) => (x ? [1 - u, v] : [u, 1 - v]));
     if (o.corners) { const [a, b, c, d] = o.corners; next.corners = x ? [b, a, d, c] : [d, c, b, a]; }
     if (o.gradient) next.gradient = { ...o.gradient, angle: ((x ? 180 : 360) - o.gradient.angle + 360) % 360 };

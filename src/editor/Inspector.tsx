@@ -161,6 +161,7 @@ export function Inspector() {
           <NumberField label="Opacity" suffix="%" min={0} max={100} step={5} value={first.opacity * 100} onChange={(v) => commit(ids, () => ({ opacity: v / 100 }))} />
         </div>
         <label className="check"><input type="checkbox" checked={locked} onChange={(e) => commit(ids, (o) => ({ meta: { ...o.meta, lockRatio: e.target.checked || undefined } }))} />Lock proportions</label>
+        {sel.some((o) => o.cuts) && <button type="button" className="btn" onClick={() => commit(ids, () => ({ cuts: undefined }))}>Restore erased parts</button>}
         {!all(['image']) && (
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => flip('x')}>Flip sideways</button>

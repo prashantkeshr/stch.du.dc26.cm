@@ -83,6 +83,8 @@ export interface Obj {
   corners?: [number, number, number, number];
   /** layers of a retouched picture; used while `flat` is still the picture shown */
   layers?: { flat: string; list: SavedLayer[] };
+  /** parts rubbed or cut away */
+  cuts?: Cut[];
   shadow?: boolean;
   /** how the drop shadow falls; the usual soft one when absent */
   shadowStyle?: { x: number; y: number; blur: number; color: string };
@@ -181,6 +183,9 @@ export interface Page {
   order: string[];
   comments?: Comment[];
 }
+
+/** Points are fractions of the object's box; `r` is a fraction of its mean side. */
+export interface Cut { pts: [number, number][]; r?: number; keep?: boolean }
 
 export interface SavedLayer {
   name: string;

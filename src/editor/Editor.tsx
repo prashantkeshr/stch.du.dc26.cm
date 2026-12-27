@@ -75,7 +75,7 @@ import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
 
 const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['select', MousePointer2, 'Select', 'V'], ['lasso', Lasso, 'Lasso select', 'Q'], ['pan', Hand, 'Pan', 'H']],
-  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Object eraser', 'E'], ['bucket', PaintBucket, 'Fill bucket', 'K'], ['laser', Pointer, 'Laser pointer', 'J']],
+  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Eraser', 'E'], ['cutter', Scissors, 'Cut tool', 'X'], ['bucket', PaintBucket, 'Fill bucket', 'K'], ['laser', Pointer, 'Laser pointer', 'J']],
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
@@ -840,6 +840,7 @@ function joinSelection() {
   toast('Joined. Double-click it, then drag a shared point.');
 }
 
+const restoreSelected = () => { const s = useEditor.getState(); s.commit((p) => cmd.patch(p, s.selection, () => ({ cuts: undefined }))); };
 const flipSelection = (axis: 'x' | 'y') => { const s = useEditor.getState(); s.commit((p) => flipObjects(p, s.selection, axis)); };
 function selectSame(what: 'colour' | 'type') {
   const s = useEditor.getState();
@@ -873,6 +874,8 @@ function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: ()
           <div className="react-row" role="group" aria-label="Add a reaction">
             {REACTIONS.map(([mark, name]) => <button key={name} type="button" role="menuitem" aria-label={`React: ${name}`} title={name} onClick={() => react(mark)}>{mark}</button>)}
           </div>
+          <Item icon={Scissors} label="Cut out part" onClick={() => useEditor.getState().setTool('cutter')} />
+          {useEditor.getState().selection.some((id) => useEditor.getState().page().objects[id]?.cuts) && <Item icon={History} label="Restore erased parts" onClick={restoreSelected} />}
           <Item icon={Paintbrush} label="Copy style" keys={`${mod}Alt+C`} onClick={copyStyle} />
           <Item icon={PaintRoller} label="Paste style" keys={`${mod}Alt+V`} disabled={!hasCopiedStyle()} onClick={applyCopiedStyle} />
           <hr />
