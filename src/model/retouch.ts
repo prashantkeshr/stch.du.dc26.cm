@@ -341,3 +341,28 @@ export function tilePattern(tile: Pixels, width: number, height: number): Pixels
     }
   return { data, width, height };
 }
+
+export interface Move { dx: number; dy: number; scale: number; turn: number }
+/** Lifts the selected pixels, moves, sizes and turns them about their middle, and lays them back down. */
+export function transformSelection(img: Pixels, mask: Uint8Array, how: Move): { pixels: Pixels; mask: Uint8Array } {
+  const { width: w, height: h } = img;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  mask.forEach((v, i) => { if (v) { const x = i % w, y = Math.floor(i / w); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+  const data = img.data.slice(), moved = new Uint8Array(w * h);
+  if (x1 < 0) return { pixels: { data, width: w, height: h }, mask: moved };
+  mask.forEach((v, i) => { if (v) data.fill(0, i * 4, i * 4 + 4); });
+  const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, rad = (how.turn * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad), k = 1 / Math.max(0.01, how.scale);
+  // Each destination pixel looks back to where it came from, so growing leaves no gaps.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const px = x + 0.5 - cx - how.dx, py = y + 0.5 - cy - how.dy;
+    const sx = Math.floor(cx + (px * cos + py * sin) * k), sy = Math.floor(cy + (py * cos - px * sin) * k);
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h || !mask[sy * w + sx]) continue;
+    const from = (sy * w + sx) * 4, to = (y * w + x) * 4, a = img.data[from + 3] / 255, under = data[to + 3] / 255, total = a + under * (1 - a);
+    moved[y * w + x] = 1;
+    if (!total) continue;
+    for (let c = 0; c < 3; c++) data[to + c] = (img.data[from + c] * a + data[to + c] * under * (1 - a)) / total;
+    data[to + 3] = total * 255;
+  }
+  return { pixels: { data, width: w, height: h }, mask: moved };
+}

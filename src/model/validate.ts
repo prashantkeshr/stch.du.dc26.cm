@@ -1,3 +1,4 @@
+import { BLENDS as LAYER_BLENDS } from './layers';
 import type { Pin } from './types';
 import { isPaper, isPattern } from './patterns';
 import { createObj, textStyle, uid } from './factory';
@@ -23,6 +24,18 @@ export const safeColor = (v: unknown, d: string | null): string | null =>
 const oneOf = <T extends string>(v: unknown, list: T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
 
 const HEADS: Head[] = ['none', 'arrow', 'triangle', 'triangle-filled', 'diamond', 'diamond-filled', 'circle', 'one', 'many'];
+
+const extraAdjust = (a: Raw) => Object.fromEntries(([['hue', -180, 180], ['black', 0, 254], ['white', 1, 255], ['gamma', 0.1, 10], ['shadows', -100, 100], ['midtones', -100, 100], ['highlights', -100, 100]] as const)
+  .flatMap(([k, lo, hi]) => (typeof a[k] === 'number' ? [[k, num(a[k], 0, lo, hi)]] : [])));
+function layerStyle(s: Raw) {
+  const ink = (v: unknown) => safeColor(v, '#000000') ?? '#000000';
+  return {
+    ...(isObj(s.stroke) ? { stroke: { color: ink(s.stroke.color), width: num(s.stroke.width, 2, 0, 100) } } : {}),
+    ...(isObj(s.shadow) ? { shadow: { color: ink(s.shadow.color), x: num(s.shadow.x, 0, -200, 200), y: num(s.shadow.y, 0, -200, 200), blur: num(s.shadow.blur, 0, 0, 100) } } : {}),
+    ...(isObj(s.glow) ? { glow: { color: ink(s.glow.color), blur: num(s.glow.blur, 4, 0, 100) } } : {}),
+    ...(isObj(s.bevel) ? { bevel: { size: num(s.bevel.size, 2, 1, 50) } } : {}),
+  };
+}
 
 function cleanConn(raw: unknown): Conn {
   const c: Raw = isObj(raw) ? raw : {};
@@ -105,10 +118,11 @@ function cleanObj(raw: Raw, id: string): Obj {
       flat: str(raw.layers.flat, '', 80),
       list: raw.layers.list.slice(0, 50).filter(isObj).map((l: Raw) => ({
         name: str(l.name, 'Layer', 60), visible: l.visible !== false, opacity: num(l.opacity, 1, 0, 1),
-        blend: oneOf(l.blend, ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten'], 'normal'),
+        blend: oneOf(l.blend, [...LAYER_BLENDS], 'normal'),
+        ...(isObj(l.style) ? { style: layerStyle(l.style) } : {}),
         ...(typeof l.asset === 'string' ? { asset: str(l.asset, '', 80) } : {}),
         ...(typeof l.mask === 'string' ? { mask: str(l.mask, '', 80) } : {}),
-        ...(isObj(l.adjust) ? { adjust: { brightness: num(l.adjust.brightness, 0, -100, 100), contrast: num(l.adjust.contrast, 0, -100, 100), saturation: num(l.adjust.saturation, 0, -100, 100), invert: l.adjust.invert === true } } : {}),
+        ...(isObj(l.adjust) ? { adjust: { brightness: num(l.adjust.brightness, 0, -100, 100), contrast: num(l.adjust.contrast, 0, -100, 100), saturation: num(l.adjust.saturation, 0, -100, 100), invert: l.adjust.invert === true, ...extraAdjust(l.adjust) } } : {}),
       })).filter((l) => l.asset || l.adjust),
     };
   if (Array.isArray(raw.cuts)) {

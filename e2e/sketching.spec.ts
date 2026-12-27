@@ -63,3 +63,35 @@ test('a repeating tile brings strokes round, perspective aims them, and a refere
   await expect(page.getByRole('img', { name: 'Reference' })).toBeVisible();
   await page.getByRole('button', { name: 'Close reference' }).click();
 });
+
+test('retouch: blend modes, adjustment sliders, layer styles and moving a selection, kept after Apply', async ({ page }) => {
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 150; const g = c.getContext('2d')!; g.fillStyle = '#1b6ca8'; g.fillRect(20, 20, 100, 80); return c.toDataURL().split(',')[1]; });
+  await page.locator('input[type=file][multiple]').first().setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Layer styles').click();
+  await dialog.getByRole('checkbox', { name: 'Outline' }).check();
+  await dialog.getByRole('checkbox', { name: 'Drop shadow' }).check();
+  await dialog.getByLabel('Blend').selectOption('difference');
+  await dialog.getByRole('button', { name: 'Add adjustment' }).click();
+  await dialog.getByLabel('Hue').fill('90');
+  await dialog.getByLabel('Curve: midtones').fill('30');
+  await dialog.getByRole('button', { name: 'Picture', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Select box' }).click();
+  const box = (await dialog.getByLabel('Picture', { exact: true }).boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  await dialog.getByText('Move or resize').click();
+  await dialog.getByLabel('Move right').fill('40');
+  await dialog.getByRole('button', { name: 'Move selection' }).click();
+  await page.screenshot({ path: 'test-results/photo.png' });
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await dialog.getByRole('button', { name: 'Picture', exact: true }).click();
+  await dialog.getByText('Layer styles').click();
+  await expect(dialog.getByRole('checkbox', { name: 'Outline' })).toBeChecked();
+  await expect(dialog.getByLabel('Blend')).toHaveValue('difference');
+});

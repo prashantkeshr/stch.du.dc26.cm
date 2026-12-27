@@ -36,6 +36,7 @@ export async function loadLayers(o: Obj): Promise<Layer[]> {
   if (o.layers && o.layers.flat === o.assetId)
     return Promise.all(o.layers.list.map(async (s, i) => ({
       id: `l${i}`, name: s.name, visible: s.visible, opacity: s.opacity, blend: BLENDS.includes(s.blend) ? s.blend : 'normal',
+      ...(s.style ? { style: s.style } : {}),
       ...(s.adjust ? { adjust: { ...NO_ADJUSTMENT, ...s.adjust } } : { pixels: await readPixels(s.asset!) }),
       ...(s.mask ? { mask: await readPixels(s.mask) } : {}),
     })));
@@ -50,12 +51,13 @@ export async function saveLayers(id: string, layers: Layer[], width: number, hei
   const flat: Pixels = { data: new Uint8ClampedArray(width * height * 4), width, height };
   composite(layers, flat);
   const metas = [await storeImage(await toBlob(flat), old.name, { credit: old.credit, source: old.source })];
-  const only = layers.length === 1 && layers[0].pixels && !layers[0].mask && layers[0].visible && layers[0].opacity === 1 && layers[0].blend === 'normal';
+  const only = layers.length === 1 && layers[0].pixels && !layers[0].mask && !layers[0].style && layers[0].visible && layers[0].opacity === 1 && layers[0].blend === 'normal';
   const list: SavedLayer[] = [];
   if (!only)
     for (const l of layers) {
       const s: SavedLayer = { name: l.name, visible: l.visible, opacity: l.opacity, blend: l.blend };
       if (l.adjust) s.adjust = l.adjust;
+      if (l.style) s.style = l.style;
       for (const [key, pixels] of [['asset', l.pixels], ['mask', l.mask]] as const)
         if (pixels) {
           const meta = await storeImage(await toBlob(pixels), `${old.name} ${l.name}`);

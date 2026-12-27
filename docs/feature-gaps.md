@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+Built later: stay-inside and clip-to-below painting, repeating tile, 1 to 3 point perspective guides, reference picture; sixteen blend modes for picture layers, hue, levels and curve adjustments, outline, shadow, glow and bevel layer styles, and moving, sizing and turning a selection.
+
+Still missing: wet colour mixing, onion-skin animation, layer folders, quick selection brush, channels panel, smart objects, RAW, TIFF, ABR and CMYK, fuller PSD, text warp, vector networks.
+
 Built: line end and corner styles, changing the Ctrl shortcuts, and a text list of the drawing for screen readers. Cut, copy and paste keys follow the system and cannot be changed.
 
 ## Devices and Photoshop-style tools (2026-12-26, evening)

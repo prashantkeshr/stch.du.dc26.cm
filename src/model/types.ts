@@ -192,14 +192,22 @@ export interface Page {
 /** Points are fractions of the object's box; `r` is a fraction of its mean side. */
 export interface Cut { pts: [number, number][]; r?: number; keep?: boolean }
 
+export interface LayerStyle {
+  stroke?: { color: string; width: number };
+  shadow?: { color: string; x: number; y: number; blur: number };
+  glow?: { color: string; blur: number };
+  bevel?: { size: number };
+}
+
 export interface SavedLayer {
   name: string;
   visible: boolean;
   opacity: number;
-  blend: 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten';
+  blend: 'normal' | Blend;
   asset?: string;
   mask?: string;
-  adjust?: { brightness: number; contrast: number; saturation: number; invert: boolean };
+  adjust?: { brightness: number; contrast: number; saturation: number; invert: boolean; hue?: number; black?: number; white?: number; gamma?: number; shadows?: number; midtones?: number; highlights?: number };
+  style?: LayerStyle;
 }
 
 export interface AssetMeta {

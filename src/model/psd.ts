@@ -5,7 +5,8 @@ import type { Pixels } from './retouch';
 export interface PsdLayer { name: string; x: number; y: number; opacity: number; visible: boolean; blend: Blend; pixels: Pixels }
 export interface Psd { width: number; height: number; layers: PsdLayer[] }
 
-const KEYS: Record<Blend, string> = { normal: 'norm', multiply: 'mul ', screen: 'scrn', overlay: 'over', darken: 'dark', lighten: 'lite' };
+const KEYS: Record<Blend, string> = { normal: 'norm', multiply: 'mul ', screen: 'scrn', overlay: 'over', darken: 'dark', lighten: 'lite',
+  'color-dodge': 'div ', 'color-burn': 'idiv', 'hard-light': 'hLit', 'soft-light': 'sLit', difference: 'diff', exclusion: 'smud', hue: 'hue ', saturation: 'sat ', color: 'colr', luminosity: 'lum ' };
 const IDS = [-1, 0, 1, 2], PLANE = [3, 0, 1, 2];
 const MAX_SIDE = 8000, MAX_PIXELS = 100_000_000;
 

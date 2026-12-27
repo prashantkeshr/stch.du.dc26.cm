@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createObj } from '../model/factory';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
-import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, tune, wandMask, warp,
+import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp,
   type Brush, type Mask, type Pixels, type Tip, type Touch } from '../model/retouch';
 import type { Point } from '../model/types';
 import * as cmd from '../store/commands';
@@ -13,6 +13,13 @@ import { loadLayers, saveLayers, toBlob } from './retouchLayers';
 
 const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['history', 'History brush'], ['pattern', 'Pattern stamp'], ['push', 'Push (liquify)'], ['smudge', 'Smudge'], ['blur', 'Blur'], ['dodge', 'Dodge'], ['burn', 'Burn'], ['sponge', 'Sponge'], ['redeye', 'Red eye'], ['bloat', 'Bloat'], ['pinch', 'Pinch'], ['twirl', 'Twirl'], ['fill', 'Fill'], ['gradient', 'Gradient'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['magnet', 'Magnetic lasso'], ['wand', 'Select colour']] as const;
 type Tool = (typeof TOOLS)[number][0];
+const STILL = { dx: 0, dy: 0, scale: 1, turn: 0 };
+/** key, name, lowest, highest, step, value when untouched */
+const ADJUSTERS = [['hue', 'Hue', -180, 180, 1, 0], ['black', 'Black point', 0, 200, 1, 0], ['white', 'White point', 55, 255, 1, 255], ['gamma', 'Gamma', 0.2, 3, 0.05, 1],
+  ['shadows', 'Curve: shadows', -100, 100, 1, 0], ['midtones', 'Curve: midtones', -100, 100, 1, 0], ['highlights', 'Curve: highlights', -100, 100, 1, 0]] as const;
+/** key, name, what its size slider changes, its limit, what it starts as */
+const STYLES = [['stroke', 'Outline', 'width', 40, { color: '#ffffff', width: 6 }], ['shadow', 'Drop shadow', 'blur', 60, { color: '#000000', x: 10, y: 10, blur: 10 }],
+  ['glow', 'Glow', 'blur', 60, { color: '#ffd84d', blur: 14 }], ['bevel', 'Bevel', 'size', 30, { size: 6 }]] as const;
 const MAX_UNDO = 10;
 const BRUSHED = ['paint', 'erase', 'clone', 'heal', 'history', 'pattern'];
 const SELECTS = ['rect', 'lasso', 'magnet', 'wand'];
@@ -59,6 +66,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const [tip, setTip] = useState<Tip>('round');
   const [presets, setPresets] = useState(savedPresets);
   const [feather, setFeather] = useState(0);
+  const [move2, setMove2] = useState(STILL);
   const [mode, setMode] = useState<'new' | 'add' | 'subtract'>('new');
   const [ready, setReady] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -74,7 +82,8 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
 
   const show = (r?: Area) => {
     const out = flat.current!;
-    composite(layers.current, out, r);
+    // While the pointer is down, layer styles wait; they are drawn when it lifts.
+    composite(layers.current, out, r, !!r && !!stroke.current);
     const ctx = view.current!.getContext('2d')!;
     if (r) ctx.putImageData(out, 0, 0, r.x, r.y, r.width, r.height);
     else ctx.putImageData(out, 0, 0);
@@ -237,7 +246,8 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const up = (e: React.PointerEvent) => {
     const s = stroke.current;
     stroke.current = null;
-    if (!s || (!SELECTS.includes(tool) && tool !== 'gradient')) return;
+    if (!s) return;
+    if (!SELECTS.includes(tool) && tool !== 'gradient') return show();
     const p = at(e), { width, height } = view.current!;
     if (tool === 'gradient') {
       remember();
@@ -359,12 +369,31 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
                 <label>Opacity <input type="range" aria-label="Layer opacity" min={0} max={100} value={Math.round(layer.opacity * 100)} onChange={(e) => patchLayer({ opacity: Number(e.target.value) / 100 })} /></label>
                 {!layer.adjust && (
                   <select aria-label="Blend" value={layer.blend} onChange={(e) => patchLayer({ blend: e.target.value as Blend })}>
-                    {BLENDS.map((b) => <option key={b} value={b}>{b[0].toUpperCase() + b.slice(1)}</option>)}
+                    {BLENDS.map((b) => <option key={b} value={b}>{b[0].toUpperCase() + b.slice(1).replace('-', ' ')}</option>)}
                   </select>
                 )}
                 {layer.adjust && (['brightness', 'contrast', 'saturation'] as const).map((k) => (
                   <label key={k}>{k[0].toUpperCase() + k.slice(1)} <input type="range" aria-label={k[0].toUpperCase() + k.slice(1)} min={-100} max={100} value={layer.adjust![k]} onChange={(e) => patchLayer({ adjust: { ...layer.adjust!, [k]: Number(e.target.value) } })} /></label>
                 ))}
+                {layer.adjust && ADJUSTERS.map(([k, label, min, max, step, rest]) => (
+                  <label key={k}>{label} <input type="range" aria-label={label} min={min} max={max} step={step} value={layer.adjust![k] ?? rest} onChange={(e) => patchLayer({ adjust: { ...layer.adjust!, [k]: Number(e.target.value) } })} /></label>
+                ))}
+                {!layer.adjust && (
+                  <details>
+                    <summary>Layer styles</summary>
+                    {STYLES.map(([k, label, amount, max, made]) => {
+                      const on = layer.style?.[k] as Record<string, number | string> | undefined;
+                      const set = (value: object | undefined) => patchLayer({ style: { ...layer.style, [k]: value } });
+                      return (
+                        <div key={k} className="btn-row">
+                          <label className="check"><input type="checkbox" checked={!!on} onChange={(e) => set(e.target.checked ? made : undefined)} />{label}</label>
+                          {on && 'color' in on && <input type="color" aria-label={`${label} colour`} value={String(on.color)} onChange={(e) => set({ ...on, color: e.target.value })} />}
+                          {on && <input type="range" aria-label={`${label} size`} min={1} max={max} value={Number(on[amount])} onChange={(e) => set({ ...on, [amount]: Number(e.target.value), ...(k === 'shadow' ? { x: Number(e.target.value), y: Number(e.target.value) } : {}) })} />}
+                        </div>
+                      );
+                    })}
+                  </details>
+                )}
                 {layer.adjust && <label><input type="checkbox" checked={layer.adjust.invert} onChange={(e) => patchLayer({ adjust: { ...layer.adjust!, invert: e.target.checked } })} />Invert colours</label>}
                 <div className="btn-row">
                   {layer.mask
@@ -395,6 +424,24 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
               <button type="button" className="btn" disabled={!target()} onClick={() => { const b = target()!; remember(); strength().forEach((v, i) => { b.data[i * 4 + 3] *= 1 - v; }); show(); }}>Delete selected</button>
               <button type="button" className="btn" disabled={!target() || onMask} onClick={() => { const b = target()!; remember(); inpaint(b, mask.current!); show(); select(null); }}>Remove and fill in</button>
               <button type="button" className="btn" onClick={() => select(invertMask(mask.current!))}>Invert selection</button>
+              <details className="aids up">
+                <summary className="btn">Move or resize</summary>
+                <div>
+              {slider('Move right', move2.dx, -flat.current!.width, flat.current!.width, (dx) => setMove2({ ...move2, dx }))}
+              {slider('Move down', move2.dy, -flat.current!.height, flat.current!.height, (dy) => setMove2({ ...move2, dy }))}
+              {slider('Size %', Math.round(move2.scale * 100), 10, 400, (v) => setMove2({ ...move2, scale: v / 100 }))}
+              {slider('Turn', move2.turn, -180, 180, (turn) => setMove2({ ...move2, turn }))}
+              <button type="button" className="btn" disabled={!target() || onMask || (!move2.dx && !move2.dy && move2.scale === 1 && !move2.turn)} onClick={() => {
+                const b = target()!;
+                remember();
+                const made = transformSelection(b, mask.current!, move2);
+                b.data.set(made.pixels.data);
+                show();
+                select(made.mask);
+                setMove2(STILL);
+              }}>Move selection</button>
+                </div>
+              </details>
               {slider('Soft edge', feather, 0, 40, setFeather)}
               <button type="button" className="btn" onClick={definePattern}>Define pattern</button>
               <button type="button" className="btn" onClick={() => void lift().catch(fail)}>Copy as new picture</button>
