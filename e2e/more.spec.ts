@@ -31,3 +31,20 @@ test('code becomes drawings: Python-style, CSS and Mermaid', async ({ page }) =>
   await page.getByRole('button', { name: 'Draw it' }).click();
   await expect(page.getByRole('alert')).toContainText('no command "jump"');
 });
+
+test('a GeoJSON file becomes a map that can be coloured from numbers', async ({ page }) => {
+  const square = (name: string, w: number) => ({ type: 'Feature', properties: { name }, geometry: { type: 'Polygon', coordinates: [[[w, 0], [w + 1, 0], [w + 1, 1], [w, 1], [w, 0]]] } });
+  await menu(page, 'Maps');
+  await page.getByLabel('Map file').setInputFiles({ name: 'land.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: [square('West', 0), square('East', 1)] })) });
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await menu(page, 'Maps');
+  await page.getByLabel('Place values').fill('West, 1\nEast, 9');
+  await page.getByRole('button', { name: 'Colour the map' }).click();
+  await menu(page, 'Maps');
+  await page.getByLabel('Pin name').fill('Home');
+  await page.getByRole('button', { name: 'Add pin' }).click();
+  await menu(page, 'Maps');
+  await page.getByRole('button', { name: 'Add scale bar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/map.png' });
+});
