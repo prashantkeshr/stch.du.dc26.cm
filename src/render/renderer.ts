@@ -73,8 +73,8 @@ function finish(ctx: CanvasRenderingContext2D, o: Obj, path: Path2D, rule: Canva
     ctx.shadowColor = 'transparent';
     ctx.strokeStyle = s.color;
     ctx.lineWidth = place ? width * 2 : width;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+    ctx.lineJoin = s.join ?? 'round';
+    ctx.lineCap = s.cap ?? 'round';
     ctx.setLineDash(dash(s.dash, s.width));
     if (place) ctx.clip(place === 'inside' ? path : around(), place === 'inside' ? rule : 'evenodd');
     ctx.stroke(shape);

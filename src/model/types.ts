@@ -12,6 +12,9 @@ export interface Stroke {
   dash: 'solid' | 'dashed' | 'dotted';
   /** where the line sits on the edge; the middle when unset */
   align?: 'inside' | 'outside';
+  /** ends and corners; round when unset */
+  cap?: 'butt' | 'square';
+  join?: 'miter' | 'bevel';
 }
 
 export interface RunStyle { weight?: number; italic?: boolean; underline?: boolean; color?: string; font?: string; bg?: string; link?: string; script?: 'sup' | 'sub'; /** size relative to the rest of the box */ scale?: number }

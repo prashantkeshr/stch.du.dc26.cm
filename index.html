@@ -24,10 +24,25 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://sketch.dhurta.com/og.jpg" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Dhurta Sketch","url":"https://sketch.dhurta.com/"}</script>
     <script src="./theme.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Readable before the app starts, and by anything that does not run scripts. The app replaces it. -->
+      <main class="intro">
+        <h1>Dhurta Sketch</h1>
+        <p>One canvas. Every creative possibility. A free drawing and design tool that runs in your browser, with no account to create.</p>
+        <ul>
+          <li>Sketch with a pencil, highlighter, brushes and a pen or stylus on an infinite canvas.</li>
+          <li>Design with shapes, vector paths, text, frames, components and gradients.</li>
+          <li>Edit pictures with filters, layers, retouching, and erasing or cutting out any part.</li>
+          <li>Make diagrams, mind maps, sticky note boards, interfaces and presentations.</li>
+          <li>Export to PNG, JPG, SVG, PDF and PowerPoint. Your projects stay in your browser.</li>
+        </ul>
+        <p>Loading the app needs JavaScript.</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -37,7 +37,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   const paint = (o: Obj, fill: boolean) => {
     const s = o.stroke;
     const stroke = s && s.width > 0
-      ? ` stroke="${esc(s.color)}" stroke-width="${n(s.width)}" stroke-linecap="round" stroke-linejoin="round"` +
+      ? ` stroke="${esc(s.color)}" stroke-width="${n(s.width)}" stroke-linecap="${s.cap ?? 'round'}" stroke-linejoin="${s.join ?? 'round'}"` +
         (s.dash === 'dashed' ? ` stroke-dasharray="${s.width * 4} ${s.width * 3}"` : s.dash === 'dotted' ? ` stroke-dasharray="0.01 ${s.width * 2.5}"` : '')
       : '';
     let value = fill && o.fill ? esc(o.fill) : 'none';
@@ -148,7 +148,7 @@ export function toSvg(page: Page, opt: SvgOptions): string {
     const id = esc(o.id);
     const big = `M${n(o.x - 4000)} ${n(o.y - 4000)}h${n(o.width + 8000)}v${n(o.height + 8000)}h${n(-o.width - 8000)}z`;
     if (s?.align || o.stroke2) defs.push(`<clipPath id="k-${id}">${bare}</clipPath>`);
-    const stroke = (line: NonNullable<Obj['stroke']>, width: number) => ` fill="none" stroke="${esc(line.color)}" stroke-width="${n(width)}" stroke-linejoin="round"` +
+    const stroke = (line: NonNullable<Obj['stroke']>, width: number) => ` fill="none" stroke="${esc(line.color)}" stroke-width="${n(width)}" stroke-linejoin="${line.join ?? 'round'}"${line.cap ? ` stroke-linecap="${line.cap}"` : ''}` +
       (line.dash === 'dashed' ? ` stroke-dasharray="${line.width * 4} ${line.width * 3}"` : line.dash === 'dotted' ? ` stroke-dasharray="0.01 ${line.width * 2.5}" stroke-linecap="round"` : '');
     const outsideOnly = (markup: string) => {
       defs.push(`<mask id="o-${id}" maskUnits="userSpaceOnUse" x="${n(o.x - 4000)}" y="${n(o.y - 4000)}" width="${n(o.width + 8000)}" height="${n(o.height + 8000)}"><path d="${big}" fill="#fff"/>${paintedWith(' fill="#000"')}</mask>`);

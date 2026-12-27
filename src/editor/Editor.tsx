@@ -38,6 +38,7 @@ import { isMind } from '../model/mind';
 import { growMind, insertItem, insertInstance } from '../store/editor';
 import { deleteSelectedNode, finishPen, pen } from './vectorTools';
 import { editObject, parentOf } from './interaction';
+import { assignCombo, comboFor, comboOf, COMMAND_KEYS, loadCombos, saveCombos, translate } from '../model/keymap';
 import { describeSelection, nextObject } from '../model/a11y';
 import { editLabel, textDraft } from './interaction';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -293,7 +294,15 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
 
   useLayoutEffect(() => {
     const typing = (e: Event) => !!(e.target as HTMLElement).closest?.('input,textarea,select,dialog,[contenteditable]');
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (raw: KeyboardEvent) => {
+      // A shortcut the person changed is turned back into the standard one before anything reads it.
+      let e = raw;
+      const as = (raw.target as HTMLElement).closest?.('dialog,textarea,input') ? undefined : translate(raw, loadCombos());
+      if (as === null) return raw.preventDefault();
+      if (as) {
+        const parts = as.split('+'), key = parts[parts.length - 1];
+        e = { key: key.toLowerCase(), code: `Key${key}`, ctrlKey: true, metaKey: false, altKey: false, shiftKey: parts.includes('Shift'), target: raw.target, preventDefault: () => raw.preventDefault() } as unknown as KeyboardEvent;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !(e.target as HTMLElement).closest?.('dialog,textarea')) {
         e.preventDefault();
         return setPalette(true);
@@ -560,6 +569,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <a className="skip" href="#canvas" onClick={(e) => { e.preventDefault(); document.getElementById('canvas')?.focus(); }}>Skip to canvas</a>
       <h1 className="sr-only">Dhurta Sketch editor</h1>
       <Announcer />
+      <Contents />
       <header className="topbar">
         <button type="button" className="brand" aria-label="Dhurta Sketch: all projects" title="All projects" onClick={async () => { await flush(true); onExit(); }}>
           <img src="./logo.png" alt="" width={28} height={28} />
@@ -821,6 +831,18 @@ function keyboardAccess(e: KeyboardEvent, run: (fn: () => void) => void): boolea
   return false;
 }
 
+/** The drawing in words, for screen readers, which cannot see inside the canvas. */
+function Contents() {
+  const page = useEditor((s) => s.page());
+  const shown = page.order.filter((id) => page.objects[id]?.visible);
+  return (
+    <section className="sr-only" aria-label="Drawing contents">
+      <p>{shown.length ? `${shown.length} ${shown.length === 1 ? 'object' : 'objects'} on this page, from back to front.` : 'This page is empty.'}</p>
+      <ul>{shown.slice(0, 500).map((id) => <li key={id}>{describeSelection(page, [id])}</li>)}</ul>
+    </section>
+  );
+}
+
 /** Says selection changes and moves out loud. */
 function Announcer() {
   const text = useEditor((s) => describeSelection(s.page(), s.selection));
@@ -1048,6 +1070,8 @@ const shortcuts = (): [string, string][] => [
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const [keys, setKeys] = useState(() => loadKeys(DEFAULT_KEYS));
+  const [combos, setCombos] = useState(loadCombos);
+  const keepCombos = (next: typeof combos) => { saveCombos(next); setCombos(next); };
   const [waiting, setWaiting] = useState<string | null>(null);
   return (
     <Dialog title="Keyboard shortcuts" onClose={onClose} wide>
@@ -1077,7 +1101,16 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         ))}
         {shortcuts().map(([a, b]) => <div key={a + b}><dt>{a}</dt><dd><kbd>{b}</kbd></dd></div>)}
       </dl>
-      <button type="button" className="btn" onClick={() => { resetKeys(); setKeys(DEFAULT_KEYS); }}>Reset to default keys</button>
+      <h3 className="check-head">Commands</h3>
+      <p className="hint">Press the new combination while a box is focused. It needs Ctrl or ⌘.</p>
+      {COMMAND_KEYS.map(([id, label]) => (
+        <label className="field" key={id}>
+          <span>{label}</span>
+          <input readOnly aria-label={`Shortcut for ${label}`} value={comboFor(combos, id).replace('Ctrl+', mod)}
+            onKeyDown={(e) => { const c = comboOf(e); if (c) { e.preventDefault(); e.stopPropagation(); keepCombos(assignCombo(combos, id, c)); } }} />
+        </label>
+      ))}
+      <button type="button" className="btn" onClick={() => { resetKeys(); setKeys(DEFAULT_KEYS); keepCombos({}); }}>Reset to default keys</button>
     </Dialog>
   );
 }

@@ -1,5 +1,9 @@
 # Dhurta Sketch: what is still missing
 
+## 2026-12-27
+
+Built: line end and corner styles, changing the Ctrl shortcuts, and a text list of the drawing for screen readers. Cut, copy and paste keys follow the system and cannot be changed.
+
 ## Devices and Photoshop-style tools (2026-12-26, evening)
 
 Built: pen pressure feel, pen eraser end, side button to move, tilt for the pencil, pen-only drawing, two and three finger tap for undo and redo, pen test patch, brush strength and hardness, fill, gradient, bloat, pinch, twirl, add/take away/invert/soft-edge selections, turn, straighten and resize pictures, crop shapes, undo history list, shadow styles.

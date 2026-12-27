@@ -290,6 +290,22 @@ export function Inspector() {
                   <option value="dotted">Dotted</option>
                 </select>
               </label>
+              <label className="field">
+                <span>Ends</span>
+                <select value={first.stroke.cap ?? 'round'} onChange={(e) => commit(ids, (o) => ({ stroke: o.stroke && { ...o.stroke, cap: e.target.value === 'round' ? undefined : e.target.value as 'butt' } }))}>
+                  <option value="round">Round</option>
+                  <option value="butt">Flat</option>
+                  <option value="square">Square</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Corners</span>
+                <select value={first.stroke.join ?? 'round'} onChange={(e) => commit(ids, (o) => ({ stroke: o.stroke && { ...o.stroke, join: e.target.value === 'round' ? undefined : e.target.value as 'miter' } }))}>
+                  <option value="round">Round</option>
+                  <option value="miter">Sharp</option>
+                  <option value="bevel">Cut off</option>
+                </select>
+              </label>
             </div>
           )}
         </section>
