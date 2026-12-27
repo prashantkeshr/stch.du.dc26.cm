@@ -66,46 +66,34 @@ export function Dashboard({ onOpen, theme, setTheme }: {
     .filter((p) => (category === 'All' || p.category === category) && p.name.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
 
-  return (
-    <div className="dashboard">
-      <header className="dash-head">
-        <img src="./logo.png" alt="" width={44} height={44} />
-        <div className="wordmark">
-          <h1>Dhurta <span>Sketch</span></h1>
-          <p>One canvas. Every creative possibility.</p>
-        </div>
-        <span className="spacer" />
-        <IconButton icon={Keyboard} label="Keyboard shortcuts" onClick={() => setKeys(true)} />
-        <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`}
-          onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
-        <button type="button" className="btn" onClick={() => file.current?.click()}><FileUp size={15} aria-hidden />Open file</button>
-        <input ref={file} type="file" hidden accept=".json,.zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ''; }} />
-      </header>
-
-      <section aria-labelledby="new">
-        <h2 id="new">Start something</h2>
-        <div className="sheets">
-          {PRESETS.map((p) => (
-            <button key={p.id} type="button" className="sheet" onClick={() => start(p)}>
-              <span className="paper-slot">
-                <span className={`paper${p.w ? '' : ' endless'}`} style={p.w ? { aspectRatio: `${p.w} / ${p.h}`, [p.w >= p.h ? 'width' : 'height']: '100%' } : undefined} />
-              </span>
-              <strong>{p.title}</strong>
-              <small>{p.note}</small>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section aria-labelledby="tpl">
-        <h2 id="tpl">Templates</h2>
-        <div className="templates">
-          {TEMPLATES.map((t) => (
-            <button key={t.id} type="button" onClick={() => start(t)}><strong>{t.title}</strong><small>{t.category}</small></button>
-          ))}
-        </div>
-      </section>
-
+  // Saved work leads once there is some; a first visit opens on the blank sheets.
+  const startNew = (
+    <>
+        <section aria-labelledby="new">
+          <h2 id="new">Start something</h2>
+          <div className="sheets">
+            {PRESETS.map((p) => (
+              <button key={p.id} type="button" className="sheet" onClick={() => start(p)}>
+                <span className="paper-slot">
+                  <span className={`paper${p.w ? '' : ' endless'}`} style={p.w ? { aspectRatio: `${p.w} / ${p.h}`, [p.w >= p.h ? 'width' : 'height']: '100%' } : undefined} />
+                </span>
+                <strong>{p.title}</strong>
+                <small>{p.note}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+        <section aria-labelledby="tpl">
+          <h2 id="tpl">Templates</h2>
+          <div className="templates">
+            {TEMPLATES.map((t) => (
+              <button key={t.id} type="button" onClick={() => start(t)}><strong>{t.title}</strong><small>{t.category}</small></button>
+            ))}
+          </div>
+        </section>
+    </>
+  );
+  const mine = (
       <section aria-labelledby="mine">
         <div className="list-head">
           <h2 id="mine">Your projects</h2>
@@ -141,6 +129,25 @@ export function Dashboard({ onOpen, theme, setTheme }: {
           </ul>
         )}
       </section>
+  );
+
+  return (
+    <div className="dashboard">
+      <header className="dash-head">
+        <img src="./logo.png" alt="" width={44} height={44} />
+        <div className="wordmark">
+          <h1>Dhurta <span>Sketch</span></h1>
+          <p>One canvas. Every creative possibility.</p>
+        </div>
+        <span className="spacer" />
+        <IconButton icon={Keyboard} label="Keyboard shortcuts" onClick={() => setKeys(true)} />
+        <IconButton icon={theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor} label={`Theme: ${theme}`}
+          onClick={() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')} />
+        <button type="button" className="btn" onClick={() => file.current?.click()}><FileUp size={15} aria-hidden />Open file</button>
+        <input ref={file} type="file" hidden accept=".json,.zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ''; }} />
+      </header>
+
+      {projects?.length ? <>{mine}{startNew}</> : <>{startNew}{mine}</>}
 
       <footer>
         <HardDrive size={14} aria-hidden />

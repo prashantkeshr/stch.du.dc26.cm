@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sketch.dhurta.com/sitemap.xml
