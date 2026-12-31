@@ -639,3 +639,10 @@ textarea.code { width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; w
 .aids.more-brush > summary.btn { height: 30px; }
 .aids.more-brush > div { left: 0; right: auto; }
 @media (max-width: 600px), (max-height: 500px) { .aids.more-brush > div { position: fixed; left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; max-height: 60dvh; overflow: auto; } }
+/* the mode switch: buttons where there is room, a list otherwise; on phones it is under All tools */
+.modes { display: none; gap: 2px; padding: 2px; margin-left: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.modes button { border: 0; background: none; color: inherit; font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+.modes button[aria-pressed='true'] { background: var(--ink-soft); font-weight: 600; }
+.topbar .mode-pick { flex: none; width: auto; margin-left: 8px; font-size: 12px; }
+@media (min-width: 1500px) { .modes { display: flex; } .topbar .mode-pick { display: none; } }
+@media (max-width: 600px) { .topbar .mode-pick { display: none; } }

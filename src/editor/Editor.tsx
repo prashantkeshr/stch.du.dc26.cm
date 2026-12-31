@@ -1,3 +1,4 @@
+import { MODE_NAMES, MODE_TOOL, firstMode, inMenu, inRail, type Mode } from '../model/modes';
 import { fromExcalidraw } from '../export/excalidraw';
 import { exportGif, exportPptx } from '../export/deck';
 import { attachFile, importPdf, insertSvgShapes } from '../store/editor';
@@ -41,7 +42,7 @@ import { editObject, parentOf } from './interaction';
 import { assignCombo, comboFor, comboOf, COMMAND_KEYS, loadCombos, saveCombos, translate } from '../model/keymap';
 import { describeSelection, nextObject } from '../model/a11y';
 import { editLabel, textDraft } from './interaction';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
@@ -92,6 +93,12 @@ const DEFAULT_KEYS: Keys = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 let internalClip: Clip | null = null;
+
+const ModeContext = createContext<Mode>('all');
+/** A main menu entry, left out in modes it does not belong to. */
+function ModeItem(props: React.ComponentProps<typeof Item>) {
+  return inMenu(useContext(ModeContext), props.label) ? <Item {...props} /> : null;
+}
 
 async function insertImage(file: Blob, name: string, at: Point, extra: { credit?: string; source?: string } = {}) {
   const meta = await storeImage(file, name, extra);
@@ -211,7 +218,15 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const { status, flush } = useAutosave(rev);
   const [dock, setDock] = useState<'layers' | 'media' | 'shapes' | null>(() => (innerWidth > 900 ? (loadUi().layout ? loadUi().layout!.dock : 'layers') : null));
   const [inspector, setInspector] = useState(() => innerWidth > 900 && (loadUi().layout?.inspector ?? true));
-  const [ui, setUi] = useState(loadUi);
+  const [ui, setUi] = useState(() => {
+    const saved = loadUi();
+    if (!saved.mode) {
+      saved.mode = firstMode(localStorage.getItem('dsketch:tour') === 'done');
+      saveUi(saved);
+    }
+    return saved;
+  });
+  const mode: Mode = ui.mode ?? 'all';
   const [help, setHelp] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [penSetup, setPenSetup] = useState(false);
@@ -222,6 +237,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [reference, setReference] = useState(false);
   const shapePick = useRef<HTMLInputElement>(null);
   const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
+  const setMode = (next: Mode) => {
+    changeUi({ ...ui, mode: next });
+    if (next !== 'all') useEditor.getState().setTool(MODE_TOOL[next]);
+  };
   useEffect(() => applyAccent(ui.accent), [ui.accent]);
   const quickRef = useRef<(digit: string) => boolean>(() => false);
   const [dialog, setDialog] = useState<Overlay>(null);
@@ -482,6 +501,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     const list: Command[] = [];
     const add = (group: string, title: string, run: () => void, keys?: string, keywords?: string) =>
       list.push({ id: String(list.length), group, title, run, keys, keywords });
+    for (const [value, label] of MODE_NAMES) add('View', `Mode: ${label}`, () => setMode(value), undefined, 'workspace persona tools whiteboard sketch studio');
     for (const [tool, , label] of TOOLS.flat()) add('Tool', label, () => useEditor.getState().setTool(tool), loadKeys(DEFAULT_KEYS)[tool]);
     if (sel.length) {
       add('Selection', 'Duplicate selection', duplicateSelection, `${mod}D`, 'copy clone');
@@ -608,6 +628,14 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <span className={`save-state ${status}`} role="status">
           {status === 'saved' ? 'Saved on this device' : status === 'saving' ? 'Saving' : status === 'unsaved' ? 'Unsaved changes' : 'Not saved'}
         </span>
+        <div className="modes" role="group" aria-label="Mode">
+          {MODE_NAMES.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>
+          ))}
+        </div>
+        <select className="mode-pick" aria-label="Mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+          {MODE_NAMES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
         <span className="spacer" />
         <IconButton icon={Undo2} label="Undo" keys={`${mod}Z`} disabled={!canUndo} onClick={() => useEditor.getState().undo()} />
         <IconButton icon={Redo2} label="Redo" keys={`${mod}Shift+Z`} disabled={!canRedo} onClick={() => useEditor.getState().redo()} />
@@ -635,17 +663,17 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <button type="button" className="icon-btn phone-only" aria-label="All tools" title="All tools" onClick={() => setAllTools(true)}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden /></button>
         {TOOLS.map((group, i) => (
           <div className="tool-group" key={i}>
-            {group.filter(([t]) => !ui.hidden?.includes(t) || tool === t).map(([t, icon, label]) => (
+            {group.filter(([t]) => (inRail(mode, t) && !ui.hidden?.includes(t)) || tool === t).map(([t, icon, label]) => (
               <IconButton key={t} data-phone={PHONE_TOOLS.includes(t) || undefined} icon={icon} label={label} keys={loadKeys(DEFAULT_KEYS)[t]} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
             ))}
           </div>
         ))}
         <div className="tool-group">
-          <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />
-          <IconButton icon={Shapes} label="Diagram shapes" active={dock === 'shapes'} onClick={() => toggleDock('shapes')} />
-          <IconButton icon={Signature} label="Handwrite into a text box" onClick={writeByHand} />
-          <IconButton icon={Smile} label="Icons and stickers" onClick={() => setIcons(true)} />
-          <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />
+          {inRail(mode, 'image') && <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />}
+          {inRail(mode, 'shapes') && <IconButton icon={Shapes} label="Diagram shapes" active={dock === 'shapes'} onClick={() => toggleDock('shapes')} />}
+          {inRail(mode, 'handwriting') && <IconButton icon={Signature} label="Handwrite into a text box" onClick={writeByHand} />}
+          {inRail(mode, 'icons') && <IconButton icon={Smile} label="Icons and stickers" onClick={() => setIcons(true)} />}
+          {inRail(mode, 'media') && <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />}
           <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
         </div>
         <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw"
@@ -678,8 +706,13 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       )}
       {allTools && (
         <Dialog title="All tools" onClose={() => setAllTools(false)}>
+          <label className="field"><span>Mode</span>
+            <select aria-label="Mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+              {MODE_NAMES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
           <div className="tool-sheet">
-            {[...TOOLS.flat().map(([t, icon, label]) => ({ icon, label, run: () => useEditor.getState().setTool(t) })),
+            {[...TOOLS.flat().filter(([t]) => inRail(mode, t)).map(([t, icon, label]) => ({ icon, label, run: () => useEditor.getState().setTool(t) })),
               { icon: ImagePlus, label: 'Import image', run: () => filePick.current?.click() },
               { icon: Shapes, label: 'Diagram shapes', run: () => toggleDock('shapes') },
               { icon: Signature, label: 'Handwriting', run: writeByHand },
@@ -691,7 +724,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
               { icon: Play, label: 'Present', run: present },
               { icon: Share2, label: 'Share', run: () => setSharing(true) },
               { icon: Search, label: 'Search commands', run: () => setPalette(true) },
-            ].map(({ icon: Icon, label, run }) => (
+            ].filter(({ label }) => {
+              const rail: Record<string, string> = { 'Import image': 'image', 'Diagram shapes': 'shapes', Handwriting: 'handwriting', Icons: 'icons', 'Media library': 'media' };
+              return rail[label] ? inRail(mode, rail[label]) : inMenu(mode, label === 'Table' ? 'Insert table' : label === 'Present' ? 'Present frames' : label);
+            }).map(({ icon: Icon, label, run }) => (
               <button key={label} type="button" onClick={() => { setAllTools(false); run(); }}>
                 <Icon size={20} strokeWidth={1.7} aria-hidden /><span>{label}</span>
               </button>
@@ -703,9 +739,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
 
       {mainMenu && (
         <Menu at={mainMenu} onClose={() => setMainMenu(null)}>
-          <Item icon={Save} label="Save version" keys={`${mod}S`} onClick={() => void saveNow()} />
-          <Item icon={History} label="Version history" onClick={() => setDialog('history')} />
-          <Item icon={CopyPlus} label="Save as a copy" onClick={async () => {
+          <ModeContext.Provider value={mode}>
+          <ModeItem icon={Save} label="Save version" keys={`${mod}S`} onClick={() => void saveNow()} />
+          <ModeItem icon={History} label="Version history" onClick={() => setDialog('history')} />
+          <ModeItem icon={CopyPlus} label="Save as a copy" onClick={async () => {
             const d = useEditor.getState().doc;
             const copy = { ...d, id: uid(), name: `${d.name} copy`, createdAt: Date.now(), updatedAt: Date.now() };
             await saveDoc(copy, 0);
@@ -713,66 +750,71 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             toast('You are now editing the copy.');
           }} />
           <hr />
-          <Item icon={Share2} label="Share by link or QR" onClick={() => setSharing(true)} />
-          <Item icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
-          <Item icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
+          <ModeItem icon={Share2} label="Share by link or QR" onClick={() => setSharing(true)} />
+          <ModeItem icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
+          <ModeItem icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
           <hr />
-          <Item icon={Play} label="Present frames" onClick={present} />
-          <Item icon={FileDown} label="Export frames as a web page" onClick={async () => {
+          <ModeItem icon={Play} label="Present frames" onClick={present} />
+          <ModeItem icon={FileDown} label="Export frames as a web page" onClick={async () => {
             const page = useEditor.getState().page();
             if (!slides(page).length) return toast('Add a frame first (F).');
             try { download(await exportHtml(page), `${name}.html`); } catch (e) { fail(e); }
           }} />
-          <Item icon={FileUp} label="Import SVG as shapes" onClick={() => svgPick.current?.click()} />
-          <Item icon={FileUp} label="Import a PDF" onClick={() => pdfPick.current?.click()} />
-          <Item icon={Paperclip} label="Attach a file, audio or video" onClick={() => attachPick.current?.click()} />
-          <Item icon={MessageSquare} label="Add comment" onClick={comment} />
-          <Item icon={Timer} label="Timer and voting" onClick={() => setWorkshop(true)} />
-          <Item icon={Table} label="Insert table" onClick={() => insertTable(undefined, viewCenter())} />
-          <Item icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
-          <Item icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
-          <Item icon={FileUp} label="Import draw.io or Excalidraw" onClick={() => drawioPick.current?.click()} />
-          <Item icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
-          <Item icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
-          <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
-          <Item icon={FileDown} label="Import a PSD" onClick={() => psdInput.current?.click()} />
-          <Item icon={FileDown} label="Export page as PSD" onClick={() => void exportPsd().catch(fail)} />
-          <Item icon={FileDown} label="Export page as TIFF" onClick={() => void exportTiff(false).catch(fail)} />
-          <Item icon={FileDown} label="Export page as CMYK TIFF" onClick={() => void exportTiff(true).catch(fail)} />
-          <Item icon={FileDown} label="Export each as PNG (.zip)" onClick={() => void batchExport().catch(fail)} />
-          <Item icon={Shapes} label="Join pictures as panorama" onClick={() => void combinePictures('panorama').catch(fail)} />
-          <Item icon={Shapes} label="Focus stack pictures" onClick={() => void combinePictures('focus').catch(fail)} />
-          <Item icon={Shapes} label="Merge exposures (HDR)" onClick={() => void combinePictures('hdr').catch(fail)} />
-          <Item icon={Shapes} label="Join into a network" onClick={joinSelection} />
-          <Item icon={History} label="Actions" onClick={() => setShowActions(true)} />
-          <Item icon={SlidersHorizontal} label="Customise" onClick={() => setCustomising(true)} />
-          <Item icon={PenTool} label="Pen and touch" onClick={() => setPenSetup(true)} />
-          <Item icon={History} label="Undo history" onClick={() => setShowSteps(true)} />
-          <Item icon={Columns3} label="Arrange notes by colour" onClick={tidyNotes} />
-          <Item icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
-          <Item icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
-          <Item icon={CaseSensitive} label="Turn drawing into text" onClick={readInk} />
-          <Item icon={Slice} label="Cut with selected line" onClick={() => void cutWithLine()} />
-          <Item icon={Spline} label="Trace picture into shapes" onClick={() => void traceSelected()} />
-          <Item icon={Blocks} label="Insert and make" onClick={() => setExtra('make')} />
-          <Item icon={Replace} label="Find and replace" keys={`${mod}H`} onClick={() => setExtra('find')} />
-          <Item icon={Blocks} label="Draw with code" onClick={() => setExtra('code')} />
-          <Item icon={Table} label="Maps" onClick={() => setExtra('map')} />
-          <Item icon={Blocks} label="3D shapes and depth" onClick={() => setExtra('solid')} />
-          <Item icon={Images} label="Figure and head references" onClick={() => setExtra('figure')} />
-          <Item icon={Blocks} label="Warp text" onClick={() => setExtra('warp')} />
-          <Item icon={Blocks} label="Mesh gradient" onClick={() => setExtra('mesh')} />
-          <Item icon={Images} label="Reference picture" onClick={() => setReference(true)} />
-          <Item icon={Clapperboard} label="Replay, video and recording" onClick={() => setExtra('motion')} />
-          <Item icon={Mic} label="Voice typing" onClick={() => voiceType(viewCenter())} />
-          <Item icon={Volume2} label="Read aloud" onClick={readAloud} />
-          <Item icon={FileDown} label="Export my shapes" onClick={exportMyShapes} />
-          <Item icon={FileUp} label="Import shapes" onClick={() => shapePick.current?.click()} />
-          <Item icon={ScanLine} label="Scan with camera" onClick={() => setScanning(true)} />
-          <Item icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
-          <Item icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
-          <Item icon={CircleHelp} label="Help" onClick={() => setHelp(true)} />
-          <Item icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
+          <ModeItem icon={FileUp} label="Import SVG as shapes" onClick={() => svgPick.current?.click()} />
+          <ModeItem icon={FileUp} label="Import a PDF" onClick={() => pdfPick.current?.click()} />
+          <ModeItem icon={Paperclip} label="Attach a file, audio or video" onClick={() => attachPick.current?.click()} />
+          <ModeItem icon={MessageSquare} label="Add comment" onClick={comment} />
+          <ModeItem icon={Timer} label="Timer and voting" onClick={() => setWorkshop(true)} />
+          <ModeItem icon={Table} label="Insert table" onClick={() => insertTable(undefined, viewCenter())} />
+          <ModeItem icon={Wand2} label="Diagram from text" onClick={() => setSmart('text')} />
+          <ModeItem icon={Palette} label="Colour ideas" onClick={() => setSmart('colours')} />
+          <ModeItem icon={FileUp} label="Import draw.io or Excalidraw" onClick={() => drawioPick.current?.click()} />
+          <ModeItem icon={FileDown} label="Export page for draw.io" onClick={async () => { try { const pg = useEditor.getState().page(); download(new Blob([toDrawio(pg, await pageImages(pg))], { type: 'application/xml' }), `${name}.drawio`); } catch (e) { fail(e); } }} />
+          <ModeItem icon={ChartColumn} label="Chart from data" onClick={() => setStudio('chart')} />
+          <ModeItem icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
+          <ModeItem icon={FileDown} label="Import a PSD" onClick={() => psdInput.current?.click()} />
+          <ModeItem icon={FileDown} label="Export page as PSD" onClick={() => void exportPsd().catch(fail)} />
+          <ModeItem icon={FileDown} label="Export page as TIFF" onClick={() => void exportTiff(false).catch(fail)} />
+          <ModeItem icon={FileDown} label="Export page as CMYK TIFF" onClick={() => void exportTiff(true).catch(fail)} />
+          <ModeItem icon={FileDown} label="Export each as PNG (.zip)" onClick={() => void batchExport().catch(fail)} />
+          <ModeItem icon={Shapes} label="Join pictures as panorama" onClick={() => void combinePictures('panorama').catch(fail)} />
+          <ModeItem icon={Shapes} label="Focus stack pictures" onClick={() => void combinePictures('focus').catch(fail)} />
+          <ModeItem icon={Shapes} label="Merge exposures (HDR)" onClick={() => void combinePictures('hdr').catch(fail)} />
+          <ModeItem icon={Shapes} label="Join into a network" onClick={joinSelection} />
+          <ModeItem icon={History} label="Actions" onClick={() => setShowActions(true)} />
+          <ModeItem icon={SlidersHorizontal} label="Customise" onClick={() => setCustomising(true)} />
+          <ModeItem icon={PenTool} label="Pen and touch" onClick={() => setPenSetup(true)} />
+          <ModeItem icon={History} label="Undo history" onClick={() => setShowSteps(true)} />
+          <ModeItem icon={Columns3} label="Arrange notes by colour" onClick={tidyNotes} />
+          <ModeItem icon={EyeOff} label={hideNotes ? 'Show note words' : 'Hide note words'} onClick={() => useEditor.getState().setPrefs({ hideNotes: !hideNotes })} />
+          <ModeItem icon={BookmarkPlus} label="Save selection to My shapes" onClick={saveShape} />
+          <ModeItem icon={CaseSensitive} label="Turn drawing into text" onClick={readInk} />
+          <ModeItem icon={Slice} label="Cut with selected line" onClick={() => void cutWithLine()} />
+          <ModeItem icon={Spline} label="Trace picture into shapes" onClick={() => void traceSelected()} />
+          <ModeItem icon={Blocks} label="Insert and make" onClick={() => setExtra('make')} />
+          <ModeItem icon={Replace} label="Find and replace" keys={`${mod}H`} onClick={() => setExtra('find')} />
+          <ModeItem icon={Blocks} label="Draw with code" onClick={() => setExtra('code')} />
+          <ModeItem icon={Table} label="Maps" onClick={() => setExtra('map')} />
+          <ModeItem icon={Blocks} label="3D shapes and depth" onClick={() => setExtra('solid')} />
+          <ModeItem icon={Images} label="Figure and head references" onClick={() => setExtra('figure')} />
+          <ModeItem icon={Blocks} label="Warp text" onClick={() => setExtra('warp')} />
+          <ModeItem icon={Blocks} label="Mesh gradient" onClick={() => setExtra('mesh')} />
+          <ModeItem icon={Images} label="Reference picture" onClick={() => setReference(true)} />
+          <ModeItem icon={Clapperboard} label="Replay, video and recording" onClick={() => setExtra('motion')} />
+          <ModeItem icon={Mic} label="Voice typing" onClick={() => voiceType(viewCenter())} />
+          <ModeItem icon={Volume2} label="Read aloud" onClick={readAloud} />
+          <ModeItem icon={FileDown} label="Export my shapes" onClick={exportMyShapes} />
+          <ModeItem icon={FileUp} label="Import shapes" onClick={() => shapePick.current?.click()} />
+          <ModeItem icon={ScanLine} label="Scan with camera" onClick={() => setScanning(true)} />
+          <ModeItem icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
+          <ModeItem icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
+          <ModeItem icon={CircleHelp} label="Help" onClick={() => setHelp(true)} />
+          <ModeItem icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
+          {mode !== 'all' && <>
+            <hr />
+            <Item icon={LayoutGrid} label="Show everything" onClick={() => setMode('all')} />
+          </>}
+          </ModeContext.Provider>
         </Menu>
       )}
       {zoomMenu && (

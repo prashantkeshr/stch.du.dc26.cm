@@ -1,5 +1,8 @@
 // Personal look and layout, kept on this device.
+import { MODES, type Mode } from '../model/modes';
 export interface Ui {
+  /** which set of tools is showing */
+  mode?: Mode;
   accent?: string;
   /** tools taken off the toolbar (their keys still work) */
   hidden?: string[];
@@ -19,6 +22,7 @@ export function cleanUi(raw: unknown): Ui {
   const out: Ui = {};
   if (typeof r.accent === 'string' && HEX.test(r.accent)) out.accent = r.accent;
   if (Array.isArray(r.hidden)) out.hidden = r.hidden.filter((t: unknown) => typeof t === 'string');
+  if (r.mode === 'all' || MODES.includes(r.mode)) out.mode = r.mode;
   if (r.side === 'right') out.side = 'right';
   if (r.contrast === 'high') out.contrast = 'high';
   if (r.size === 'large' || r.size === 'larger') out.size = r.size;
