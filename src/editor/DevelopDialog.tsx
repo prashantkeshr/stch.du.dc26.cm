@@ -7,6 +7,7 @@ import { useEditor } from '../store/editor';
 import { db } from '../storage/db';
 import { Dialog, fail, toast } from '../ui/controls';
 import { replacePicture } from './imageActions';
+import { latestOnly, run } from '../work/run';
 
 async function load(assetId: string): Promise<HTMLImageElement> {
   const row = await db.assets.get(assetId);
@@ -22,16 +23,29 @@ async function load(assetId: string): Promise<HTMLImageElement> {
   }
 }
 
-/** Draws the picture no larger than `limit` on its long side, developed. */
-function paint(canvas: HTMLCanvasElement, img: HTMLImageElement, limit: number, settings: Develop) {
+/** Draws the picture no larger than `limit` on its long side, ready to be developed. */
+function sized(canvas: HTMLCanvasElement, img: HTMLImageElement, limit: number) {
   const w = img.naturalWidth || 1024, h = img.naturalHeight || 1024;
   const k = Math.min(1, limit / Math.max(w, h));
   canvas.width = Math.max(1, Math.round(w * k));
   canvas.height = Math.max(1, Math.round(h * k));
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { ctx, data: ctx.getImageData(0, 0, canvas.width, canvas.height) };
+}
+
+/** Developed straight away: for the small filter pictures. */
+function paint(canvas: HTMLCanvasElement, img: HTMLImageElement, limit: number, settings: Develop) {
+  const { ctx, data } = sized(canvas, img, limit);
   develop(data.data, canvas.width, canvas.height, settings);
+  ctx.putImageData(data, 0, 0);
+}
+
+/** Developed in the background: for the preview and the saved picture. */
+async function paintAway(canvas: HTMLCanvasElement, img: HTMLImageElement, limit: number, settings: Develop) {
+  const { ctx, data } = sized(canvas, img, limit);
+  const out = await run('develop', data.data, canvas.width, canvas.height, settings);
+  data.data.set(out);
   ctx.putImageData(data, 0, 0);
 }
 
@@ -88,15 +102,21 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
     if (reuse) setSettings({ ...NEUTRAL, ...kept.settings });
     load(source.current).then(setImg, (e) => { fail(e); onClose(); });
   }, [id, onClose]);
+  const queue = useRef(latestOnly());
   useEffect(() => {
     if (!img) return;
-    const frame = requestAnimationFrame(() => {
+    queue.current(async () => {
+      // Drawn aside first, so the preview never shows the picture half done.
+      const made = document.createElement('canvas');
+      await paintAway(made, img, 640, before ? NEUTRAL : settings);
       const c = view.current;
       if (!c) return;
-      paint(c, img, 640, before ? NEUTRAL : settings);
-      setLevels(histogram(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data));
+      c.width = made.width;
+      c.height = made.height;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(made, 0, 0);
+      setLevels(histogram(ctx.getImageData(0, 0, c.width, c.height).data));
     });
-    return () => cancelAnimationFrame(frame);
   }, [img, settings, before]);
 
   const looks = useMemo(() => [...LOOKS, ...mine], [mine]);
@@ -117,7 +137,7 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
     setBusy(true);
     try {
       const out = document.createElement('canvas');
-      paint(out, img!, 4096, settings);
+      await paintAway(out, img!, 4096, settings);
       const blob = await new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('The browser could not save the result.'))), 'image/png'));
       if (await replacePicture(id, blob)) {
         const made = useEditor.getState().page().objects[id].assetId;
@@ -134,7 +154,7 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
       for (const other of others) {
         const picture = await load(useEditor.getState().page().objects[other].assetId!);
         const out = document.createElement('canvas');
-        paint(out, picture, 4096, settings);
+        await paintAway(out, picture, 4096, settings);
         const blob = await new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('The browser could not save the result.'))), 'image/png'));
         await replacePicture(other, blob);
       }

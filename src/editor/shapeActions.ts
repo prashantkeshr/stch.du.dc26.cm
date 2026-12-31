@@ -6,7 +6,7 @@ import { offsetRing, strokeRing } from '../model/offset';
 import { applyMaster, stampFooter } from '../model/textops';
 import { download } from '../export/exporter';
 import type { Obj } from '../model/types';
-import { traceOutlines } from '../model/trace';
+import { run } from '../work/run';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { db } from '../storage/db';
@@ -44,7 +44,7 @@ export async function traceSelected() {
     canvas.height = Math.max(1, Math.round(bitmap.height * k));
     const ctx = canvas.getContext('2d')!;
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const rings = traceOutlines(ctx.getImageData(0, 0, canvas.width, canvas.height), 128);
+    const rings = await run('trace', ctx.getImageData(0, 0, canvas.width, canvas.height), 128);
     if (!rings.length) return toast('No dark areas were found to trace.');
     const x = o.x + o.width + 24;
     const paths = rings.map((ring) => ({ closed: true, nodes: ring.map((p) => ({ p: { x: x + (p.x / canvas.width) * o.width, y: o.y + (p.y / canvas.height) * o.height } })) }));

@@ -4,7 +4,7 @@ import { exportImage, renderCanvas, target, download } from '../export/exporter'
 import { applyAction, type Action } from '../model/actions';
 import { BLENDS, type Blend } from '../model/layers';
 import { createObj } from '../model/factory';
-import { exposureFuse, focusStack, panorama } from '../model/merge';
+import { run } from '../work/run';
 import { readPsd, writePsd, type PsdLayer } from '../model/psd';
 import type { Pixels } from '../model/retouch';
 import { selectionBounds, boundsOf } from '../model/tree';
@@ -64,8 +64,7 @@ export async function combinePictures(how: Combine) {
   const limit = 1600, biggest = Math.max(...list.map((p) => Math.max(p.width, p.height)));
   if (biggest > limit) list = list.map((p) => resize(p, Math.round((p.width * limit) / biggest), Math.round((p.height * limit) / biggest)));
   if (how !== 'panorama') list = list.map((p) => resize(p, list[0].width, list[0].height));
-  await new Promise((r) => setTimeout(r, 30));
-  const out = how === 'panorama' ? panorama(list) : how === 'focus' ? focusStack(list) : exposureFuse(list);
+  const out = await run(how, list);
   const box = selectionBounds(page, chosen.map((o) => o.id))!;
   const k = chosen[0].width / list[0].width;
   await place([{ pixels: out, name: how === 'panorama' ? 'Panorama' : how === 'focus' ? 'Focus stack' : 'HDR', x: box.x, y: box.y + box.height + 30, width: out.width * k, height: out.height * k }]);

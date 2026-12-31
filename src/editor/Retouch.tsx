@@ -1,10 +1,11 @@
+import { run } from '../work/run';
 // A picture editor with layers: paint, repair, warp and select. The original stays in undo.
 import { useEffect, useRef, useState } from 'react';
 import { parseAbr, shrink, stampFromRgba, type Stamp } from '../model/brushes';
 import { createObj } from '../model/factory';
 import { CurveEditor } from './CurveEditor';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
-import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp, wetColor, quickSelect,
+import { combineMask, dab, featherMask, floodFill, gradientFill, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp, wetColor, quickSelect,
   type Brush, type Mask, type Pixels, type Tip, type Touch, keepAlpha } from '../model/retouch';
 import type { Point } from '../model/types';
 import * as cmd from '../store/commands';
@@ -117,6 +118,8 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const [active, setActive] = useState(0);
   const [onMask, setOnMask] = useState(false);
   const [locked, setLocked] = useState(false);
+  // While a slow job runs in the background, nothing else may change the picture.
+  const [working, setWorking] = useState(false);
   /** 0 shows the picture; 1 to 4 show red, green, blue or see-through strength as grey. */
   const [channel, setChannel] = useState(0);
   const viewing = useRef(0);
@@ -242,8 +245,20 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     select(Uint8Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4 + c] > 127 ? 1 : 0)));
   };
 
+  const fillIn = async () => {
+    const b = target()!;
+    remember();
+    setWorking(true);
+    try {
+      b.data.set(await run('inpaint', b, mask.current!));
+      show();
+      select(null);
+    } catch (e) { fail(e); }
+    setWorking(false);
+  };
+
   const down = (e: React.PointerEvent) => {
-    if (!ready) return;
+    if (!ready || working) return;
     const p = at(e);
     if (copying && (e.altKey || picking || !source.current)) {
       source.current = p;
@@ -406,7 +421,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
 
   return (
     <Dialog title="Retouch picture" onClose={onClose}>
-      <div className="retouch">
+      <div className="retouch" inert={working}>
         <div className="retouch-tools" role="toolbar" aria-label="Retouch tools">
           {TOOLS.map(([key, name]) => (
             <button key={key} type="button" className={`btn${tool === key ? ' on' : ''}`} aria-pressed={tool === key} onClick={() => setTool(key)}>{name}</button>
@@ -555,7 +570,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
           {selected && (
             <>
               <button type="button" className="btn" disabled={!target()} onClick={() => { const b = target()!; remember(); strength().forEach((v, i) => { b.data[i * 4 + 3] *= 1 - v; }); show(); }}>Delete selected</button>
-              <button type="button" className="btn" disabled={!target() || onMask} onClick={() => { const b = target()!; remember(); inpaint(b, mask.current!); show(); select(null); }}>Remove and fill in</button>
+              <button type="button" className="btn" disabled={!target() || onMask} onClick={() => void fillIn()}>{working ? 'Filling in…' : 'Remove and fill in'}</button>
               <button type="button" className="btn" onClick={() => select(invertMask(mask.current!))}>Invert selection</button>
               <details className="aids up">
                 <summary className="btn">Move or resize</summary>
