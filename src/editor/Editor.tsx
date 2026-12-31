@@ -1,5 +1,6 @@
-import { MODE_NAMES, MODE_TOOL, PHONE, firstMode, inMenu, inRail, type Mode } from '../model/modes';
-import { arrange, moveOnto, step } from '../model/toolbar';
+import { MENU_TOOLS, MODE_NAMES, MODE_TOOL, PHONE, firstMode, inMenu, inRail, type Mode } from '../model/modes';
+import { arrange, columnsFor, moveOnto, step } from '../model/toolbar';
+import { PrintDialog } from './PrintDialog';
 import { fromExcalidraw } from '../export/excalidraw';
 import { exportGif, exportPptx } from '../export/deck';
 import { attachFile, importPdf, insertSvgShapes } from '../store/editor';
@@ -48,8 +49,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Blocks, Replace, Clapperboard, Mic, Volume2, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, FlipHorizontal2, FlipVertical2, type LucideIcon,
-} from 'lucide-react';
+  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, FlipHorizontal2, FlipVertical2, type LucideIcon, Map as MapIcon, Code, Box as Box3d, PersonStanding, Waves, Blend, PictureInPicture2, FileImage, Printer } from 'lucide-react';
 import { textStyle, createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
 import { selectionBounds } from '../model/tree';
@@ -89,7 +89,13 @@ const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
 const EXTRAS = ['image', 'shapes', 'handwriting', 'icons', 'media', 'layers'];
-const DEFAULT_BAR = [...TOOLS.map((g) => g.map((t) => t[0] as string)), EXTRAS];
+/** Menu entries that also have a toolbar button, in groups: making things, changing them, and getting them in and out. */
+const MORE_TOOLS: [string, LucideIcon][][] = [
+  [['table', Table], ['textDiagram', Wand2], ['chart', ChartColumn], ['maps', MapIcon], ['code', Code], ['solid', Box3d], ['figure', PersonStanding], ['make', Blocks]],
+  [['warp', Waves], ['mesh', Blend], ['trace', Spline], ['cut', Slice], ['find', Replace], ['colours', Palette], ['brand', SwatchBook], ['comment', MessageSquare]],
+  [['timer', Timer], ['reference', PictureInPicture2], ['motion', Clapperboard], ['scan', ScanLine], ['voice', Mic], ['psd', FileImage], ['print', Printer]],
+];
+const DEFAULT_BAR = [...TOOLS.map((g) => g.map((t) => t[0] as string)), EXTRAS, ...MORE_TOOLS.map((g) => g.map(([id]) => id))];
 const DEFAULT_KEYS: Keys = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [t, k]));
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -235,8 +241,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     return () => removeEventListener('resize', measure);
   }, []);
   const phone = screen.width <= 600;
-  // Two columns unless chosen otherwise; a very short screen takes three so every tool stays in view.
-  const columns = ui.columns ?? (screen.height <= 500 ? 3 : 2);
+  // Two columns, or as many more as it takes to keep every tool in view, unless a number was chosen.
+  const bar = arrange(DEFAULT_BAR, ui.bar);
+  const columns = ui.columns ?? columnsFor(bar.map((group) => group.filter((id) => inRail(mode, id) && !ui.hidden?.includes(id)).length), screen.height);
   const [help, setHelp] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [penSetup, setPenSetup] = useState(false);
@@ -270,6 +277,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [palette, setPalette] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [workshop, setWorkshop] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const comment = () => {
     const centre = viewCenter();
     useEditor.getState().commit((p) => addComment(p, { x: Math.round(centre.x), y: Math.round(centre.y) }, ''));
@@ -369,6 +377,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         else if (k === 'g') run(() => (e.shiftKey ? ungroupSelection() : groupSelection()));
         else if (k === 's') run(() => void saveNow());
         else if (k === 'e') run(() => setDialog('export'));
+        else if (k === 'p') run(() => setPrinting(true));
         else if (k === 'h') run(() => setExtra('find'));
         else if (e.code === 'BracketRight') run(() => orderSelection('front'));
         else if (e.code === 'BracketLeft') run(() => orderSelection('back'));
@@ -561,6 +570,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('File', 'Import shapes', () => shapePick.current?.click(), '', 'library components');
     add('Insert', 'Scan with camera', () => setScanning(true), '', 'photo document perspective');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
+    add('File', 'Print', () => setPrinting(true), `${mod}P`, 'printer paper a4 poster tile crop marks separations pdf');
     add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
     add('File', 'Save version', () => void saveNow(), `${mod}S`);
     add('File', 'Version history', () => setDialog('history'), undefined, 'restore');
@@ -619,7 +629,16 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     if (id === 'handwriting') return { icon: Signature, label: 'Handwrite into a text box', run: writeByHand };
     if (id === 'icons') return { icon: Smile, label: 'Icons and stickers', run: () => setIcons(true) };
     if (id === 'media') return { icon: Images, label: 'Senses media library', active: dock === 'media', run: () => toggleDock('media') };
-    return { icon: LayersIcon, label: 'Layers', active: dock === 'layers', run: () => toggleDock('layers') };
+    if (id === 'layers') return { icon: LayersIcon, label: 'Layers', active: dock === 'layers', run: () => toggleDock('layers') };
+    const run: Record<string, () => void> = {
+      table: () => insertTable(undefined, viewCenter()), textDiagram: () => setSmart('text'), chart: () => setStudio('chart'), maps: () => setExtra('map'), code: () => setExtra('code'),
+      solid: () => setExtra('solid'), figure: () => setExtra('figure'), make: () => setExtra('make'), warp: () => setExtra('warp'), mesh: () => setExtra('mesh'),
+      trace: () => void traceSelected(), cut: () => void cutWithLine(), find: () => setExtra('find'), colours: () => setSmart('colours'), brand: () => setStudio('brand'),
+      comment, timer: () => setWorkshop(true), reference: () => setReference(true), motion: () => setExtra('motion'), scan: () => setScanning(true),
+      voice: () => voiceType(viewCenter()), psd: () => psdInput.current?.click(), print: () => setPrinting(true),
+    };
+    const icon = MORE_TOOLS.flat().find(([x]) => x === id)![1];
+    return { icon, label: MENU_TOOLS[id], keys: id === 'print' ? `${mod}P` : undefined, run: run[id] };
   };
 
   return (
@@ -682,8 +701,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
 
       <nav className="toolbar" aria-label="Tools">
         <button type="button" className="icon-btn phone-only" aria-label="All tools" title="All tools" onClick={() => setAllTools(true)}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden /></button>
-        {!phone && <button type="button" className="bar-cols" aria-label={columns > 1 ? 'Single column toolbar' : 'Two column toolbar'} title={columns > 1 ? 'Single column' : 'Two columns'} onClick={() => changeUi({ ...ui, columns: columns > 1 ? 1 : 2 })}>{columns > 1 ? '«' : '»'}</button>}
-        {arrange(DEFAULT_BAR, ui.bar).map((group) => group.filter((id) => (inRail(mode, id) && !ui.hidden?.includes(id)) || tool === id))
+        {!phone && <button type="button" className="bar-cols" aria-label={columns > 1 ? 'Single column toolbar' : 'Two column toolbar'} title={columns > 1 ? 'Single column' : 'Two columns'} onClick={() => changeUi({ ...ui, columns: columns > 1 ? 1 : undefined })}>{columns > 1 ? '«' : '»'}</button>}
+        {bar.map((group) => group.filter((id) => (inRail(mode, id) && !ui.hidden?.includes(id)) || tool === id))
           .filter((group) => group.length).map((group) => (
             <div className="tool-group" key={group[0]}>
               {group.map((id) => {
@@ -744,6 +763,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
               { icon: Play, label: 'Present', run: present },
               { icon: Share2, label: 'Share', run: () => setSharing(true) },
               { icon: Search, label: 'Search commands', run: () => setPalette(true) },
+              ...MORE_TOOLS.flat().filter(([id]) => inRail(mode, id) && id !== 'table').map(([id]) => railItem(id)),
             ].filter(({ label }) => {
               const rail: Record<string, string> = { 'Import image': 'image', 'Diagram shapes': 'shapes', Handwriting: 'handwriting', Icons: 'icons', 'Media library': 'media' };
               return rail[label] ? inRail(mode, rail[label]) : inMenu(mode, label === 'Table' ? 'Insert table' : label === 'Present' ? 'Present frames' : label);
@@ -771,6 +791,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             toast('You are now editing the copy.');
           }} />
           <hr />
+          <ModeItem icon={Printer} label="Print" keys={`${mod}P`} onClick={() => setPrinting(true)} />
           <ModeItem icon={Share2} label="Share by link or QR" onClick={() => setSharing(true)} />
           <ModeItem icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
           <ModeItem icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
@@ -883,6 +904,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {checking && <BoardCheck onClose={() => setChecking(false)} />}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
+      {printing && <PrintDialog onClose={() => setPrinting(false)} />}
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} flush={flush} />}
       {dialog === 'keys' && <ShortcutsDialog onClose={() => setDialog(null)} />}
     </div>

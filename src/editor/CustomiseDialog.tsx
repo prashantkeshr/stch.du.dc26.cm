@@ -76,6 +76,7 @@ export function CustomiseDialog({ ui, onChange, onStep, tools, commands, layout,
           <option value="1">1</option>
           <option value="2">2</option>
           <option value="3">3</option>
+          <option value="4">4</option>
         </select>
       </label>
       <p className="hint">Tick the tools you want. The arrows change their order; with a mouse you can also drag a tool on the toolbar onto another.</p>

@@ -36,3 +36,9 @@ export function step(groups: Groups, id: string, by: -1 | 1): Groups {
   }
   return next;
 }
+
+/** Columns that keep every tool in view on a screen this tall: two if it can, four at most. */
+export function columnsFor(sizes: number[], height: number): 2 | 3 | 4 {
+  const tall = (c: number) => sizes.reduce((sum, n) => sum + (n ? Math.ceil(n / c) * 32 + 11 : 0), 64);
+  return tall(2) <= height ? 2 : tall(3) <= height ? 3 : 4;
+}

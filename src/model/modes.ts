@@ -15,7 +15,15 @@ const RAIL: Record<(typeof MODES)[number], string[]> = {
   sketch: ['select', 'lasso', 'pan', 'pencil', 'highlighter', 'eraser', 'bucket', 'rect', 'ellipse', 'line', 'text', 'image', 'handwriting', 'layers'],
   studio: ['select', 'lasso', 'pan', 'pencil', 'eraser', 'cutter', 'bucket', 'rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'pen', 'text', 'image', 'icons', 'media', 'layers'],
 };
-export const inRail = (mode: Mode, tool: string) => mode === 'all' || RAIL[mode].includes(tool);
+export const inRail = (mode: Mode, tool: string): boolean =>
+  MENU_TOOLS[tool] ? inMenu(mode, MENU_TOOLS[tool]) : mode === 'all' || RAIL[mode].includes(tool);
+
+/** Toolbar buttons that do what a menu entry does; each shows in the same modes as its entry. */
+export const MENU_TOOLS: Record<string, string> = {
+  table: 'Insert table', textDiagram: 'Diagram from text', chart: 'Chart from data', maps: 'Maps', code: 'Draw with code', solid: '3D shapes and depth', figure: 'Figure and head references', make: 'Insert and make',
+  warp: 'Warp text', mesh: 'Mesh gradient', trace: 'Trace picture into shapes', cut: 'Cut with selected line', find: 'Find and replace', colours: 'Colour ideas', brand: 'Brand kit',
+  comment: 'Add comment', timer: 'Timer and voting', reference: 'Reference picture', motion: 'Replay, video and recording', scan: 'Scan with camera', voice: 'Voice typing', psd: 'Import a PSD', print: 'Print',
+};
 
 const B = ['board'], S = ['sketch'], P = ['studio'], BS = ['board', 'sketch'], BP = ['board', 'studio'], SP = ['sketch', 'studio'], ANY = ['board', 'sketch', 'studio'];
 /** Menu entries that belong to some modes only. An entry not listed here shows in all of them. */

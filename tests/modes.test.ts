@@ -16,6 +16,12 @@ describe('modes', () => {
     expect(inRail('sketch', 'sticky')).toBe(false);
     expect(inRail('all', 'sticky')).toBe(true);
   });
+  it('puts a menu tool on the toolbar in the same modes as its menu entry', () => {
+    expect(inRail('studio', 'warp')).toBe(true);
+    expect(inRail('board', 'warp')).toBe(false);
+    expect(inRail('board', 'timer')).toBe(true);
+    for (const mode of MODES) expect(inRail(mode, 'print')).toBe(true);
+  });
   it('names only menu entries that exist', () => {
     for (const label of Object.keys(MENU)) expect(editor, label).toContain(label);
   });

@@ -33,7 +33,7 @@ test('tools can be reordered by dragging and in Customise, then reset', async ({
   await page.screenshot({ path: 'test-results/bar-customise.png' });
   await page.getByRole('button', { name: 'Put the toolbar back as it was' }).click();
   await page.keyboard.press('Escape');
-  expect((await at(page, 'Select')).y).toBeLessThan((await at(page, 'Pan')).y);
+  expect((await at(page, 'Lasso select')).x).toBeLessThan((await at(page, 'Pan')).x);
 });
 
 test('every tool is in view on a phone held sideways', async ({ page }) => {
