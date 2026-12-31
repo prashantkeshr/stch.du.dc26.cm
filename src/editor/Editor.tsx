@@ -41,7 +41,7 @@ import { isMind } from '../model/mind';
 import { growMind, insertItem, insertInstance } from '../store/editor';
 import { deleteSelectedNode, finishPen, pen } from './vectorTools';
 import { editObject, parentOf } from './interaction';
-import { assignCombo, comboFor, comboOf, COMMAND_KEYS, loadCombos, saveCombos, translate } from '../model/keymap';
+import { assignCombo, comboFor, comboOf, COMMAND_KEYS, loadCombos, pressOf, saveCombos, translate } from '../model/keymap';
 import { describeSelection, nextObject } from '../model/a11y';
 import { editLabel, textDraft } from './interaction';
 import { createContext, useContext, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -96,6 +96,7 @@ const MORE_TOOLS: [string, LucideIcon][][] = [
   [['timer', Timer], ['reference', PictureInPicture2], ['motion', Clapperboard], ['scan', ScanLine], ['voice', Mic], ['psd', FileImage], ['print', Printer]],
 ];
 const DEFAULT_BAR = [...TOOLS.map((g) => g.map((t) => t[0] as string)), EXTRAS, ...MORE_TOOLS.map((g) => g.map(([id]) => id))];
+const keyOf = (id: string) => comboFor(loadCombos(), id).replace('Ctrl+', mod);
 const DEFAULT_KEYS: Keys = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [t, k]));
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -357,12 +358,9 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     const onKey = (raw: KeyboardEvent) => {
       // A shortcut the person changed is turned back into the standard one before anything reads it.
       let e = raw;
-      const as = (raw.target as HTMLElement).closest?.('dialog,textarea,input') ? undefined : translate(raw, loadCombos());
+      const as = (raw.target as HTMLElement).closest?.('dialog,textarea,input,select,[contenteditable]') ? undefined : translate(raw, loadCombos());
       if (as === null) return raw.preventDefault();
-      if (as) {
-        const parts = as.split('+'), key = parts[parts.length - 1];
-        e = { key: key.toLowerCase(), code: `Key${key}`, ctrlKey: true, metaKey: false, altKey: false, shiftKey: parts.includes('Shift'), target: raw.target, preventDefault: () => raw.preventDefault() } as unknown as KeyboardEvent;
-      }
+      if (as) e = { ...pressOf(as), target: raw.target, preventDefault: () => raw.preventDefault() } as unknown as KeyboardEvent;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !(e.target as HTMLElement).closest?.('dialog,textarea')) {
         e.preventDefault();
         return setPalette(true);
@@ -538,23 +536,23 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     for (const [value, label] of MODE_NAMES) add('View', `Mode: ${label}`, () => setMode(value), undefined, 'workspace persona tools whiteboard sketch studio');
     for (const [tool, , label] of TOOLS.flat()) add('Tool', label, () => useEditor.getState().setTool(tool), loadKeys(DEFAULT_KEYS)[tool]);
     if (sel.length) {
-      add('Selection', 'Duplicate selection', duplicateSelection, `${mod}D`, 'copy clone');
+      add('Selection', 'Duplicate selection', duplicateSelection, keyOf('duplicate'), 'copy clone');
       add('Selection', 'Delete selection', deleteSelection, 'Del', 'remove erase');
-      if (sel.length > 1) add('Selection', 'Group', groupSelection, `${mod}G`);
-      if (sel.some((o) => o.type === 'group')) add('Selection', 'Ungroup', ungroupSelection, `${mod}Shift+G`);
-      add('Selection', 'Bring to front', () => orderSelection('front'), `${mod}]`, 'layer order');
-      add('Selection', 'Send to back', () => orderSelection('back'), `${mod}[`, 'layer order');
+      if (sel.length > 1) add('Selection', 'Group', groupSelection, keyOf('group'));
+      if (sel.some((o) => o.type === 'group')) add('Selection', 'Ungroup', ungroupSelection, keyOf('ungroup'));
+      add('Selection', 'Bring to front', () => orderSelection('front'), keyOf('front'), 'layer order');
+      add('Selection', 'Send to back', () => orderSelection('back'), keyOf('back'), 'layer order');
       add('Selection', sel[0].locked ? 'Unlock' : 'Lock', () => toggleFlag('locked'));
       add('Selection', sel[0].visible ? 'Hide' : 'Show', () => toggleFlag('visible'));
-      add('Selection', 'Copy style', () => void copyStyle(), `${mod}Alt+C`, 'format painter');
-      if (hasCopiedStyle()) add('Selection', 'Paste style', applyCopiedStyle, `${mod}Alt+V`, 'format painter');
+      add('Selection', 'Copy style', () => void copyStyle(), keyOf('copyStyle'), 'format painter');
+      if (hasCopiedStyle()) add('Selection', 'Paste style', applyCopiedStyle, keyOf('pasteStyle'), 'format painter');
       add('Selection', 'Create component', () => { if (!makeComponent()) toast('Those objects cannot become a component.'); }, undefined, 'reuse symbol');
       if (booleanOperands(page, s.selection))
         for (const [op, label] of BOOLEAN_OPS) add('Combine', label, () => void runBoolean(op), undefined, 'boolean merge shapes');
       add('View', 'Zoom to selection', () => fitAll(true), 'Shift+2');
     }
-    if (s.past.length) add('Edit', 'Undo', () => useEditor.getState().undo(), `${mod}Z`);
-    if (s.future.length) add('Edit', 'Redo', () => useEditor.getState().redo(), `${mod}Shift+Z`);
+    if (s.past.length) add('Edit', 'Undo', () => useEditor.getState().undo(), keyOf('undo'));
+    if (s.future.length) add('Edit', 'Redo', () => useEditor.getState().redo(), keyOf('redo'));
     add('Arrange', 'Auto layout top to bottom', () => { if (!autoLayout('down')) toast('Connect or select at least two shapes first.'); }, undefined, 'tidy diagram');
     add('Arrange', 'Auto layout left to right', () => { if (!autoLayout('right')) toast('Connect or select at least two shapes first.'); }, undefined, 'tidy diagram');
     for (const group of LIBRARY)
@@ -570,7 +568,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Cut with selected line', () => void cutWithLine(), '', 'knife slice split');
     add('Tools', 'Trace picture into shapes', () => void traceSelected(), '', 'vectorise outline image');
     add('Insert', 'Insert and make', () => setExtra('make'), '', 'qr barcode equation maths calendar gantt mockup arc compass offset outline measure footer page number master');
-    add('Tools', 'Find and replace', () => setExtra('find'), `${mod}H`, 'search text');
+    add('Tools', 'Find and replace', () => setExtra('find'), keyOf('find'), 'search text');
     add('Create', 'Draw with code', () => setExtra('code'), '', 'python turtle css mermaid graphviz dot plantuml illustration');
     add('Create', 'Maps', () => setExtra('map'), '', 'geojson geography choropleth pin route scale');
     add('Create', '3D shapes and depth', () => setExtra('solid'), '', 'solid cube box cylinder sphere extrude model obj');
@@ -585,14 +583,14 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('File', 'Import shapes', () => shapePick.current?.click(), '', 'library components');
     add('Insert', 'Scan with camera', () => setScanning(true), '', 'photo document perspective');
     add('File', 'Share', () => setSharing(true), '', 'link qr whatsapp send');
-    add('File', 'Print', () => setPrinting(true), `${mod}P`, 'printer paper a4 poster tile crop marks separations pdf');
-    add('File', 'Export', () => setDialog('export'), `${mod}E`, 'download png jpeg webp svg pdf image');
-    add('File', 'Save version', () => void saveNow(), `${mod}S`);
+    add('File', 'Print', () => setPrinting(true), keyOf('print'), 'printer paper a4 poster tile crop marks separations pdf');
+    add('File', 'Export', () => setDialog('export'), keyOf('export'), 'download png jpeg webp svg pdf image');
+    add('File', 'Save version', () => void saveNow(), keyOf('save'));
     add('File', 'Version history', () => setDialog('history'), undefined, 'restore');
     add('File', 'Import image', () => filePick.current?.click(), undefined, 'photo picture upload');
     add('File', 'All projects', () => void flush(true).then(onExit), undefined, 'dashboard home close');
     add('View', 'Zoom to fit', () => fitAll(), 'Shift+1');
-    add('View', 'Zoom to 100%', () => zoomTo(1), `${mod}0`, 'actual size');
+    add('View', 'Zoom to 100%', () => zoomTo(1), keyOf('actual'), 'actual size');
     for (const [key, label] of [['grid', 'grid'], ['snap', 'snapping'], ['rulers', 'rulers'], ['minimap', 'minimap'], ['outline', 'outline view'], ['pixels', 'pixel preview']] as const)
       add('View', `${s.prefs[key] ? 'Turn off' : 'Turn on'} ${label}`, () => useEditor.getState().setPrefs({ [key]: !s.prefs[key] }), undefined, 'toggle show hide');
     add('View', 'Layers panel', () => setDock('layers'));
@@ -653,7 +651,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       voice: () => voiceType(viewCenter()), psd: () => psdInput.current?.click(), print: () => setPrinting(true),
     };
     const icon = MORE_TOOLS.flat().find(([x]) => x === id)![1];
-    return { icon, label: MENU_TOOLS[id], keys: id === 'print' ? `${mod}P` : undefined, run: run[id] };
+    return { icon, label: MENU_TOOLS[id], keys: id === 'print' ? keyOf('print') : undefined, run: run[id] };
   };
 
   return (
@@ -692,8 +690,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           {MODE_NAMES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <span className="spacer" />
-        <IconButton icon={Undo2} label="Undo" keys={`${mod}Z`} disabled={!canUndo} onClick={() => useEditor.getState().undo()} />
-        <IconButton icon={Redo2} label="Redo" keys={`${mod}Shift+Z`} disabled={!canRedo} onClick={() => useEditor.getState().redo()} />
+        <IconButton icon={Undo2} label="Undo" keys={keyOf('undo')} disabled={!canUndo} onClick={() => useEditor.getState().undo()} />
+        <IconButton icon={Redo2} label="Redo" keys={keyOf('redo')} disabled={!canRedo} onClick={() => useEditor.getState().redo()} />
         <span className="divider wide-only" />
         <span className="wide-only group">
           <IconButton icon={Scissors} label="Cut" keys={`${mod}X`} disabled={!hasSel} onClick={() => { clipboardCopy(); deleteSelection(); }} />
@@ -701,7 +699,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <IconButton icon={ClipboardPaste} label="Paste copied objects" keys={`${mod}V`} onClick={() => (internalClip ? pasteClip(internalClip) : toast(`Copy something first, or press ${mod}V to paste from another app.`))} />
         </span>
         <span className="wide-only"><IconButton icon={Play} label="Present" onClick={present} /></span>
-        <IconButton icon={Search} label="Search commands" keys={`${mod}K`} onClick={() => setPalette(true)} />
+        <IconButton icon={Search} label="Search commands" keys={keyOf('palette')} onClick={() => setPalette(true)} />
         <span className="divider" />
         <span className="wide-only group">
           <IconButton icon={ZoomOut} label="Zoom out" onClick={() => zoomTo(zoom / 1.25)} />
@@ -796,7 +794,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {mainMenu && (
         <Menu at={mainMenu} onClose={() => setMainMenu(null)}>
           <ModeContext.Provider value={mode}>
-          <ModeItem icon={Save} label="Save version" keys={`${mod}S`} onClick={() => void saveNow()} />
+          <ModeItem icon={Save} label="Save version" keys={keyOf('save')} onClick={() => void saveNow()} />
           <ModeItem icon={History} label="Version history" onClick={() => setDialog('history')} />
           <ModeItem icon={CopyPlus} label="Save as a copy" onClick={async () => {
             const d = useEditor.getState().doc;
@@ -806,7 +804,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
             toast('You are now editing the copy.');
           }} />
           <hr />
-          <ModeItem icon={Printer} label="Print" keys={`${mod}P`} onClick={() => setPrinting(true)} />
+          <ModeItem icon={Printer} label="Print" keys={keyOf('print')} onClick={() => setPrinting(true)} />
           <ModeItem icon={Share2} label="Share by link or QR" onClick={() => setSharing(true)} />
           <ModeItem icon={FileDown} label="Download project (.zip)" onClick={async () => download(await toZipFile(useEditor.getState().doc), `${name}.dsketch.zip`)} />
           <ModeItem icon={FileDown} label="Download project (.json)" onClick={async () => download(await toJsonFile(useEditor.getState().doc), `${name}.dsketch.json`)} />
@@ -849,7 +847,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <ModeItem icon={Slice} label="Cut with selected line" onClick={() => void cutWithLine()} />
           <ModeItem icon={Spline} label="Trace picture into shapes" onClick={() => void traceSelected()} />
           <ModeItem icon={Blocks} label="Insert and make" onClick={() => setExtra('make')} />
-          <ModeItem icon={Replace} label="Find and replace" keys={`${mod}H`} onClick={() => setExtra('find')} />
+          <ModeItem icon={Replace} label="Find and replace" keys={keyOf('find')} onClick={() => setExtra('find')} />
           <ModeItem icon={Blocks} label="Draw with code" onClick={() => setExtra('code')} />
           <ModeItem icon={Table} label="Maps" onClick={() => setExtra('map')} />
           <ModeItem icon={Blocks} label="3D shapes and depth" onClick={() => setExtra('solid')} />
@@ -866,7 +864,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <ModeItem icon={ListChecks} label="Check board" onClick={() => setChecking(true)} />
           <ModeItem icon={Lightbulb} label="Show tips" onClick={() => setTips(true)} />
           <ModeItem icon={CircleHelp} label="Help" onClick={() => setHelp(true)} />
-          <ModeItem icon={Keyboard} label="Keyboard shortcuts" keys="?" onClick={() => setDialog('keys')} />
+          <ModeItem icon={Keyboard} label="Keyboard shortcuts" keys={keyOf('shortcuts')} onClick={() => setDialog('keys')} />
           {mode !== 'all' && <>
             <hr />
             <Item icon={LayoutGrid} label="Show everything" onClick={() => setMode('all')} />
@@ -878,8 +876,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
         <Menu at={zoomMenu} onClose={() => setZoomMenu(null)}>
           {[0.5, 1, 2, 4].map((z) => <Item key={z} label={`${z * 100}%`} onClick={() => zoomTo(z)} />)}
           <hr />
-          <Item label="Zoom to fit" keys="Shift+1" onClick={() => fitAll()} />
-          <Item label="Zoom to selection" keys="Shift+2" disabled={!hasSel} onClick={() => fitAll(true)} />
+          <Item label="Zoom to fit" keys={keyOf('fit')} onClick={() => fitAll()} />
+          <Item label="Zoom to selection" keys={keyOf('fitSelection')} disabled={!hasSel} onClick={() => fitAll(true)} />
         </Menu>
       )}
       {context && <ContextMenu at={context} onClose={() => setContext(null)} onCopy={clipboardCopy} onExport={() => setDialog('export')} />}
@@ -1020,8 +1018,8 @@ function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: ()
         <>
           <Item icon={Scissors} label="Cut" keys={`${mod}X`} onClick={() => { onCopy(); deleteSelection(); }} />
           <Item icon={Copy} label="Copy" keys={`${mod}C`} onClick={onCopy} />
-          <Item icon={CopyPlus} label="Duplicate" keys={`${mod}D`} onClick={duplicateSelection} />
-          <Item icon={Trash2} label="Delete" keys="Del" onClick={deleteSelection} />
+          <Item icon={CopyPlus} label="Duplicate" keys={keyOf('duplicate')} onClick={duplicateSelection} />
+          <Item icon={Trash2} label="Delete" keys={keyOf('delete')} onClick={deleteSelection} />
           <Item icon={FlipHorizontal2} label="Flip sideways" onClick={() => flipSelection('x')} />
           <Item icon={FlipVertical2} label="Flip upside down" onClick={() => flipSelection('y')} />
           <Item icon={Palette} label="Select same colour" onClick={() => selectSame('colour')} />
@@ -1031,16 +1029,16 @@ function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: ()
           </div>
           <Item icon={Scissors} label="Cut out part" onClick={() => useEditor.getState().setTool('cutter')} />
           {useEditor.getState().selection.some((id) => useEditor.getState().page().objects[id]?.cuts) && <Item icon={History} label="Restore erased parts" onClick={restoreSelected} />}
-          <Item icon={Paintbrush} label="Copy style" keys={`${mod}Alt+C`} onClick={copyStyle} />
-          <Item icon={PaintRoller} label="Paste style" keys={`${mod}Alt+V`} disabled={!hasCopiedStyle()} onClick={applyCopiedStyle} />
+          <Item icon={Paintbrush} label="Copy style" keys={keyOf('copyStyle')} onClick={copyStyle} />
+          <Item icon={PaintRoller} label="Paste style" keys={keyOf('pasteStyle')} disabled={!hasCopiedStyle()} onClick={applyCopiedStyle} />
           <hr />
-          <Item icon={BringToFront} label="Bring to front" keys={`${mod}]`} onClick={() => orderSelection('front')} />
-          <Item icon={ArrowUp} label="Bring forward" keys="]" onClick={() => orderSelection('forward')} />
-          <Item icon={ArrowDown} label="Send backward" keys="[" onClick={() => orderSelection('backward')} />
-          <Item icon={SendToBack} label="Send to back" keys={`${mod}[`} onClick={() => orderSelection('back')} />
+          <Item icon={BringToFront} label="Bring to front" keys={keyOf('front')} onClick={() => orderSelection('front')} />
+          <Item icon={ArrowUp} label="Bring forward" keys={keyOf('forward')} onClick={() => orderSelection('forward')} />
+          <Item icon={ArrowDown} label="Send backward" keys={keyOf('backward')} onClick={() => orderSelection('backward')} />
+          <Item icon={SendToBack} label="Send to back" keys={keyOf('back')} onClick={() => orderSelection('back')} />
           <hr />
-          <Item icon={Group} label="Group" keys={`${mod}G`} disabled={selection.length < 2} onClick={groupSelection} />
-          <Item icon={Ungroup} label="Ungroup" keys={`${mod}Shift+G`} disabled={first.type !== 'group'} onClick={ungroupSelection} />
+          <Item icon={Group} label="Group" keys={keyOf('group')} disabled={selection.length < 2} onClick={groupSelection} />
+          <Item icon={Ungroup} label="Ungroup" keys={keyOf('ungroup')} disabled={first.type !== 'group'} onClick={ungroupSelection} />
           <Item icon={Lock} label={first.locked ? 'Unlock' : 'Lock'} onClick={() => toggleFlag('locked')} />
           <Item icon={EyeOff} label={first.visible ? 'Hide' : 'Show'} onClick={() => toggleFlag('visible')} />
           <hr />
@@ -1056,8 +1054,8 @@ function ContextMenu({ at, onClose, onCopy, onExport }: { at: Point; onClose: ()
             const b = selectionBounds({ ...s.page(), objects: Object.fromEntries(objs.map((o) => [o.id, o])) }, internalClip.roots)!;
             pasteClip(internalClip, s.view.x + (at.x - host.left) / s.view.zoom - b.x, s.view.y + (at.y - host.top) / s.view.zoom - b.y);
           }} />
-          <Item label="Zoom to fit" keys="Shift+1" onClick={() => fitAll()} />
-          <Item label="Zoom to 100%" keys={`${mod}0`} onClick={() => zoomTo(1)} />
+          <Item label="Zoom to fit" keys={keyOf('fit')} onClick={() => fitAll()} />
+          <Item label="Zoom to 100%" keys={keyOf('actual')} onClick={() => zoomTo(1)} />
         </>
       )}
     </Menu>
@@ -1191,14 +1189,11 @@ function HistoryDialog({ onClose, flush }: { onClose: () => void; flush: () => P
   );
 }
 
+/** Keys that stay as they are: they belong to the pointer, the browser's clipboard or moving about. */
 const shortcuts = (): [string, string][] => [
-  ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, ${mod}+ / ${mod}−, pinch`],
-  ['Zoom to 100% / fit / selection', `${mod}0, Shift+1, Shift+2`], ['Undo / redo', `${mod}Z, ${mod}Shift+Z`],
-  ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate', `${mod}D, or Alt + drag`], ['Delete', 'Del'], ['Mind map: child / sibling', 'Tab / Enter'], ['Search all commands', `${mod}K`],
-  ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G, ${mod}Shift+G`], ['Enter a group, edit text, label a shape', 'Double-click'], ['Pen: finish or close', 'Enter, or click the first point'], ['Edit nodes of a path', 'Double-click; Del removes'],
-  ['Layer order', `[ ], with ${mod}for back / front`], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'],
-  ['Save version', `${mod}S`], ['Export', `${mod}E`],
-  ['Copy / paste style', `${mod}Alt+C, ${mod}Alt+V`],
+  ['Pan', 'Space + drag, middle drag, scroll'], ['Zoom', `${mod}scroll, pinch`], ['Copy / cut / paste', `${mod}C, ${mod}X, ${mod}V`], ['Duplicate by dragging', 'Alt + drag'],
+  ['Mind map: child / sibling', 'Tab / Enter'], ['Enter a group, edit text, label a shape', 'Double-click'], ['Pen: finish or close', 'Enter, or click the first point'],
+  ['Edit nodes of a path', 'Double-click; Del removes'], ['Nudge', 'Arrows (Shift: 10px)'], ['Keep proportions / straight lines', 'Shift while dragging'], ['Leave a tool or selection', 'Escape'],
 ];
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
@@ -1235,12 +1230,12 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         {shortcuts().map(([a, b]) => <div key={a + b}><dt>{a}</dt><dd><kbd>{b}</kbd></dd></div>)}
       </dl>
       <h3 className="check-head">Commands</h3>
-      <p className="hint">Press the new combination while a box is focused. It needs Ctrl or ⌘.</p>
+      <p className="hint">Focus a box and press the new keys. Use Ctrl or ⌘, Alt or Shift, or a key such as [ ] ? F2 or Delete. Plain letters pick tools, and a combination already in use swaps places.</p>
       {COMMAND_KEYS.map(([id, label]) => (
         <label className="field" key={id}>
           <span>{label}</span>
           <input readOnly aria-label={`Shortcut for ${label}`} value={comboFor(combos, id).replace('Ctrl+', mod)}
-            onKeyDown={(e) => { const c = comboOf(e); if (c) { e.preventDefault(); e.stopPropagation(); keepCombos(assignCombo(combos, id, c)); } }} />
+            onKeyDown={(e) => { const c = comboOf(e.nativeEvent); if (c) { e.preventDefault(); e.stopPropagation(); keepCombos(assignCombo(combos, id, c)); } }} />
         </label>
       ))}
       <button type="button" className="btn" onClick={() => { resetKeys(); setKeys(DEFAULT_KEYS); keepCombos({}); }}>Reset to default keys</button>

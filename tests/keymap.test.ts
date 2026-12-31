@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignCombo, comboOf, translate } from '../src/model/keymap';
+import { assignCombo, comboOf, pressOf, translate } from '../src/model/keymap';
 import { createDoc, createObj } from '../src/model/factory';
 import { validateDoc } from '../src/model/validate';
 import { toSvg } from '../src/export/svg';
@@ -39,5 +39,32 @@ describe('line ends and corners', () => {
   it('show in SVG', () => {
     const svg = toSvg(page, { ids: [o.id], box: { x: 0, y: 0, width: 50, height: 50 }, background: null, images: {} } as never);
     expect(svg).toContain('stroke-linecap="square" stroke-linejoin="miter"');
+  });
+});
+
+describe('every shortcut can be changed', () => {
+  it('reads keys with no Ctrl, and characters changed by Shift or Alt', () => {
+    expect(comboOf({ ...press('Delete'), code: 'Delete' })).toBe('Delete');
+    expect(comboOf({ ...press('Backspace'), code: 'Backspace' })).toBe('Delete');
+    expect(comboOf({ ...press('!', { shiftKey: true }), code: 'Digit1' })).toBe('Shift+1');
+    expect(comboOf({ ...press('?', { shiftKey: true }), code: 'Slash' })).toBe('?');
+    expect(comboOf({ ...press('ç', { ctrlKey: true, altKey: true }), code: 'KeyC' })).toBe('Ctrl+Alt+C');
+    expect(comboOf({ ...press(']'), code: 'BracketRight' })).toBe(']');
+    expect(comboOf({ ...press('1', { altKey: true }), code: 'Digit1' })).toBeNull();
+    expect(comboOf({ ...press('Tab'), code: 'Tab' })).toBeNull();
+  });
+  it('moves delete, layer order and printing, old keys and their aliases included', () => {
+    const mine = assignCombo(assignCombo({}, 'delete', 'Ctrl+J'), 'forward', 'F2');
+    expect(translate(press('j', { ctrlKey: true }), mine)).toBe('Delete');
+    expect(translate({ ...press('Backspace'), code: 'Backspace' }, mine)).toBeNull();
+    expect(translate({ ...press('F2'), code: 'F2' }, mine)).toBe(']');
+    expect(translate({ ...press(']'), code: 'BracketRight' }, mine)).toBeNull();
+    expect(translate(press('z', { ctrlKey: true, shiftKey: true }), assignCombo({}, 'redo', 'Ctrl+R'))).toBeNull();
+  });
+  it('turns a standard combination back into a key press', () => {
+    expect(pressOf('Ctrl+Alt+V')).toMatchObject({ key: 'v', code: 'KeyV', ctrlKey: true, altKey: true, shiftKey: false });
+    expect(pressOf('Shift+2')).toMatchObject({ code: 'Digit2', shiftKey: true, ctrlKey: false });
+    expect(pressOf('Ctrl+[')).toMatchObject({ key: '[', code: 'BracketLeft' });
+    expect(pressOf('Delete')).toMatchObject({ key: 'Delete', code: 'Delete' });
   });
 });
