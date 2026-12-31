@@ -46,7 +46,7 @@ export function CustomiseDialog({ ui, onChange, onStep, tools, commands, layout,
       <label className="field">
         <span>Language / भाषा</span>
         <select aria-label="Language" value={currentLang()} onChange={(e) => { localStorage.setItem('dsketch:lang', e.target.value); location.reload(); }}>
-          <option value="en">English</option><option value="hi">हिन्दी (menus and tools)</option>
+          <option value="en">English</option><option value="hi">हिन्दी</option>
         </select>
       </label>
       <div className="btn-row">

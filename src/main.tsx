@@ -14,8 +14,11 @@ import { loadDoc } from './storage/db';
 import { useEditor } from './store/editor';
 import { fail, Toasts, useTheme } from './ui/controls';
 import { applyLook, loadUi } from './ui/custom';
+import { currentLang } from './model/packs';
 
 applyLook(loadUi());
+// Loaded only when asked for, so English visitors do not carry the word list.
+if (currentLang() === 'hi') void import('./ui/translate').then((m) => m.startHindi());
 
 const shared = () => (location.hash.startsWith('#/s/') ? location.hash.slice(4) : null);
 const route = () => /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
