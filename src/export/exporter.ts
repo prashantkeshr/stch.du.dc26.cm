@@ -1,3 +1,4 @@
+import { tellDiya } from '../connect/diya';
 import { boundsOf, selectionBounds, topLevel, withDescendants } from '../model/tree';
 import { slides } from '../model/slides';
 import type { Box, Doc, Obj, Page } from '../model/types';
@@ -130,6 +131,7 @@ export async function exportHtml(page: Page): Promise<Blob> {
 }
 
 export function download(blob: Blob, filename: string) {
+  tellDiya(blob, filename);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename.replace(/[\\/:*?"<>|]+/g, '-');

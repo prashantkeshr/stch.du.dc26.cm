@@ -12,11 +12,13 @@ import { Editor } from './editor/Editor';
 import { OpenShared } from './dashboard/OpenShared';
 import { loadDoc } from './storage/db';
 import { useEditor } from './store/editor';
-import { fail, Toasts, useTheme } from './ui/controls';
+import { fail, toast, Toasts, useTheme } from './ui/controls';
+import { connectDiya } from './connect/diya';
 import { applyLook, loadUi } from './ui/custom';
 import { currentLang } from './model/packs';
 
 applyLook(loadUi());
+connectDiya(toast);
 // Loaded only when asked for, so English visitors do not carry the word list.
 if (currentLang() === 'hi') void import('./ui/translate').then((m) => m.startHindi());
 
