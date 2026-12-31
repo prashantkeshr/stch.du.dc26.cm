@@ -16,7 +16,7 @@ import { flipObjects, sameAs } from '../model/design';
 import { PenDialog } from './PenDialog';
 import { joinNetwork } from '../model/path';
 import { ActionsDialog } from './ActionsDialog';
-import { batchExport, combinePictures, exportPsd, importPsd } from './studioActions';
+import { CAMERA_FILE, batchExport, cameraPicture, combinePictures, exportPsd, exportTiff, importPsd } from './studioActions';
 import { StepsDialog } from './StepsDialog';
 import { MakeDialog } from './MakeDialog';
 import { FindDialog } from './FindDialog';
@@ -275,7 +275,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           const r = await importPdf(f, here, (done, total) => toast(`Importing page ${done} of ${total}…`));
           toast(r.total > r.imported ? `Imported the first ${r.imported} of ${r.total} pages.` : `Imported ${r.imported} page${r.imported === 1 ? '' : 's'}.`);
           fitAll();
-        } else await (f.type.startsWith('image/') || /\.svg$/i.test(f.name) ? insertImage(f, f.name, here) : attachFile(f, here));
+        } else if (CAMERA_FILE.test(f.name)) await insertImage(await cameraPicture(f), f.name, here);
+        else await (f.type.startsWith('image/') || /\.svg$/i.test(f.name) ? insertImage(f, f.name, here) : attachFile(f, here));
       } catch (e) { fail(e); }
     }
   }, []);
@@ -558,6 +559,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Help', 'Search help', () => setHelp(true), undefined, 'how do i guide');
     add('File', 'Import a PSD', () => psdInput.current?.click(), undefined, 'photoshop layers');
     add('File', 'Export page as PSD', () => void exportPsd().catch(fail), undefined, 'photoshop');
+    add('File', 'Export page as TIFF', () => void exportTiff(false).catch(fail), undefined, 'print');
+    add('File', 'Export page as CMYK TIFF', () => void exportTiff(true).catch(fail), undefined, 'print four colour inks');
     add('File', 'Export each as PNG', () => void batchExport().catch(fail), undefined, 'batch zip frames');
     add('Edit', 'Actions', () => setShowActions(true), undefined, 'record macro repeat');
     for (const [name, by] of [['Turn view left', -15], ['Turn view right', 15]] as const)
@@ -642,7 +645,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />
           <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
         </div>
-        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw"
           onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       </nav>
 
@@ -731,6 +734,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={SwatchBook} label="Brand kit" onClick={() => setStudio('brand')} />
           <Item icon={FileDown} label="Import a PSD" onClick={() => psdInput.current?.click()} />
           <Item icon={FileDown} label="Export page as PSD" onClick={() => void exportPsd().catch(fail)} />
+          <Item icon={FileDown} label="Export page as TIFF" onClick={() => void exportTiff(false).catch(fail)} />
+          <Item icon={FileDown} label="Export page as CMYK TIFF" onClick={() => void exportTiff(true).catch(fail)} />
           <Item icon={FileDown} label="Export each as PNG (.zip)" onClick={() => void batchExport().catch(fail)} />
           <Item icon={Shapes} label="Join pictures as panorama" onClick={() => void combinePictures('panorama').catch(fail)} />
           <Item icon={Shapes} label="Focus stack pictures" onClick={() => void combinePictures('focus').catch(fail)} />

@@ -82,6 +82,28 @@ export function wetColor(img: Pixels, x: number, y: number, r: number, carried: 
   }) as [number, number, number];
 }
 
+/** Quick selection: grows from under the brush over colour close to it, a few brush widths at most. */
+export function quickSelect(img: Pixels, x: number, y: number, r: number, mask: Mask, tolerance = 40): Uint8Array {
+  const { width, height, data } = img, out = mask ? mask.slice() : new Uint8Array(width * height);
+  // The colour right under the centre leads, so a brush over an edge does not average two colours.
+  const cx = Math.max(0, Math.min(width - 1, Math.round(x))), cy = Math.max(0, Math.min(height - 1, Math.round(y)));
+  const mid = cy * width + cx, want = [data[mid * 4], data[mid * 4 + 1], data[mid * 4 + 2]];
+  const like = (i: number) => Math.max(Math.abs(data[i * 4] - want[0]), Math.abs(data[i * 4 + 1] - want[1]), Math.abs(data[i * 4 + 2] - want[2])) <= tolerance;
+  const seen = new Uint8Array(width * height), reach = r * 3, todo = [mid];
+  seen[mid] = 1;
+  while (todo.length) {
+    const i = todo.pop()!, px = i % width, py = (i / width) | 0;
+    out[i] = 1;
+    for (const [nx, ny] of [[px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]]) {
+      const j = ny * width + nx;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height || seen[j] || Math.hypot(nx - x, ny - y) > reach || !like(j)) continue;
+      seen[j] = 1;
+      todo.push(j);
+    }
+  }
+  return out;
+}
+
 export type Touch = 'dodge' | 'burn' | 'sponge' | 'redeye';
 /** A soft brush that lightens, darkens, drains colour or takes the red out of an eye. */
 export function tune(img: Pixels, x: number, y: number, r: number, mode: Touch, mask: Mask) {

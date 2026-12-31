@@ -108,3 +108,39 @@ test('a picture becomes a brush tip for wet paint', async ({ page }) => {
   await expect(page.getByLabel('Brush tip', { exact: true })).toContainText('leaf');
   await page.getByLabel('Wetness').fill('60');
 });
+
+test('TIFF in and out, layer folders, curve, filters, channels and quick select', async ({ page }) => {
+  // A 2 by 1 TIFF: a red pixel and a blue one.
+  const tags = [[256, 4, 1, 2], [257, 4, 1, 1], [258, 3, 1, 8], [262, 3, 1, 2], [273, 4, 1, 8], [277, 3, 1, 4], [278, 4, 1, 1], [279, 4, 1, 8]];
+  const tif = Buffer.alloc(16 + 2 + tags.length * 12 + 4);
+  tif.write('II'); tif.writeUInt16LE(42, 2); tif.writeUInt32LE(16, 4);
+  tif.set([255, 0, 0, 255, 0, 0, 255, 255], 8);
+  tif.writeUInt16LE(tags.length, 16);
+  tags.forEach(([tag, type, count, value], i) => { const at = 18 + i * 12; tif.writeUInt16LE(tag, at); tif.writeUInt16LE(type, at + 2); tif.writeUInt32LE(count, at + 4); tif.writeUInt32LE(value, at + 8); });
+  await page.locator('input[type=file][accept*="image"]').first().setInputFiles({ name: 'two.tif', mimeType: 'image/tiff', buffer: tif });
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await page.getByText('Live filters').click();
+  await page.getByLabel('Vignette').fill('40');
+  await page.getByLabel('Folder name').fill('Base');
+  await page.getByLabel('Folder name').press('Enter');
+  await expect(page.getByLabel('Show folder Base')).toBeChecked();
+  await page.getByRole('button', { name: 'Add adjustment' }).click();
+  await page.getByText('Curve', { exact: true }).click();
+  await page.getByRole('button', { name: 'Add a point' }).click();
+  await page.getByLabel('Show channel').selectOption('1');
+  await page.getByRole('button', { name: 'Select from this channel' }).click();
+  await page.getByRole('button', { name: 'Quick select' }).click();
+  await page.getByLabel('Picture', { exact: true }).click();
+  await page.screenshot({ path: 'test-results/layers.png' });
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await expect(page.getByLabel('Show folder Base')).toBeChecked();
+  await page.keyboard.press('Escape');
+  for (const [item, file] of [['Export page as CMYK TIFF', /-cmyk\.tif$/], ['Export page as PSD', /\.psd$/]] as const) {
+    const download = page.waitForEvent('download');
+    await menu(page, item);
+    expect((await download).suggestedFilename()).toMatch(file);
+  }
+});

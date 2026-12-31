@@ -1,8 +1,8 @@
-// Photoshop files: 8-bit RGB with plain layers. Groups, effects and text come in as their pixels.
+// Photoshop files: 8-bit RGB layers with their folders and masks. Effects and text come in as their pixels.
 import type { Blend } from './layers';
 import type { Pixels } from './retouch';
 
-export interface PsdLayer { name: string; x: number; y: number; opacity: number; visible: boolean; blend: Blend; pixels: Pixels }
+export interface PsdLayer { name: string; x: number; y: number; opacity: number; visible: boolean; blend: Blend; pixels: Pixels; /** folder it sits in */ group?: string; /** only alpha is read, the same size as the layer */ mask?: Pixels }
 export interface Psd { width: number; height: number; layers: PsdLayer[] }
 
 const KEYS: Record<Blend, string> = { normal: 'norm', multiply: 'mul ', screen: 'scrn', overlay: 'over', darken: 'dark', lighten: 'lite',
@@ -10,8 +10,24 @@ const KEYS: Record<Blend, string> = { normal: 'norm', multiply: 'mul ', screen: 
 const IDS = [-1, 0, 1, 2], PLANE = [3, 0, 1, 2];
 const MAX_SIDE = 8000, MAX_PIXELS = 100_000_000;
 
+/** A layer record: an ordinary layer, or a mark that opens or closes a folder. */
+type Entry = { layer: PsdLayer } | { mark: 'open' | 'close'; name: string };
+
 export function writePsd(width: number, height: number, layers: PsdLayer[], merged?: Pixels): Uint8Array<ArrayBuffer> {
-  const size = 40 + layers.reduce((n, l) => n + 80 + l.name.length + 4 + l.pixels.width * l.pixels.height * 4 + 8, 0) + width * height * 4 + 2;
+  // Records run from the bottom up, so a folder's closing mark comes before its layers.
+  const records: Entry[] = [];
+  let open: string | undefined;
+  for (const l of layers) {
+    if (l.group !== open) {
+      if (open !== undefined) records.push({ mark: 'open', name: open });
+      if (l.group !== undefined) records.push({ mark: 'close', name: '</Layer group>' });
+      open = l.group;
+    }
+    records.push({ layer: l });
+  }
+  if (open !== undefined) records.push({ mark: 'open', name: open });
+
+  const size = 40 + records.reduce((n, r) => n + 200 + ('layer' in r ? r.layer.pixels.width * r.layer.pixels.height * 5 + 16 : 16), 0) + width * height * 4 + 2;
   const bytes = new Uint8Array(size + 64), view = new DataView(bytes.buffer);
   let at = 0;
   const u8 = (v: number) => { bytes[at++] = v; };
@@ -26,18 +42,28 @@ export function writePsd(width: number, height: number, layers: PsdLayer[], merg
   u32(0); u32(0);
   const section = at; u32(0);
   const info = at; u32(0);
-  u16(layers.length);
-  for (const l of layers) {
-    i32(l.y); i32(l.x); i32(l.y + l.pixels.height); i32(l.x + l.pixels.width);
-    u16(4);
-    for (const id of IDS) { i16(id); u32(2 + l.pixels.width * l.pixels.height); }
-    text('8BIM'); text(KEYS[l.blend]); u8(Math.round(l.opacity * 255)); u8(0); u8(l.visible ? 0 : 2); u8(0);
-    const name = l.name.replace(/[^\x20-\x7e]/g, '?').slice(0, 63);
+  u16(records.length);
+  for (const r of records) {
+    const l = 'layer' in r ? r.layer : null;
+    const x = l?.x ?? 0, y = l?.y ?? 0, w = l?.pixels.width ?? 0, h = l?.pixels.height ?? 0;
+    i32(y); i32(x); i32(y + h); i32(x + w);
+    const ids = l?.mask ? [...IDS, -2] : IDS;
+    u16(ids.length);
+    for (const id of ids) { i16(id); u32(2 + w * h); }
+    text('8BIM'); text(KEYS[l?.blend ?? 'normal']); u8(Math.round((l?.opacity ?? 1) * 255)); u8(0); u8((l?.visible ?? true) ? 0 : 2); u8(0);
+    const name = ('layer' in r ? r.layer.name : r.name).replace(/[^\x20-\x7e]/g, '?').slice(0, 63);
     const padded = Math.ceil((name.length + 1) / 4) * 4;
-    u32(8 + padded); u32(0); u32(0);
+    u32(4 + (l?.mask ? 20 : 0) + 4 + padded + ('mark' in r ? 16 : 0));
+    if (l?.mask) { u32(20); i32(y); i32(x); i32(y + h); i32(x + w); u8(0); u8(0); u16(0); } else u32(0);
+    u32(0);
     const start = at; u8(name.length); text(name); at = start + padded;
+    if ('mark' in r) { text('8BIM'); text('lsct'); u32(4); u32(r.mark === 'open' ? 1 : 3); }
   }
-  for (const l of layers) for (const c of PLANE) { u16(0); plane(l.pixels, c); }
+  for (const r of records) {
+    const l = 'layer' in r ? r.layer : null;
+    for (const c of PLANE) { u16(0); if (l) plane(l.pixels, c); }
+    if (l?.mask) { u16(0); plane(l.mask, 3); }
+  }
   if ((at - info) % 2) u8(0);
   view.setUint32(info, at - info - 4);
   u32(0);
@@ -66,6 +92,25 @@ export function readPsd(bytes: Uint8Array): Psd {
   if (width > MAX_SIDE || height > MAX_SIDE) throw new Error('This PSD is too large to open here.');
   if (depth !== 8 || mode !== 3) throw new Error('Only 8-bit RGB PSD files can be opened.');
   for (let i = 0; i < 2; i++) { const n = u32(); at += n; }
+  /** One channel, plain or run-length packed. */
+  const channel = (w: number, h: number): Uint8Array => {
+    const out = new Uint8Array(w * h), compression = u16();
+    if (compression === 0) for (let i = 0; i < out.length; i++) out[i] = u8();
+    else if (compression === 1) {
+      const rows = Array.from({ length: h }, () => u16());
+      rows.forEach((length, y) => {
+        const stop = at + length;
+        let x = 0;
+        while (at < stop) {
+          const n = u8();
+          if (n < 128) for (let k = 0; k <= n; k++, x++) { const v = u8(); if (x < w) out[y * w + x] = v; }
+          else if (n > 128) { const v = u8(); for (let k = 0; k < 257 - n; k++, x++) if (x < w) out[y * w + x] = v; }
+        }
+      });
+    } else throw new Error('This PSD uses a compression that cannot be read here.');
+    return out;
+  };
+
   const layers: PsdLayer[] = [];
   const sectionLength = u32();
   if (sectionLength && u32()) {
@@ -81,40 +126,54 @@ export function readPsd(bytes: Uint8Array): Psd {
       const hidden = !!(u8() & 2);
       u8();
       const extra = u32(), end = at + extra;
-      const skipMask = u32(); at += skipMask;
+      const maskLength = u32(), maskEnd = at + maskLength;
+      const box = maskLength >= 18 ? { top: i32(), left: i32(), bottom: i32(), right: i32(), rest: u8() } : null;
+      at = maskEnd;
       const skipRanges = u32(); at += skipRanges;
-      const name = text(u8());
+      const nameStart = at, length = u8(), name = text(length);
+      at = nameStart + Math.ceil((length + 1) / 4) * 4;
+      // Extra blocks: the one that matters says this record opens or closes a folder.
+      let section = 0;
+      while (at + 12 <= end) {
+        at += 4;
+        const tag = text(4), size = u32(), next = at + size + (size % 2);
+        if (tag === 'lsct' && size >= 4) section = u32();
+        at = next;
+      }
       at = end;
       const w = Math.max(0, right - left), h = Math.max(0, bottom - top);
       pixels += w * h;
       if (w > MAX_SIDE || h > MAX_SIDE || pixels > MAX_PIXELS) throw new Error('This PSD is too large to open here.');
-      return { x: left, y: top, w, h, channels, name, opacity, visible: !hidden, blend: (Object.keys(KEYS) as Blend[]).find((b) => KEYS[b] === key) ?? 'normal' as Blend };
+      return { x: left, y: top, w, h, channels, box, section, name, opacity, visible: !hidden, blend: (Object.keys(KEYS) as Blend[]).find((b) => KEYS[b] === key) ?? 'normal' as Blend };
     });
+    const folders: number[] = [];
     for (const r of records) {
       const data = new Uint8ClampedArray(r.w * r.h * 4);
       for (let i = 3; i < data.length; i += 4) data[i] = 255;
+      let mask: Pixels | undefined;
       for (const ch of r.channels) {
         const end = at + ch.length;
         const c = ch.id === -1 ? 3 : ch.id;
-        if (c >= 0 && c < 4 && r.w && r.h) {
-          const compression = u16();
-          if (compression === 0) for (let i = 0; i < r.w * r.h; i++) data[i * 4 + c] = u8();
-          else if (compression === 1) {
-            const rows = Array.from({ length: r.h }, () => u16());
-            rows.forEach((length, y) => {
-              const stop = at + length;
-              let x = 0;
-              while (at < stop) {
-                const n = u8();
-                if (n < 128) for (let k = 0; k <= n; k++, x++) { const v = u8(); if (x < r.w) data[(y * r.w + x) * 4 + c] = v; }
-                else if (n > 128) { const v = u8(); for (let k = 0; k < 257 - n; k++, x++) if (x < r.w) data[(y * r.w + x) * 4 + c] = v; }
+        if (c >= 0 && c < 4 && r.w && r.h) channel(r.w, r.h).forEach((v, i) => { data[i * 4 + c] = v; });
+        else if (ch.id === -2 && r.box && r.w && r.h) {
+          const { left, top, rest } = r.box, mw = r.box.right - left, mh = r.box.bottom - top;
+          if (mw > 0 && mh > 0 && mw <= MAX_SIDE && mh <= MAX_SIDE) {
+            const plane = channel(mw, mh), full = new Uint8ClampedArray(r.w * r.h * 4).fill(255);
+            for (let y = 0; y < r.h; y++)
+              for (let x = 0; x < r.w; x++) {
+                const mx = x + r.x - left, my = y + r.y - top;
+                full[(y * r.w + x) * 4 + 3] = mx < 0 || my < 0 || mx >= mw || my >= mh ? rest : plane[my * mw + mx];
               }
-            });
-          } else throw new Error('This PSD uses a compression that cannot be read here.');
+            mask = { data: full, width: r.w, height: r.h };
+          }
         }
         at = end;
       }
-      if (r.w && r.h) layers.push({ name: r.name || 'Layer', x: r.x, y: r.y, opacity: r.opacity, visible: r.visible, blend: r.blend, pixels: { data, width: r.w, height: r.h } });
+      // Records run from the bottom up: a closing mark starts a folder here and its opening mark ends it.
+      if (r.section === 3) folders.push(layers.length);
+      else if (r.section === 1 || r.section === 2) {
+        for (let i = folders.pop() ?? layers.length; i < layers.length; i++) layers[i].group ??= r.name || 'Folder';
+      } else if (r.w && r.h) layers.push({ name: r.name || 'Layer', x: r.x, y: r.y, opacity: r.opacity, visible: r.visible, blend: r.blend, pixels: { data, width: r.w, height: r.h }, ...(mask ? { mask } : {}) });
     }
   }
   return { width, height, layers };

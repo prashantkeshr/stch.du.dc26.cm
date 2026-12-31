@@ -12,9 +12,31 @@ import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { storeImage } from '../storage/assets';
 import { toast } from '../ui/controls';
-import { readPixels, toBlob } from './retouchLayers';
+import { rawPreview, readTiff, writeTiff } from '../model/tiff';
+import { loadLayers, readPixels, saveLayers, toBlob } from './retouchLayers';
 
 const state = () => useEditor.getState();
+
+export const CAMERA_FILE = /\.(tiff?|dng|cr2|cr3|nef|arw|orf|rw2|raf|pef|srw)$/i;
+/** A TIFF is turned into a PNG. A camera RAW file gives the finished preview it carries; the raw sensor data is not developed. */
+export async function cameraPicture(file: File): Promise<Blob> {
+  if (file.size > 150 * 1024 * 1024) throw new Error('This file is too large to open here.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/\.tiff?$/i.test(file.name)) return toBlob(readTiff(bytes));
+  const preview = rawPreview(bytes);
+  if (!preview) throw new Error(`${file.name} has no preview picture inside, so it cannot be opened here.`);
+  toast('Opened the preview the camera saved. Raw sensor data is not developed here.');
+  return new Blob([preview as BlobPart], { type: 'image/jpeg' });
+}
+
+/** The whole page as a TIFF, in screen colours or in four printing inks. */
+export async function exportTiff(cmyk: boolean) {
+  const t = target(state().page(), 'page', []);
+  if (!t) return toast('There is nothing to export yet.');
+  const c = await renderCanvas(t, Math.min(2, 6000 / Math.max(t.box.width, t.box.height)), '#ffffff');
+  const bytes = writeTiff(c.getContext('2d')!.getImageData(0, 0, c.width, c.height), cmyk);
+  download(new Blob([bytes], { type: 'image/tiff' }), `${state().doc.name || 'drawing'}${cmyk ? '-cmyk' : ''}.tif`);
+}
 
 /** Stores pictures and places them in one undo step. */
 async function place(made: { pixels: Pixels; name: string; x: number; y: number; width: number; height: number; opacity?: number; visible?: boolean; blend?: PsdLayer['blend'] }[]) {
@@ -28,6 +50,7 @@ async function place(made: { pixels: Pixels; name: string; x: number; y: number;
   state().commitDoc((d) => ({ ...d, assets: { ...d.assets, ...Object.fromEntries(metas.map((m) => [m.id, m])) } }));
   state().commit((p) => objects.reduce((page, o) => cmd.addObj(page, o), p));
   state().select(objects.map((o) => o.id));
+  return objects;
 }
 
 export type Combine = 'panorama' | 'focus' | 'hdr';
@@ -68,7 +91,16 @@ export async function importPsd(file: File) {
   if (!psd.layers.length) throw new Error('This PSD has no layers to open. Save it from Photoshop with layers.');
   const { view, size } = state();
   const left = view.x + size.width / view.zoom / 2 - psd.width / 2, top = view.y + size.height / view.zoom / 2 - psd.height / 2;
-  await place(psd.layers.map((l) => ({ pixels: l.pixels, name: l.name, x: left + l.x, y: top + l.y, width: l.pixels.width, height: l.pixels.height, opacity: l.opacity, visible: l.visible, blend: l.blend })));
+  const objects = await place(psd.layers.map((l) => ({ pixels: l.pixels, name: l.name, x: left + l.x, y: top + l.y, width: l.pixels.width, height: l.pixels.height, opacity: l.opacity, visible: l.visible, blend: l.blend })));
+  if (!objects) return;
+  // Masks stay editable in Retouch.
+  for (const [i, l] of psd.layers.entries())
+    if (l.mask) await saveLayers(objects[i].id, [{ id: 'l0', name: l.name, visible: true, opacity: 1, blend: 'normal', pixels: l.pixels, mask: l.mask }], l.pixels.width, l.pixels.height);
+  // Folders come back as groups.
+  const folders = new Map<string, string[]>();
+  psd.layers.forEach((l, i) => { if (l.group) folders.set(l.group, [...(folders.get(l.group) ?? []), objects[i].id]); });
+  for (const [name, ids] of folders)
+    state().commit((p) => { const g = cmd.group(p, ids); return g.id ? cmd.patch(g.page, [g.id], () => ({ name })) : g.page; });
   toast(`Opened ${psd.layers.length} layers.`);
 }
 
@@ -81,14 +113,31 @@ export async function exportPsd() {
   const scale = Math.min(1, 4000 / Math.max(all.width + 80, all.height + 80));
   const width = Math.ceil((all.width + 80) * scale), height = Math.ceil((all.height + 80) * scale);
   const layers: PsdLayer[] = [];
-  for (const id of roots) {
+  // A group becomes a folder holding its members.
+  const entries = roots.flatMap((id): { id: string; group?: string }[] => {
+    const o = page.objects[id];
+    return o.type === 'group' && o.children?.length ? o.children.filter((c) => page.objects[c]?.visible).map((c) => ({ id: c, group: o.name })) : [{ id }];
+  });
+  for (const { id, group } of entries) {
     const o = page.objects[id], b = boundsOf(page, id);
     const box = { x: b.x - 40, y: b.y - 40, width: b.width + 80, height: b.height + 80 };
     // Opacity and blend go on the layer itself, so they are left out of its pixels.
     const bare = { ...page, objects: { ...page.objects, [id]: { ...o, opacity: 1, blend: undefined } } };
+    // A retouched picture with masks keeps each of its layers and masks.
+    if (o.type === 'image' && o.layers && !o.rotation && !o.cuts && !o.flipX && !o.flipY && !o.crop) {
+      const saved = await loadLayers(o);
+      if (saved.every((l) => l.pixels && !l.style && !l.filters)) {
+        const w = Math.max(1, Math.round(o.width * scale)), h = Math.max(1, Math.round(o.height * scale));
+        const px = Math.round((o.x - all.x + 40) * scale), py = Math.round((o.y - all.y + 40) * scale);
+        for (const l of saved)
+          layers.push({ name: l.name, x: px, y: py, opacity: l.opacity * o.opacity, visible: l.visible && !l.folderOff, blend: l.blend, group: group ?? o.name,
+            pixels: resize(l.pixels!, w, h), ...(l.mask ? { mask: resize(l.mask, w, h) } : {}) });
+        continue;
+      }
+    }
     const c = await renderCanvas({ page: bare, ids: [id], box, name: o.name }, scale, null);
     const x = Math.max(0, Math.round((box.x - all.x + 40) * scale)), y = Math.max(0, Math.round((box.y - all.y + 40) * scale));
-    layers.push({ name: o.name, x, y, opacity: o.opacity, visible: true, blend: (BLENDS as readonly string[]).includes(o.blend ?? '') ? (o.blend as Blend) : 'normal', pixels: c.getContext('2d')!.getImageData(0, 0, c.width, c.height) });
+    layers.push({ name: o.name, group, x, y, opacity: o.opacity, visible: true, blend: (BLENDS as readonly string[]).includes(o.blend ?? '') ? (o.blend as Blend) : 'normal', pixels: c.getContext('2d')!.getImageData(0, 0, c.width, c.height) });
   }
   const flat = await renderCanvas({ page, ids: roots, box: { x: all.x - 40, y: all.y - 40, width: all.width + 80, height: all.height + 80 }, name: page.name }, scale, page.background ?? '#ffffff');
   const whole = flat.getContext('2d')!.getImageData(0, 0, flat.width, flat.height);

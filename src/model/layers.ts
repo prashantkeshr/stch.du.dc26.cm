@@ -1,4 +1,6 @@
 // Layers inside one picture: stacking, blending, masks and adjustments that leave the pixels alone.
+import { NEUTRAL, develop } from './develop';
+import { curveTable, type CurvePoint } from './effects';
 import type { Pixels } from './retouch';
 import type { LayerStyle, SavedLayer } from './types';
 
@@ -13,6 +15,11 @@ export interface Layer {
   /** present on adjustment layers, which have no pixels of their own */
   adjust?: Adjustment;
   style?: LayerStyle;
+  /** filters applied on the way out, so they can be changed later */
+  filters?: SavedLayer['filters'];
+  /** name of the folder it sits in, and whether that folder is hidden */
+  folder?: string;
+  folderOff?: boolean;
 }
 
 export const NO_ADJUSTMENT: Adjustment = { brightness: 0, contrast: 0, saturation: 0, invert: false };
@@ -22,12 +29,17 @@ export function newMask(width: number, height: number): Pixels {
   return { data, width, height };
 }
 
+// Worked out once for each set of points, not once for each pixel.
+const tables = new WeakMap<CurvePoint[], Uint8ClampedArray>();
+const tableFor = (points: CurvePoint[]) => tables.get(points) ?? tables.set(points, curveTable(points)).get(points)!;
+
 export function adjustPixel([r, g, b]: number[], a: Adjustment): [number, number, number] {
   const c = a.contrast >= 0 ? 1 + a.contrast / 50 : 1 + a.contrast / 100;
   const black = a.black ?? 0, span = Math.max(1, (a.white ?? 255) - black), gamma = a.gamma ?? 1;
   const out = [r, g, b].map((v) => {
     // Levels, then the three-point curve, then brightness and contrast.
     let x = Math.max(0, Math.min(1, (v - black) / span)) ** (1 / gamma);
+    if (a.curve) x = tableFor(a.curve)[Math.round(x * 255)] / 255;
     x += ((a.shadows ?? 0) * bump(x, 0.25) + (a.midtones ?? 0) * bump(x, 0.5) + (a.highlights ?? 0) * bump(x, 0.75)) / 200;
     return (x * 255 - 127.5) * c + 127.5 + a.brightness * 1.275;
   });
@@ -91,11 +103,11 @@ export interface Area { x: number; y: number; width: number; height: number }
 export function composite(layers: Layer[], out: Pixels, area: Area = { x: 0, y: 0, width: out.width, height: out.height }, quick = false) {
   const d = out.data;
   // A style spreads past the pixels that changed, so then everything is redone.
-  if (!quick && layers.some((l) => hasStyle(l))) area = { x: 0, y: 0, width: out.width, height: out.height };
+  if (!quick && layers.some((l) => hasStyle(l) || l.filters)) area = { x: 0, y: 0, width: out.width, height: out.height };
   for (let y = area.y; y < area.y + area.height; y++) d.fill(0, (y * out.width + area.x) * 4, (y * out.width + area.x + area.width) * 4);
-  const stack = quick ? layers : layers.flatMap((l) => (hasStyle(l) ? styled(l, out.width, out.height) : [l]));
+  const stack = quick ? layers : layers.flatMap((l) => { const f = filtered(l); return hasStyle(f) ? styled(f, out.width, out.height) : [f]; });
   for (const layer of stack) {
-    if (!layer.visible || !layer.opacity) continue;
+    if (!layer.visible || layer.folderOff || !layer.opacity) continue;
     for (let y = area.y; y < area.y + area.height; y++)
       for (let k = (y * out.width + area.x) * 4, end = k + area.width * 4; k < end; k += 4) {
         const strength = layer.opacity * (layer.mask ? layer.mask.data[k + 3] / 255 : 1);
@@ -117,6 +129,13 @@ export function composite(layers: Layer[], out: Pixels, area: Area = { x: 0, y: 
       }
   }
   return out;
+}
+
+function filtered(l: Layer): Layer {
+  if (!l.pixels || !l.filters) return l;
+  const data = l.pixels.data.slice();
+  develop(data, l.pixels.width, l.pixels.height, { ...NEUTRAL, ...l.filters });
+  return { ...l, pixels: { ...l.pixels, data } };
 }
 
 const hasStyle = (l: Layer) => !!l.pixels && !!l.style && Object.values(l.style).some(Boolean);

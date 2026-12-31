@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseAbr, shrink, stampFromRgba, type Stamp } from '../model/brushes';
 import { createObj } from '../model/factory';
+import { CurveEditor } from './CurveEditor';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
-import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp, wetColor,
+import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp, wetColor, quickSelect,
   type Brush, type Mask, type Pixels, type Tip, type Touch } from '../model/retouch';
 import type { Point } from '../model/types';
 import * as cmd from '../store/commands';
@@ -12,7 +13,7 @@ import { storeImage } from '../storage/assets';
 import { Dialog, fail, toast } from '../ui/controls';
 import { loadLayers, saveLayers, toBlob } from './retouchLayers';
 
-const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['history', 'History brush'], ['pattern', 'Pattern stamp'], ['push', 'Push (liquify)'], ['smudge', 'Smudge'], ['blur', 'Blur'], ['dodge', 'Dodge'], ['burn', 'Burn'], ['sponge', 'Sponge'], ['redeye', 'Red eye'], ['bloat', 'Bloat'], ['pinch', 'Pinch'], ['twirl', 'Twirl'], ['fill', 'Fill'], ['gradient', 'Gradient'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['magnet', 'Magnetic lasso'], ['wand', 'Select colour']] as const;
+const TOOLS = [['paint', 'Paint'], ['erase', 'Erase'], ['clone', 'Clone'], ['heal', 'Heal'], ['history', 'History brush'], ['pattern', 'Pattern stamp'], ['push', 'Push (liquify)'], ['smudge', 'Smudge'], ['blur', 'Blur'], ['dodge', 'Dodge'], ['burn', 'Burn'], ['sponge', 'Sponge'], ['redeye', 'Red eye'], ['bloat', 'Bloat'], ['pinch', 'Pinch'], ['twirl', 'Twirl'], ['fill', 'Fill'], ['gradient', 'Gradient'], ['rect', 'Select box'], ['lasso', 'Select freely'], ['magnet', 'Magnetic lasso'], ['wand', 'Select colour'], ['quick', 'Quick select']] as const;
 type Tool = (typeof TOOLS)[number][0];
 const STILL = { dx: 0, dy: 0, scale: 1, turn: 0 };
 /** key, name, lowest, highest, step, value when untouched */
@@ -23,7 +24,10 @@ const STYLES = [['stroke', 'Outline', 'width', 40, { color: '#ffffff', width: 6 
   ['glow', 'Glow', 'blur', 60, { color: '#ffd84d', blur: 14 }], ['bevel', 'Bevel', 'size', 30, { size: 6 }]] as const;
 const MAX_UNDO = 10;
 const BRUSHED = ['paint', 'erase', 'clone', 'heal', 'history', 'pattern'];
-const SELECTS = ['rect', 'lasso', 'magnet', 'wand'];
+const SELECTS = ['rect', 'lasso', 'magnet', 'wand', 'quick'];
+const CHANNELS = ['All', 'Red', 'Green', 'Blue', 'Alpha'] as const;
+/** key, name */
+const LIVE = [['soften', 'Soften'], ['sharpen', 'Sharpen'], ['grain', 'Grain'], ['vignette', 'Vignette'], ['duotone', 'Duotone']] as const;
 const isTouch = (t: string): t is Touch => ['dodge', 'burn', 'sponge', 'redeye'].includes(t);
 const isWarp = (t: string): t is 'bloat' | 'pinch' | 'twirl' => t === 'bloat' || t === 'pinch' || t === 'twirl';
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
@@ -112,6 +116,9 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const [selected, setSelected] = useState(false);
   const [active, setActive] = useState(0);
   const [onMask, setOnMask] = useState(false);
+  /** 0 shows the picture; 1 to 4 show red, green, blue or see-through strength as grey. */
+  const [channel, setChannel] = useState(0);
+  const viewing = useRef(0);
   const [, setVersion] = useState(0);
 
   const current = () => layers.current[Math.min(active, layers.current.length - 1)];
@@ -123,8 +130,14 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     // While the pointer is down, layer styles wait; they are drawn when it lifts.
     composite(layers.current, out, r, !!r && !!stroke.current);
     const ctx = view.current!.getContext('2d')!;
-    if (r) ctx.putImageData(out, 0, 0, r.x, r.y, r.width, r.height);
-    else ctx.putImageData(out, 0, 0);
+    let seen = out;
+    if (viewing.current) {
+      seen = new ImageData(new Uint8ClampedArray(out.data), out.width, out.height);
+      const c = viewing.current - 1, d = seen.data;
+      for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = d[i + c]; d[i + 3] = 255; }
+    }
+    if (r) ctx.putImageData(seen, 0, 0, r.x, r.y, r.width, r.height);
+    else ctx.putImageData(seen, 0, 0);
   };
   const redraw = () => { setVersion((v) => v + 1); show(); };
 
@@ -216,6 +229,16 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const snap = (p: Point) => snapToEdge(flat.current!, p, 10 * scale());
   const copying = tool === 'clone' || tool === 'heal';
 
+  const grow = (p: Point, take: boolean) => {
+    const found = quickSelect(flat.current!, p.x, p.y, radius(), null);
+    select(mask.current ? combineMask(mask.current, found, take ? 'subtract' : 'add') : take ? null : found);
+  };
+  /** The shown channel becomes the selection: its light half. */
+  const fromChannel = () => {
+    const d = flat.current!.data, c = channel - 1;
+    select(Uint8Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4 + c] > 127 ? 1 : 0)));
+  };
+
   const down = (e: React.PointerEvent) => {
     if (!ready) return;
     const p = at(e);
@@ -226,6 +249,12 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     }
     const how = e.shiftKey ? 'add' : e.altKey ? 'subtract' : mode;
     if (tool === 'wand') return choose(wandMask(flat.current!, p.x, p.y, 12), how);
+    if (tool === 'quick') {
+      // Alt starts from the selection and takes away; otherwise the brush keeps adding to it.
+      e.currentTarget.setPointerCapture(e.pointerId);
+      stroke.current = { last: p, start: p, path: [p], how: how === 'subtract' ? 'subtract' : undefined };
+      return grow(p, how === 'subtract');
+    }
     const buffer = target();
     if (!SELECTS.includes(tool) && !buffer) return toast('Add a mask to paint on an adjustment layer.');
     if (tool === 'pattern' && !pattern.current) return toast('Select an area first, then choose Define pattern.');
@@ -255,6 +284,11 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     const s = stroke.current;
     if (!s) return;
     const p = at(e);
+    if (tool === 'quick') {
+      if (Math.hypot(p.x - s.last.x, p.y - s.last.y) < radius() / 2) return;
+      s.last = p;
+      return grow(p, s.how === 'subtract');
+    }
     if (tool === 'rect' || tool === 'lasso' || tool === 'magnet' || tool === 'gradient') {
       s.path.push(tool === 'magnet' ? snap(p) : p);
       const ctx = over.current!.getContext('2d')!;
@@ -290,7 +324,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const up = (e: React.PointerEvent) => {
     const s = stroke.current;
     stroke.current = null;
-    if (!s) return;
+    if (!s || tool === 'quick') return;
     if (!SELECTS.includes(tool) && tool !== 'gradient') return show();
     const p = at(e), { width, height } = view.current!;
     if (tool === 'gradient') {
@@ -350,6 +384,15 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     setPresets(next);
   };
   const layer = layers.current.length ? current() : null;
+  /** Puts the chosen layer in a folder, beside the others already there. */
+  const file = (name: string) => {
+    const folder = name.trim().slice(0, 40) || undefined, mine = layer!;
+    if (folder === mine.folder) return;
+    const rest = layers.current.filter((l) => l.id !== mine.id);
+    const mate = folder ? rest.map((l) => l.folder).lastIndexOf(folder) : -1;
+    const to = mate >= 0 ? mate + 1 : Math.min(active, rest.length);
+    restack(() => [...rest.slice(0, to), { ...mine, folder, folderOff: mate >= 0 ? rest[mate].folderOff : false }, ...rest.slice(to)], to);
+  };
   const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void) => (
     <label>{label} <input type="range" aria-label={label} min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} /></label>
   );
@@ -403,6 +446,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
             <ul>
               {layers.current.map((l, i) => (
                 <li key={l.id}>
+                  {l.folder && l.folder !== layers.current[i + 1]?.folder && <label className="folder"><input type="checkbox" aria-label={`Show folder ${l.folder}`} checked={!l.folderOff} onChange={(e) => { layers.current = layers.current.map((x) => (x.folder === l.folder ? { ...x, folderOff: !e.target.checked } : x)); setChanged(true); redraw(); }} />Folder: {l.folder}</label>}
                   <input type="checkbox" aria-label={`Show ${l.name}`} checked={l.visible} onChange={(e) => { layers.current = layers.current.map((x, j) => (j === i ? { ...x, visible: e.target.checked } : x)); setChanged(true); redraw(); }} />
                   <button type="button" className={`btn${i === active ? ' on' : ''}`} aria-pressed={i === active} onClick={() => { setActive(i); setOnMask(false); }}>{l.name}{l.mask ? ' (masked)' : ''}</button>
                 </li>
@@ -412,8 +456,11 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
               <button type="button" className="btn" onClick={() => restack((list) => [...list, newLayer({ pixels: blank() })], layers.current.length)}>Add layer</button>
               <button type="button" className="btn" onClick={() => restack((list) => [...list, newLayer({ name: 'Adjustment', adjust: { ...NO_ADJUSTMENT } })], layers.current.length)}>Add adjustment</button>
             </div>
+            <label>Show channel <select aria-label="Show channel" value={channel} onChange={(e) => { viewing.current = Number(e.target.value); setChannel(viewing.current); show(); }}>{CHANNELS.map((n, i) => <option key={n} value={i}>{n}</option>)}</select></label>
+            {channel > 0 && <button type="button" className="btn" onClick={fromChannel}>Select from this channel</button>}
             {layer && (
               <>
+                <label>Folder <input key={layer.id} aria-label="Folder name" placeholder="none" defaultValue={layer.folder ?? ''} onBlur={(e) => file(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
                 <label>Opacity <input type="range" aria-label="Layer opacity" min={0} max={100} value={Math.round(layer.opacity * 100)} onChange={(e) => patchLayer({ opacity: Number(e.target.value) / 100 })} /></label>
                 {!layer.adjust && (
                   <select aria-label="Blend" value={layer.blend} onChange={(e) => patchLayer({ blend: e.target.value as Blend })}>
@@ -426,6 +473,23 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
                 {layer.adjust && ADJUSTERS.map(([k, label, min, max, step, rest]) => (
                   <label key={k}>{label} <input type="range" aria-label={label} min={min} max={max} step={step} value={layer.adjust![k] ?? rest} onChange={(e) => patchLayer({ adjust: { ...layer.adjust!, [k]: Number(e.target.value) } })} /></label>
                 ))}
+                {layer.adjust && (
+                  <details>
+                    <summary>Curve</summary>
+                    <CurveEditor single curves={{ rgb: layer.adjust.curve ?? [] }} onChange={(c) => patchLayer({ adjust: { ...layer.adjust!, curve: c.rgb?.length ? c.rgb : undefined } })} />
+                  </details>
+                )}
+                {!layer.adjust && (
+                  <details>
+                    <summary>Live filters</summary>
+                    {LIVE.map(([k, label]) => (
+                      <label key={k}>{label} <input type="range" aria-label={label} min={0} max={100} value={layer.filters?.[k] ?? 0} onChange={(e) => {
+                        const next = { ...layer.filters, [k]: Number(e.target.value) };
+                        patchLayer({ filters: LIVE.some(([key]) => next[key]) ? next : undefined });
+                      }} /></label>
+                    ))}
+                  </details>
+                )}
                 {!layer.adjust && (
                   <details>
                     <summary>Layer styles</summary>

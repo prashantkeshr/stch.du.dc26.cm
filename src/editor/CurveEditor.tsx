@@ -6,7 +6,7 @@ import { curveTable, type CurvePoint } from '../model/effects';
 const INK: Record<Channel, string> = { rgb: 'currentColor', r: '#e5484d', g: '#2fa56a', b: '#3b6cf0' };
 const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
 
-export function CurveEditor({ curves, onChange }: { curves: Partial<Record<Channel, CurvePoint[]>>; onChange: (next: Partial<Record<Channel, CurvePoint[]>>) => void }) {
+export function CurveEditor({ curves, onChange, single }: { /** one curve only, without the colour channels */ single?: boolean; curves: Partial<Record<Channel, CurvePoint[]>>; onChange: (next: Partial<Record<Channel, CurvePoint[]>>) => void }) {
   const [channel, setChannel] = useState<Channel>('rgb');
   const svg = useRef<SVGSVGElement>(null);
   const held = useRef<number | null>(null);
@@ -20,7 +20,7 @@ export function CurveEditor({ curves, onChange }: { curves: Partial<Record<Chann
   return (
     <div className="curves">
       <div className="btn-row">
-        {(['rgb', 'r', 'g', 'b'] as const).map((c) => (
+        {!single && (['rgb', 'r', 'g', 'b'] as const).map((c) => (
           <button key={c} type="button" className={`btn${channel === c ? ' on' : ''}`} aria-pressed={channel === c} onClick={() => setChannel(c)}>{c === 'rgb' ? 'All' : c === 'r' ? 'Red' : c === 'g' ? 'Green' : 'Blue'}</button>
         ))}
         <button type="button" className="btn" disabled={!points.length} onClick={() => set([])}>Straighten</button>

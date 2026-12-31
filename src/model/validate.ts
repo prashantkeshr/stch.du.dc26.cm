@@ -1,3 +1,4 @@
+import { cleanLook } from './develop';
 import { BLENDS as LAYER_BLENDS } from './layers';
 import type { Pin } from './types';
 import { isPaper, isPattern } from './patterns';
@@ -25,6 +26,9 @@ const oneOf = <T extends string>(v: unknown, list: T[], d: T): T => (list.includ
 
 const HEADS: Head[] = ['none', 'arrow', 'triangle', 'triangle-filled', 'diamond', 'diamond-filled', 'circle', 'one', 'many'];
 
+const curvePoints = (raw: unknown) => (Array.isArray(raw) && raw.length
+  ? { curve: raw.slice(0, 16).filter(isObj).map((p: Raw) => ({ x: num(p.x, 128, 0, 255), y: num(p.y, 128, 0, 255) })) }
+  : {});
 const extraAdjust = (a: Raw) => Object.fromEntries(([['hue', -180, 180], ['black', 0, 254], ['white', 1, 255], ['gamma', 0.1, 10], ['shadows', -100, 100], ['midtones', -100, 100], ['highlights', -100, 100]] as const)
   .flatMap(([k, lo, hi]) => (typeof a[k] === 'number' ? [[k, num(a[k], 0, lo, hi)]] : [])));
 function layerStyle(s: Raw) {
@@ -120,9 +124,11 @@ function cleanObj(raw: Raw, id: string): Obj {
         name: str(l.name, 'Layer', 60), visible: l.visible !== false, opacity: num(l.opacity, 1, 0, 1),
         blend: oneOf(l.blend, [...LAYER_BLENDS], 'normal'),
         ...(isObj(l.style) ? { style: layerStyle(l.style) } : {}),
+        ...(isObj(l.filters) ? { filters: cleanLook(l.filters) } : {}),
+        ...(typeof l.folder === 'string' && l.folder ? { folder: str(l.folder, '', 40), folderOff: l.folderOff === true } : {}),
         ...(typeof l.asset === 'string' ? { asset: str(l.asset, '', 80) } : {}),
         ...(typeof l.mask === 'string' ? { mask: str(l.mask, '', 80) } : {}),
-        ...(isObj(l.adjust) ? { adjust: { brightness: num(l.adjust.brightness, 0, -100, 100), contrast: num(l.adjust.contrast, 0, -100, 100), saturation: num(l.adjust.saturation, 0, -100, 100), invert: l.adjust.invert === true, ...extraAdjust(l.adjust) } } : {}),
+        ...(isObj(l.adjust) ? { adjust: { brightness: num(l.adjust.brightness, 0, -100, 100), contrast: num(l.adjust.contrast, 0, -100, 100), saturation: num(l.adjust.saturation, 0, -100, 100), invert: l.adjust.invert === true, ...extraAdjust(l.adjust), ...curvePoints(l.adjust.curve) } } : {}),
       })).filter((l) => l.asset || l.adjust),
     };
   if (Array.isArray(raw.cuts)) {

@@ -206,8 +206,11 @@ export interface SavedLayer {
   blend: 'normal' | Blend;
   asset?: string;
   mask?: string;
-  adjust?: { brightness: number; contrast: number; saturation: number; invert: boolean; hue?: number; black?: number; white?: number; gamma?: number; shadows?: number; midtones?: number; highlights?: number };
+  adjust?: { brightness: number; contrast: number; saturation: number; invert: boolean; hue?: number; black?: number; white?: number; gamma?: number; shadows?: number; midtones?: number; highlights?: number; curve?: import('./effects').CurvePoint[] };
   style?: LayerStyle;
+  filters?: Partial<import('./develop').Develop>;
+  folder?: string;
+  folderOff?: boolean;
 }
 
 export interface AssetMeta {
