@@ -15,6 +15,8 @@ function ReadyMap({ kind, onAdded }: { kind: MapKind; onAdded: () => void }) {
   const [choices, setChoices] = useState<string[]>([]);
   const [choice, setChoice] = useState('');
   const [done, setDone] = useState<number | null>(null);
+  // Reading a kept map takes a moment; offering the download meanwhile would be wrong.
+  const [checking, setChecking] = useState(true);
 
   const use = (text: string | null) => {
     const list = text ? mapChoices(kind, text) : [];
@@ -22,7 +24,7 @@ function ReadyMap({ kind, onAdded }: { kind: MapKind; onAdded: () => void }) {
     setChoices(list);
     setChoice(list[0] ?? '');
   };
-  useEffect(() => { savedMap(kind).then(use).catch(() => {}); }, [kind]);
+  useEffect(() => { savedMap(kind).then(use).catch(() => {}).finally(() => setChecking(false)); }, [kind]);
 
   const download = async () => {
     setDone(0);
@@ -37,6 +39,7 @@ function ReadyMap({ kind, onAdded }: { kind: MapKind; onAdded: () => void }) {
     } catch (e) { fail(e); }
   };
 
+  if (checking) return <p className="hint">Looking on this device…</p>;
   if (!source) return (
     <div className="btn-row">
       <button type="button" className="btn" disabled={done !== null} onClick={download}>
