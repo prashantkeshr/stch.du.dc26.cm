@@ -104,6 +104,7 @@ test('a picture becomes a brush tip for wet paint', async ({ page }) => {
   await page.locator('input[type=file][accept*="image"]').first().setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
   await expect(page.locator('.layer')).toHaveCount(1);
   await page.getByRole('button', { name: 'Retouch and select' }).click();
+  await page.getByText('More brush options').click();
   await page.getByLabel('Import brush tip').setInputFiles({ name: 'leaf.png', mimeType: 'image/png', buffer: png });
   await expect(page.getByLabel('Brush tip', { exact: true })).toContainText('leaf');
   await page.getByLabel('Wetness').fill('60');

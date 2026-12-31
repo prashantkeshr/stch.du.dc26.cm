@@ -1,12 +1,23 @@
 # Dhurta Sketch: what is still missing
 
-## 2026-12-27
+## 2026-12-31
 
-Built later: stay-inside and clip-to-below painting, repeating tile, 1 to 3 point perspective guides, reference picture; sixteen blend modes for picture layers, hue, levels and curve adjustments, outline, shadow, glow and bevel layer styles, and moving, sizing and turning a selection.
+Built: drawing with code (a small Python-like language of our own, CSS drawings), Mermaid, DOT and PlantUML sequence diagrams, GeoJSON maps with colouring from a table, pins, routes and a scale bar, turnable 3D solids, depth for flat shapes, isometric guide, wet paint, brush scatter, picture and .abr brush tips, colour wheel, onion skin and frames to GIF, figure and head references, layer folders, quick selection, channels, a draggable curve and live filters on layers, TIFF in and out, camera RAW previews, CMYK TIFF, PSD folders and masks, warped lettering, mesh gradients.
 
-Still missing: wet colour mixing, onion-skin animation, layer folders, quick selection brush, channels panel, smart objects, RAW, TIFF, ABR and CMYK, fuller PSD, text warp, vector networks.
+Only partly built:
 
-Built: line end and corner styles, changing the Ctrl shortcuts, and a text list of the drawing for screen readers. Cut, copy and paste keys follow the system and cannot be changed.
+- Camera RAW: opens the preview picture the camera saved inside the file. The sensor data is not developed.
+- CMYK: a TIFF converted by the simple formula, without a printer colour profile.
+- PSD: text and effects are carried as pixels. Folders are one level on export. Masks are written only for retouched pictures that are not turned, flipped or cropped.
+- Layer folders show and hide together; a folder has no opacity or blend of its own.
+- Warped lettering, mesh gradients and solids are placed as pictures or shapes and cannot be re-opened in their dialog.
+- Diagram and drawing languages cover the common parts only.
+- The figure is flat (2D), with angles set per limb.
+- .abr: picture brushes only, not Photoshop's computed round brushes or brush settings.
+
+Still missing: ready-made world, country and state maps (they need map data to be added, with official boundaries for a published India map), full vector networks, code plugins (none by design; data-only add-on packs exist).
+
+Not tested: files from real Adobe apps or cameras (.abr, RAW and PSD were tested with files made here), a real phone, a stylus, Safari, Firefox.
 
 ## Devices and Photoshop-style tools (2026-12-26, evening)
 

@@ -420,10 +420,15 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
               </select>
               {slider('Strength', opacity, 5, 100, setOpacity)}
               {slider('Hardness', hardness, 0, 100, setHardness)}
+              <details className="aids more-brush">
+                <summary className="btn">More brush options{wet || scatter ? ' •' : ''}</summary>
+                <div>
               <button type="button" className="btn" onClick={keepPreset}>Save brush</button>
               <label className="btn">Import tip<input type="file" className="sr-only" aria-label="Import brush tip" accept=".abr,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addTips(f); e.target.value = ''; }} /></label>
               {slider('Scatter', scatter, 0, 100, setScatter)}
               {tool === 'paint' && slider('Wetness', wet, 0, 100, setWet)}
+                </div>
+              </details>
             </>
           )}
           {!SELECTS.includes(tool) && tool !== 'fill' && tool !== 'gradient' && slider('Brush size', size, 4, 120, setSize)}

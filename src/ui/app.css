@@ -636,3 +636,6 @@ textarea.code { width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; w
 .mesh-view { width: 320px; max-width: 100%; margin: 0 auto; display: block; border-radius: 6px; }
 .mesh-colours { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; justify-content: center; margin: 8px 0; }
 .mesh-colours input { width: 56px; height: 32px; }
+.aids.more-brush > summary.btn { height: 30px; }
+.aids.more-brush > div { left: 0; right: auto; }
+@media (max-width: 600px), (max-height: 500px) { .aids.more-brush > div { position: fixed; left: 8px; right: 8px; top: auto; bottom: 60px; width: auto; max-height: 60dvh; overflow: auto; } }
