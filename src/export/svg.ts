@@ -5,6 +5,7 @@ import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geom
 import { nibPath, type Nib } from '../model/nib';
 import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
+import { regionShapes, ringPath } from '../model/regions';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
 import { PAPER_INK, PAPER_STYLES, patternSvg, PATTERNS } from '../model/patterns';
@@ -230,8 +231,13 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       }
       case 'text':
         return o.curve ? curvedText(o) : textSvg(o.text!, o.x, o.y + valignOffset(o.text!, o.height, placeLines(o.text!, o.width, opt.measure(o.text!)).reduce((h, l) => Math.max(h, l.top + o.text!.size * o.text!.lineHeight), 0)), o.width, o.fill ?? '#000');
-      case 'vector':
-        return `<path d="${vectorPath(o)}" fill-rule="evenodd"${paint(o, true)}/>`;
+      case 'vector': {
+        const d = vectorPath(o);
+        const whole = `<path d="${d}" fill-rule="evenodd"${paint(o, true)}/>`;
+        if (!o.regions) return whole;
+        const areas = regionShapes(o).map((r) => `<path d="${ringPath(r.ring)}" fill="${esc(r.fill)}"/>`).join('');
+        return `${whole}${areas}<path d="${d}" fill-rule="evenodd"${paint({ ...o, fill: null, gradient: undefined }, true)}/>`;
+      }
       case 'connector': {
         const s = o.stroke;
         if (!s || !o.conn) return '';

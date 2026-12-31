@@ -5,6 +5,7 @@ import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
 import { strokeLayers, strokeOutline } from '../model/stroke';
 import { vectorPath } from '../model/vector';
+import { regionShapes, ringPath } from '../model/regions';
 import { shapePath } from '../model/shapes';
 import { gradientLine, radialRadius } from '../model/gradient';
 import { canvasPattern, PAPER_INK, PAPER_STYLES, PATTERNS } from '../model/patterns';
@@ -312,6 +313,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     const path = o.shape ? named(o) : new Path2D(vectorPath(o));
     const paint = fillOf(ctx, o);
     if (paint) { ctx.fillStyle = paint; ctx.fill(path, o.shape ? 'nonzero' : 'evenodd'); }
+    if (o.regions) for (const r of regionShapes(o)) { ctx.fillStyle = r.fill; ctx.fill(new Path2D(ringPath(r.ring))); }
     marks(ctx, o, path, o.shape ? 'nonzero' : 'evenodd');
     finish(ctx, o, path, o.shape ? 'nonzero' : 'evenodd', null);
     return drawLabel(ctx, o, env);

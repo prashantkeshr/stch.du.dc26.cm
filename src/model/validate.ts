@@ -161,6 +161,15 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker', 'taper', 'pencil', 'crayon', 'airbrush', 'neon'], 'pen');
   if (type === 'connector') o.conn = cleanConn(raw.conn);
   if (type === 'vector') o.paths = cleanPaths(raw.paths);
+  if (type === 'vector' && Array.isArray(raw.regions)) {
+    const regions = raw.regions.slice(0, 200).flatMap((r: unknown) => {
+      const v = (isObj(r) ? r : {}) as Raw;
+      const at = Array.isArray(v.at) ? v.at.slice(0, 2) : [];
+      const fill = safeColor(v.fill, null);
+      return fill && typeof v.edges === 'string' && v.edges.length <= 4000 && at.length === 2 && at.every((n: unknown) => Number.isFinite(n)) ? [{ edges: v.edges, at: at as [number, number], fill }] : [];
+    });
+    if (regions.length) o.regions = regions;
+  }
   if (type === 'text' || isObj(raw.text)) {
     const t: Raw = isObj(raw.text) ? raw.text : {};
     o.text = textStyle({

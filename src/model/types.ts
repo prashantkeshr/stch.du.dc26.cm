@@ -50,6 +50,8 @@ export interface Conn { a: ConnEnd; b: ConnEnd; route: 'straight' | 'elbow' | 'c
 /** Anchor point and optional Bézier handles, all normalised to the object's box. */
 export interface PathNode { u: number; v: number; in?: [number, number]; out?: [number, number] }
 export interface SubPath { nodes: PathNode[]; closed: boolean }
+/** Colour of one area enclosed by a network: its border segments and a point inside, as shares of the box. */
+export interface RegionFill { edges: string; at: [number, number]; fill: string }
 
 export const BLENDS = ['multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'] as const;
 export type Blend = (typeof BLENDS)[number];
@@ -122,6 +124,7 @@ export interface Obj {
   conn?: Conn;
   /** vector only */
   paths?: SubPath[];
+  regions?: RegionFill[];
   text?: TextStyle;
   assetId?: string;
   flipX?: boolean;

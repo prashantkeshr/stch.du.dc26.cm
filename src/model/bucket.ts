@@ -1,5 +1,6 @@
 // The fill bucket: colour whatever closed outline is under the pointer.
 import { createObj } from './factory';
+import { faceAt, isNetwork, paintRegion } from './regions';
 import { center, rotate, shapeVertices } from './geometry';
 import type { Obj, Page, Point } from './types';
 
@@ -19,6 +20,7 @@ function contains(o: Obj, at: Point): boolean {
   const p = o.rotation ? rotate(at, center(o), -o.rotation) : at;
   const boxed = p.x >= o.x && p.x <= o.x + o.width && p.y >= o.y && p.y <= o.y + o.height;
   if (!boxed) return false;
+  if (isNetwork(o)) return !!faceAt(o, p);
   if (o.type === 'ellipse') return ((p.x - o.x) / o.width * 2 - 1) ** 2 + ((p.y - o.y) / o.height * 2 - 1) ** 2 <= 1;
   if (o.type === 'polygon' || o.type === 'star') return inPolygon(p, shapeVertices({ ...o, rotation: 0 }));
   if (o.type === 'path') return inPolygon(p, strokePoints(o));
@@ -46,6 +48,11 @@ export function fillAt(page: Page, at: Point, color: string): Page | null {
   const id = regionAt(page, at);
   if (!id) return null;
   const o = page.objects[id];
+  if (isNetwork(o)) {
+    const local = o.rotation ? rotate(at, center(o), -o.rotation) : at;
+    const regions = paintRegion(o, local, color);
+    return regions && { ...page, objects: { ...page.objects, [id]: { ...o, regions: regions.length ? regions : undefined } } };
+  }
   if (o.type !== 'path') return { ...page, objects: { ...page.objects, [id]: { ...o, fill: color, fillToken: undefined, gradient: undefined } } };
   const behind = createObj('vector', {
     name: 'Fill', x: o.x, y: o.y, width: o.width, height: o.height, rotation: o.rotation, parentId: o.parentId, fill: color, stroke: null,
