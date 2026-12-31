@@ -74,7 +74,7 @@ const PAGES = [
     intro: 'Your projects are made and stored on your own device. There is no account.',
     parts: [
       ['Kept on your device', ['Projects, pictures, version history, fonts and settings are stored by your browser.', 'The app has no advertising or analytics scripts.']],
-      ['When something leaves your device', ['Loading the site: the files come from GitHub Pages, which as a web host sees your IP address.', 'Searching online pictures: your search words go to senses.dhurta.org, and images load from cdn.pixabay.com.', 'Sharing: a board is packed into the link you copy. Whoever you send it to, and the service you send it through, receives it. Add a password for private work.']],
+      ['When something leaves your device', ['Loading the site: the files come from GitHub Pages, which as a web host sees your IP address.', 'Searching online pictures: your search words go to senses.dhurta.org, and images load from cdn.pixabay.com.', 'Downloading a ready-made map: the file comes from GitHub (raw.githubusercontent.com), which sees your IP address. Nothing from your project is sent.', 'Sharing: a board is packed into the link you copy. Whoever you send it to, and the service you send it through, receives it. Add a password for private work.']],
     ],
   },
 ];

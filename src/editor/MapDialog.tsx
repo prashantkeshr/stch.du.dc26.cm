@@ -8,6 +8,7 @@ import { useEditor } from '../store/editor';
 import { Dialog, fail, toast } from '../ui/controls';
 import { viewCenter } from './Canvas';
 import { place } from './shapeActions';
+import { ReadyMaps } from './ReadyMaps';
 
 export function MapDialog({ onClose }: { onClose: () => void }) {
   const [table, setTable] = useState('');
@@ -52,6 +53,7 @@ export function MapDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Maps" onClose={onClose} wide>
+      <ReadyMaps onAdded={onClose} />
       <label className="field"><span>Open a GeoJSON map</span><input type="file" aria-label="Map file" accept=".geojson,.json,application/geo+json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} /></label>
       <h3 className="check-head">Colour places from numbers</h3>
       <textarea className="code" aria-label="Place values" rows={5} placeholder={'Kerala, 96\nBihar, 71'} value={table} onChange={(e) => setTable(e.target.value)} />
