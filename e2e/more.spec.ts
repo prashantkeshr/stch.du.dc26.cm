@@ -144,3 +144,23 @@ test('TIFF in and out, layer folders, curve, filters, channels and quick select'
     expect((await download).suggestedFilename()).toMatch(file);
   }
 });
+
+test('warped lettering, and a mesh gradient painted inside a shape', async ({ page }) => {
+  await menu(page, 'Warp text');
+  await page.getByLabel('Warp shape').selectOption('Arch');
+  await expect(page.getByRole('button', { name: 'Add to board' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect(page.locator('.layer')).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/warp.png' });
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('o');
+  const r = (await page.getByLabel('Drawing canvas').boundingBox())!;
+  await page.mouse.move(r.x + 200, r.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 420, r.y + 400, { steps: 6 });
+  await page.mouse.up();
+  await menu(page, 'Mesh gradient');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect(page.locator('.layer')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/mesh.png' });
+});

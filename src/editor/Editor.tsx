@@ -71,6 +71,7 @@ import { CodeDialog } from './CodeDialog';
 import { MapDialog } from './MapDialog';
 import { SolidDialog } from './SolidDialog';
 import { FigureDialog } from './FigureDialog';
+import { MeshDialog, WarpTextDialog } from './ArtDialogs';
 import { BoardCheck } from './BoardCheck';
 import { BrandDialog, ChartDialog } from './StudioDialogs';
 // Loaded when first opened: it carries the whole icon set.
@@ -217,7 +218,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [showActions, setShowActions] = useState(false);
   const psdInput = useRef<HTMLInputElement>(null);
   const [showSteps, setShowSteps] = useState(false);
-  const [extra, setExtra] = useState<'make' | 'find' | 'motion' | 'code' | 'map' | 'solid' | 'figure' | null>(null);
+  const [extra, setExtra] = useState<'make' | 'find' | 'motion' | 'code' | 'map' | 'solid' | 'figure' | 'warp' | 'mesh' | null>(null);
   const [reference, setReference] = useState(false);
   const shapePick = useRef<HTMLInputElement>(null);
   const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
@@ -520,6 +521,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Create', 'Maps', () => setExtra('map'), '', 'geojson geography choropleth pin route scale');
     add('Create', '3D shapes and depth', () => setExtra('solid'), '', 'solid cube box cylinder sphere extrude model obj');
     add('Create', 'Figure and head references', () => setExtra('figure'), '', 'pose mannequin doll anatomy loomis');
+    add('Create', 'Warp text', () => setExtra('warp'), '', 'arch bulge wave lettering word art');
+    add('Create', 'Mesh gradient', () => setExtra('mesh'), '', 'colour blend background');
     add('View', 'Reference picture', () => setReference(true), '', 'trace float window');
     add('View', 'Replay, video and recording', () => setExtra('motion'), '', 'animation timeline export webm screen voice record');
     add('Insert', 'Voice typing', () => voiceType(viewCenter()), '', 'dictate speech microphone');
@@ -757,6 +760,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           <Item icon={Table} label="Maps" onClick={() => setExtra('map')} />
           <Item icon={Blocks} label="3D shapes and depth" onClick={() => setExtra('solid')} />
           <Item icon={Images} label="Figure and head references" onClick={() => setExtra('figure')} />
+          <Item icon={Blocks} label="Warp text" onClick={() => setExtra('warp')} />
+          <Item icon={Blocks} label="Mesh gradient" onClick={() => setExtra('mesh')} />
           <Item icon={Images} label="Reference picture" onClick={() => setReference(true)} />
           <Item icon={Clapperboard} label="Replay, video and recording" onClick={() => setExtra('motion')} />
           <Item icon={Mic} label="Voice typing" onClick={() => voiceType(viewCenter())} />
@@ -806,6 +811,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {extra === 'map' && <MapDialog onClose={() => setExtra(null)} />}
       {extra === 'solid' && <SolidDialog onClose={() => setExtra(null)} />}
       {extra === 'figure' && <FigureDialog onClose={() => setExtra(null)} />}
+      {extra === 'warp' && <WarpTextDialog onClose={() => setExtra(null)} />}
+      {extra === 'mesh' && <MeshDialog onClose={() => setExtra(null)} />}
       {extra === 'motion' && <MotionDialog onClose={() => setExtra(null)} />}
       {reference && <ReferenceWindow onClose={() => setReference(false)} />}
       <input ref={shapePick} type="file" hidden accept=".json,application/json" aria-label="Shape library file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importShapes(f); }} />

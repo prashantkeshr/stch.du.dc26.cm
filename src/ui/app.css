@@ -633,3 +633,6 @@ textarea.code { width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; w
 .wheel-disc span { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
 .retouch-layers li { flex-wrap: wrap; }
 .retouch-layers .folder { flex-basis: 100%; display: flex; gap: 6px; font-weight: 600; }
+.mesh-view { width: 320px; max-width: 100%; margin: 0 auto; display: block; border-radius: 6px; }
+.mesh-colours { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; justify-content: center; margin: 8px 0; }
+.mesh-colours input { width: 56px; height: 32px; }
