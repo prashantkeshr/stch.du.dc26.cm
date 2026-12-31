@@ -1,4 +1,6 @@
 // Light, colour and detail changes worked out pixel by pixel. The result is stored as a new picture.
+import { applyLut, cleanLut, type Lut } from './cube';
+import { clarity, vibrance } from './presence';
 import { applyEffect, curveTable, type CurvePoint } from './effects';
 
 export type Channel = 'rgb' | 'r' | 'g' | 'b';
@@ -7,11 +9,14 @@ export interface Develop { exposure: number; shadows: number; midtones: number; 
   balanceR: number; balanceG: number; balanceB: number;
   /** selective colour: the hue picked, and what happens to it */
   pickHue: number; pickShift: number; pickSat: number; pickLight: number;
-  curves: Partial<Record<Channel, CurvePoint[]>>; effect: string; effectAmount: number }
-export type NumberKey = Exclude<keyof Develop, 'curves' | 'effect'>;
+  curves: Partial<Record<Channel, CurvePoint[]>>; effect: string; effectAmount: number;
+  vibrance: number; clarity: number;
+  /** colour table from a .cube file, and how strongly it applies */
+  lut?: Lut; lutAmount: number }
+export type NumberKey = Exclude<keyof Develop, 'curves' | 'effect' | 'lut'>;
 
 export const NEUTRAL: Develop = { exposure: 0, shadows: 0, midtones: 0, highlights: 0, temperature: 0, tint: 0, sharpen: 0, soften: 0, grain: 0, black: 0, white: 255, gamma: 1, vignette: 0, duotone: 0,
-  balanceR: 0, balanceG: 0, balanceB: 0, pickHue: 0, pickShift: 0, pickSat: 0, pickLight: 0, curves: {}, effect: '', effectAmount: 100 };
+  balanceR: 0, balanceG: 0, balanceB: 0, pickHue: 0, pickShift: 0, pickSat: 0, pickLight: 0, curves: {}, effect: '', effectAmount: 100, vibrance: 0, clarity: 0, lutAmount: 100 };
 
 export const CONTROLS: [NumberKey, string, number, number, number][] = [
   // key, name, min, max, step
@@ -20,6 +25,7 @@ export const CONTROLS: [NumberKey, string, number, number, number][] = [
   ['sharpen', 'Sharpen', 0, 100, 1], ['soften', 'Noise reduction', 0, 100, 1], ['grain', 'Grain', 0, 100, 1],
   ['black', 'Levels: black point', 0, 200, 1], ['white', 'Levels: white point', 55, 255, 1], ['gamma', 'Levels: midpoint', 0.3, 3, 0.05],
   ['vignette', 'Vignette', 0, 100, 1], ['duotone', 'Duotone', 0, 100, 1],
+  ['vibrance', 'Vibrance', -100, 100, 1], ['clarity', 'Clarity', -100, 100, 1],
 ];
 
 export const BALANCE: [NumberKey, string, number, number, number][] = [
@@ -98,6 +104,9 @@ export function develop(data: Uint8ClampedArray, w: number, h: number, d: Develo
   for (let i = 0; i < data.length; i += 4)
     for (let c = 0; c < 3; c++) data[i + c] = tone[data[i + c]] + shift[c];
   grade(data, d);
+  if (d.vibrance) vibrance(data, d.vibrance);
+  if (d.lut) applyLut(data, d.lut, d.lutAmount);
+  if (d.clarity) clarity(data, w, h, d.clarity);
   applyEffect(data, w, h, d.effect, d.effectAmount);
   if (d.soften || d.sharpen) {
     const soft = blurred(data, w, h);
@@ -152,5 +161,7 @@ export function cleanLook(raw: unknown): Partial<Develop> {
       .map(([c, p]) => [c, (p as any[]).filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)).map((q) => ({ x: q.x, y: q.y }))]);
     if (curves.length) out.curves = Object.fromEntries(curves);
   }
+  const lut = cleanLut(r.lut);
+  if (lut) out.lut = lut;
   return out as Partial<Develop>;
 }

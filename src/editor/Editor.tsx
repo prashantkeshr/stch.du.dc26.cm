@@ -254,6 +254,21 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [reference, setReference] = useState(false);
   const shapePick = useRef<HTMLInputElement>(null);
   const changeUi = (next: Ui) => { saveUi(next); setUi(next); };
+  // Panels step back while a stroke is being drawn, and return when the pointer lifts.
+  useEffect(() => {
+    if (ui.steady) return;
+    let from: Point | null = null;
+    const editor = () => document.querySelector('.editor');
+    const down = (e: PointerEvent) => {
+      const drawing = ['pencil', 'highlighter', 'eraser', 'laser'].includes(useEditor.getState().tool);
+      from = drawing && e.target instanceof HTMLCanvasElement && e.target.closest('.stage') && e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+    };
+    const move = (e: PointerEvent) => { if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 12) editor()?.classList.add('drawing'); };
+    const up = () => { from = null; editor()?.classList.remove('drawing'); };
+    const list = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['blur', up]] as const;
+    list.forEach(([type, fn]) => addEventListener(type, fn as EventListener, true));
+    return () => { up(); list.forEach(([type, fn]) => removeEventListener(type, fn as EventListener, true)); };
+  }, [ui.steady]);
   const setMode = (next: Mode) => {
     changeUi({ ...ui, mode: next });
     if (next !== 'all') useEditor.getState().setTool(MODE_TOOL[next]);

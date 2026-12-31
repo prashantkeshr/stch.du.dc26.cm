@@ -211,6 +211,8 @@ export interface SavedLayer {
   filters?: Partial<import('./develop').Develop>;
   folder?: string;
   folderOff?: boolean;
+  folderOpacity?: number;
+  folderBlend?: 'normal' | Blend;
 }
 
 export interface AssetMeta {

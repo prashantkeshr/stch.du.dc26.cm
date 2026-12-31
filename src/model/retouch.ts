@@ -414,3 +414,12 @@ export function transformSelection(img: Pixels, mask: Uint8Array, how: Move): { 
   }
   return { pixels: { data, width: w, height: h }, mask: moved };
 }
+
+/** Locked transparency: paint only shows where there was already something, as solid as it was. */
+export function keepAlpha(after: Pixels, before: Uint8ClampedArray, area = { x: 0, y: 0, width: after.width, height: after.height }): void {
+  for (let y = area.y; y < area.y + area.height; y++)
+    for (let i = (y * after.width + area.x) * 4, end = i + area.width * 4; i < end; i += 4) {
+      if (!before[i + 3]) for (let c = 0; c < 3; c++) after.data[i + c] = before[i + c];
+      after.data[i + 3] = before[i + 3];
+    }
+}

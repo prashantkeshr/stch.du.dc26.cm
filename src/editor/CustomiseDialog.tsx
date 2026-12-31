@@ -68,6 +68,7 @@ export function CustomiseDialog({ ui, onChange, onStep, tools, commands, layout,
         <button type="button" className="btn" onClick={() => { onChange({ ...ui, layout }); toast('This panel layout will open next time.'); }}>Keep this panel layout</button>
         <button type="button" className="btn" disabled={!ui.layout} onClick={() => onChange({ ...ui, layout: undefined })}>Forget it</button>
       </div>
+      <label className="check"><input type="checkbox" checked={!!ui.steady} onChange={(e) => onChange({ ...ui, steady: e.target.checked || undefined })} />Keep panels showing while I draw</label>
       <h3 className="check-head">Tools on the toolbar</h3>
       <label className="field">
         <span>Columns</span>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseCube } from '../model/cube';
 import { BALANCE, cleanLook, CONTROLS, develop, histogram, NEUTRAL, type Develop, type NumberKey } from '../model/develop';
 import { EFFECTS } from '../model/effects';
 import { CurveEditor } from './CurveEditor';
@@ -165,7 +166,27 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
       )}
       {tab === 'light' && <div className="develop-grid">{CONTROLS.map(slider)}</div>}
       {tab === 'curves' && <CurveEditor curves={settings.curves} onChange={(curves) => setSettings({ ...settings, curves })} />}
-      {tab === 'colour' && <div className="develop-grid">{BALANCE.map(slider)}</div>}
+      {tab === 'colour' && (
+        <>
+          <div className="develop-grid">{BALANCE.map(slider)}</div>
+          <div className="btn-row">
+            <label className="btn">Load a .cube colour file
+              <input type="file" hidden accept=".cube" aria-label="Load a .cube colour file" onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  if (file.size > 80e6) throw new Error('That colour file is too large.');
+                  const lut = parseCube(await file.text(), file.name.replace(/\.cube$/i, ''));
+                  setSettings((s) => ({ ...s, lut, lutAmount: 100 }));
+                } catch (err) { fail(err); }
+              }} />
+            </label>
+            {settings.lut && <button type="button" className="btn" onClick={() => setSettings({ ...settings, lut: undefined })}>Remove {settings.lut.name}</button>}
+          </div>
+          {settings.lut && slider(['lutAmount', 'Colour file strength', 0, 100, 1])}
+        </>
+      )}
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => setSettings(NEUTRAL)}>Reset</button>
         <span className="spacer" />

@@ -20,6 +20,9 @@ export interface Layer {
   /** name of the folder it sits in, and whether that folder is hidden */
   folder?: string;
   folderOff?: boolean;
+  /** the folder's own strength and blending, the same on each of its layers */
+  folderOpacity?: number;
+  folderBlend?: Blend;
 }
 
 export const NO_ADJUSTMENT: Adjustment = { brightness: 0, contrast: 0, saturation: 0, invert: false };
@@ -105,7 +108,8 @@ export function composite(layers: Layer[], out: Pixels, area: Area = { x: 0, y: 
   // A style spreads past the pixels that changed, so then everything is redone.
   if (!quick && layers.some((l) => hasStyle(l) || l.filters)) area = { x: 0, y: 0, width: out.width, height: out.height };
   for (let y = area.y; y < area.y + area.height; y++) d.fill(0, (y * out.width + area.x) * 4, (y * out.width + area.x + area.width) * 4);
-  const stack = quick ? layers : layers.flatMap((l) => { const f = filtered(l); return hasStyle(f) ? styled(f, out.width, out.height) : [f]; });
+  const grouped = folded(layers, out, area, quick);
+  const stack = quick ? grouped : grouped.flatMap((l) => { const f = filtered(l); return hasStyle(f) ? styled(f, out.width, out.height) : [f]; });
   for (const layer of stack) {
     if (!layer.visible || layer.folderOff || !layer.opacity) continue;
     for (let y = area.y; y < area.y + area.height; y++)
@@ -129,6 +133,26 @@ export function composite(layers: Layer[], out: Pixels, area: Area = { x: 0, y: 
       }
   }
   return out;
+}
+
+const ownWay = (l: Layer) => !!l.folder && ((l.folderOpacity ?? 1) < 1 || (l.folderBlend ?? 'normal') !== 'normal');
+
+/** A folder with its own opacity or blend is flattened first, then laid down as one layer. */
+function folded(layers: Layer[], out: Pixels, area: Area, quick: boolean): Layer[] {
+  if (!layers.some(ownWay)) return layers;
+  const made: Layer[] = [];
+  for (let i = 0; i < layers.length; i++) {
+    const first = layers[i];
+    if (!ownWay(first)) { made.push(first); continue; }
+    let end = i;
+    while (layers[end + 1]?.folder === first.folder) end++;
+    const inside = layers.slice(i, end + 1).map((l) => ({ ...l, folder: undefined, folderOpacity: undefined, folderBlend: undefined }));
+    const pixels = { data: new Uint8ClampedArray(out.data.length), width: out.width, height: out.height };
+    composite(inside, pixels, area, quick);
+    made.push({ id: first.id, name: first.folder!, visible: true, folderOff: first.folderOff, opacity: first.folderOpacity ?? 1, blend: first.folderBlend ?? 'normal', pixels });
+    i = end;
+  }
+  return made;
 }
 
 function filtered(l: Layer): Layer {

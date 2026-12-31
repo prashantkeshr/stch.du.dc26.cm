@@ -38,7 +38,7 @@ export async function loadLayers(o: Obj): Promise<Layer[]> {
       id: `l${i}`, name: s.name, visible: s.visible, opacity: s.opacity, blend: BLENDS.includes(s.blend) ? s.blend : 'normal',
       ...(s.style ? { style: s.style } : {}),
       ...(s.filters ? { filters: s.filters } : {}),
-      ...(s.folder ? { folder: s.folder, folderOff: s.folderOff } : {}),
+      ...(s.folder ? { folder: s.folder, folderOff: s.folderOff, folderOpacity: s.folderOpacity, folderBlend: s.folderBlend } : {}),
       ...(s.adjust ? { adjust: { ...NO_ADJUSTMENT, ...s.adjust } } : { pixels: await readPixels(s.asset!) }),
       ...(s.mask ? { mask: await readPixels(s.mask) } : {}),
     })));
@@ -61,7 +61,7 @@ export async function saveLayers(id: string, layers: Layer[], width: number, hei
       if (l.adjust) s.adjust = l.adjust;
       if (l.style) s.style = l.style;
       if (l.filters) s.filters = l.filters;
-      if (l.folder) { s.folder = l.folder; s.folderOff = l.folderOff; }
+      if (l.folder) { s.folder = l.folder; s.folderOff = l.folderOff; s.folderOpacity = l.folderOpacity; s.folderBlend = l.folderBlend; }
       for (const [key, pixels] of [['asset', l.pixels], ['mask', l.mask]] as const)
         if (pixels) {
           const meta = await storeImage(await toBlob(pixels), `${old.name} ${l.name}`);

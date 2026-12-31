@@ -7,6 +7,8 @@ export interface Ui {
   /** tools taken off the toolbar (their keys still work) */
   hidden?: string[];
   side?: 'right';
+  /** leave the panels alone while drawing */
+  steady?: boolean;
   /** how many buttons sit side by side on the toolbar */
   columns?: 1 | 2 | 3 | 4;
   /** the toolbar's groups in the order chosen */
@@ -28,6 +30,7 @@ export function cleanUi(raw: unknown): Ui {
   if (Array.isArray(r.hidden)) out.hidden = r.hidden.filter((t: unknown) => typeof t === 'string');
   if (r.mode === 'all' || MODES.includes(r.mode)) out.mode = r.mode;
   if (r.side === 'right') out.side = 'right';
+  if (r.steady === true) out.steady = true;
   if (r.columns === 1 || r.columns === 2 || r.columns === 3 || r.columns === 4) out.columns = r.columns;
   if (Array.isArray(r.bar)) out.bar = r.bar.slice(0, 12).filter(Array.isArray).map((g: unknown[]) => g.filter((id): id is string => typeof id === 'string').slice(0, 60));
   if (r.contrast === 'high') out.contrast = 'high';

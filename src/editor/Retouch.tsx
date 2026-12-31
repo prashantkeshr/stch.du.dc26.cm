@@ -5,7 +5,7 @@ import { createObj } from '../model/factory';
 import { CurveEditor } from './CurveEditor';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
 import { combineMask, dab, featherMask, floodFill, gradientFill, inpaint, invertMask, maskCount, polygonMask, push, smudge, snapToEdge, soften, tilePattern, transformSelection, tune, wandMask, warp, wetColor, quickSelect,
-  type Brush, type Mask, type Pixels, type Tip, type Touch } from '../model/retouch';
+  type Brush, type Mask, type Pixels, type Tip, type Touch, keepAlpha } from '../model/retouch';
 import type { Point } from '../model/types';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
@@ -84,7 +84,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const undo = useRef<Step[]>([]);
   const mask = useRef<Mask>(null);
   const source = useRef<Point | null>(null);
-  const stroke = useRef<{ brush?: Brush; last: Point; start: Point; path: Point[]; before?: Uint8ClampedArray; full?: Pixels; how?: 'add' | 'subtract'; carried?: [number, number, number] } | null>(null);
+  const stroke = useRef<{ brush?: Brush; last: Point; start: Point; path: Point[]; before?: Uint8ClampedArray; full?: Pixels; how?: 'add' | 'subtract'; carried?: [number, number, number]; keep?: Uint8ClampedArray } | null>(null);
   const [tool, setTool] = useState<Tool>('paint');
   const [color, setColor] = useState('#d9372b');
   const [color2, setColor2] = useState('#ffffff');
@@ -116,6 +116,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const [selected, setSelected] = useState(false);
   const [active, setActive] = useState(0);
   const [onMask, setOnMask] = useState(false);
+  const [locked, setLocked] = useState(false);
   /** 0 shows the picture; 1 to 4 show red, green, blue or see-through strength as grey. */
   const [channel, setChannel] = useState(0);
   const viewing = useRef(0);
@@ -127,6 +128,8 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
 
   const show = (r?: Area) => {
     const out = flat.current!;
+    const keep = stroke.current?.keep, painted = keep && target();
+    if (painted) keepAlpha(painted, keep, r);
     // While the pointer is down, layer styles wait; they are drawn when it lifts.
     composite(layers.current, out, r, !!r && !!stroke.current);
     const ctx = view.current!.getContext('2d')!;
@@ -263,6 +266,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     stroke.current = { last: p, start, path: [start], how: how === 'new' ? undefined : how };
     if (SELECTS.includes(tool) || tool === 'gradient') return;
     remember();
+    if (locked && !onMask) stroke.current.keep = buffer!.data.slice();
     if (tool === 'push' || tool === 'smudge') return;
     if (tool === 'fill') { floodFill(buffer!, p.x, p.y, rgb(color), 12, mask.current); return show(); }
     if (isWarp(tool)) return show(warp(buffer!, p.x, p.y, radius(), tool));
@@ -329,7 +333,9 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     const p = at(e), { width, height } = view.current!;
     if (tool === 'gradient') {
       remember();
+      const before = locked && !onMask ? target()!.data.slice() : null;
       gradientFill(target()!, s.start, p, rgb(color), rgb(color2), mask.current);
+      if (before) keepAlpha(target()!, before);
       show();
       return select(mask.current);
     }
@@ -391,8 +397,9 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
     const rest = layers.current.filter((l) => l.id !== mine.id);
     const mate = folder ? rest.map((l) => l.folder).lastIndexOf(folder) : -1;
     const to = mate >= 0 ? mate + 1 : Math.min(active, rest.length);
-    restack(() => [...rest.slice(0, to), { ...mine, folder, folderOff: mate >= 0 ? rest[mate].folderOff : false }, ...rest.slice(to)], to);
+    restack(() => [...rest.slice(0, to), { ...mine, folder, folderOff: mate >= 0 ? rest[mate].folderOff : false, folderOpacity: rest[mate]?.folderOpacity, folderBlend: rest[mate]?.folderBlend }, ...rest.slice(to)], to);
   };
+  const patchFolder = (p: Partial<Layer>) => { layers.current = layers.current.map((l) => (l.folder === layer!.folder ? { ...l, ...p } : l)); setChanged(true); redraw(); };
   const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void) => (
     <label>{label} <input type="range" aria-label={label} min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} /></label>
   );
@@ -437,6 +444,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
               <option value="new">New selection</option><option value="add">Add to selection</option><option value="subtract">Take from selection</option>
             </select>
           )}
+          {!SELECTS.includes(tool) && <label className="check"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />Lock transparent pixels</label>}
           {copying && <button type="button" className={`btn${picking ? ' on' : ''}`} onClick={() => setPicking(!picking)}>Pick source</button>}
         </div>
         <div className="retouch-body">
@@ -466,6 +474,14 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
             {layer && (
               <>
                 <label>Folder <input key={layer.id} aria-label="Folder name" placeholder="none" defaultValue={layer.folder ?? ''} onBlur={(e) => file(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
+                {layer.folder && (
+                  <>
+                    <label>Folder opacity <input type="range" aria-label="Folder opacity" min={0} max={100} value={Math.round((layer.folderOpacity ?? 1) * 100)} onChange={(e) => patchFolder({ folderOpacity: Number(e.target.value) / 100 })} /></label>
+                    <label>Folder blend <select aria-label="Folder blend" value={layer.folderBlend ?? 'normal'} onChange={(e) => patchFolder({ folderBlend: e.target.value as Blend })}>
+                      {BLENDS.map((b) => <option key={b} value={b}>{b[0].toUpperCase() + b.slice(1).replace('-', ' ')}</option>)}
+                    </select></label>
+                  </>
+                )}
                 <label>Opacity <input type="range" aria-label="Layer opacity" min={0} max={100} value={Math.round(layer.opacity * 100)} onChange={(e) => patchLayer({ opacity: Number(e.target.value) / 100 })} /></label>
                 {!layer.adjust && (
                   <select aria-label="Blend" value={layer.blend} onChange={(e) => patchLayer({ blend: e.target.value as Blend })}>

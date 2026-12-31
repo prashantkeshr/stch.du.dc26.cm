@@ -677,3 +677,8 @@ dialog:has(.print-body) { width: min(780px, calc(100vw - 24px)); }
 }
 @media (min-width: 601px) { .toolbar { scrollbar-width: thin; } }
 .print-fields input[type='number'] { height: 28px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+
+/* out of the way while a stroke is being drawn */
+.toolbar, .tool-options, .topbar, .dock, .inspector, .minimap, .mode-chip { transition: opacity 0.18s ease; }
+.editor.drawing :is(.toolbar, .topbar, .dock, .inspector) { opacity: 0.2; }
+.editor.drawing :is(.tool-options, .minimap, .mode-chip) { opacity: 0; pointer-events: none; }
