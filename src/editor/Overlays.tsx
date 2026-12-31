@@ -143,7 +143,7 @@ export function EmptyHint() {
     <div className="empty-hint">
       <p>Start anywhere</p>
       <p className="keys">Press P to draw, R for a rectangle or N for a sticky note. {/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K finds everything else.</p>
-      <p className="touch">Pick a tool below, then drag on the canvas.</p>
+      <p className="touch">Pick a tool, then drag on the canvas.</p>
     </div>
   );
 }

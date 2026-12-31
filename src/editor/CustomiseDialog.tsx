@@ -28,8 +28,8 @@ async function addPack(file: File) {
   toast(`Added ${pack.brushes.length} brushes, ${pack.colours.length} colours and ${pack.actions.length} actions.`);
 }
 
-export function CustomiseDialog({ ui, onChange, tools, commands, layout, onClose }: {
-  ui: Ui; onChange: (ui: Ui) => void; tools: [string, string][]; commands: string[];
+export function CustomiseDialog({ ui, onChange, onStep, tools, commands, layout, onClose }: {
+  ui: Ui; onChange: (ui: Ui) => void; onStep: (id: string, by: -1 | 1) => void; tools: [string, string][]; commands: string[];
   layout: NonNullable<Ui['layout']>; onClose: () => void;
 }) {
   const hidden = new Set(ui.hidden ?? []);
@@ -69,14 +69,29 @@ export function CustomiseDialog({ ui, onChange, tools, commands, layout, onClose
         <button type="button" className="btn" disabled={!ui.layout} onClick={() => onChange({ ...ui, layout: undefined })}>Forget it</button>
       </div>
       <h3 className="check-head">Tools on the toolbar</h3>
+      <label className="field">
+        <span>Columns</span>
+        <select aria-label="Toolbar columns" value={ui.columns ?? ''} onChange={(e) => onChange({ ...ui, columns: (Number(e.target.value) || undefined) as Ui['columns'] })}>
+          <option value="">Automatic</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+        </select>
+      </label>
+      <p className="hint">Tick the tools you want. The arrows change their order; with a mouse you can also drag a tool on the toolbar onto another.</p>
       <div className="tool-checks">
-        {tools.map(([id, label]) => (
-          <label key={id} className="check">
-            <input type="checkbox" checked={!hidden.has(id)} disabled={id === 'select'} onChange={(e) => onChange({ ...ui, hidden: e.target.checked ? [...hidden].filter((t) => t !== id) : [...hidden, id] })} />
-            {label}
-          </label>
+        {tools.map(([id, label], i) => (
+          <div key={id} className="tool-row">
+            <label className="check">
+              <input type="checkbox" checked={!hidden.has(id)} disabled={id === 'select'} onChange={(e) => onChange({ ...ui, hidden: e.target.checked ? [...hidden].filter((t) => t !== id) : [...hidden, id] })} />
+              {label}
+            </label>
+            <button type="button" className="btn" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => onStep(id, -1)}>↑</button>
+            <button type="button" className="btn" aria-label={`Move ${label} down`} disabled={i === tools.length - 1} onClick={() => onStep(id, 1)}>↓</button>
+          </div>
         ))}
       </div>
+      <button type="button" className="btn" disabled={!ui.bar && !ui.hidden && !ui.columns} onClick={() => onChange({ ...ui, bar: undefined, hidden: undefined, columns: undefined })}>Put the toolbar back as it was</button>
       <h3 className="check-head">Quick keys</h3>
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => (
         <label className="field" key={n}>

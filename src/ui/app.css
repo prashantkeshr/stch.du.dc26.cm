@@ -343,15 +343,6 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 :root[data-theme='dark'] .empty-hint { color: #9b9eac; }
 :root[data-theme='dark'] .empty-hint p:first-child { color: #ececf0; }
 
-/* short screens: the tool rail becomes two columns so every tool stays in view */
-@media (min-width: 601px) and (max-height: 900px) {
-  .editor { grid-template-columns: 70px auto minmax(0, 1fr) auto; }
-  .tool-group { display: grid; grid-template-columns: repeat(2, 30px); }
-}
-@media (min-width: 601px) and (max-width: 900px) and (max-height: 900px) {
-  .editor { grid-template-columns: 70px minmax(0, 1fr); }
-  .dock { left: 70px; }
-}
 @media (max-width: 600px) {
   .tool-options { top: 8px; max-width: calc(100% - 16px); width: calc(100% - 16px); }
   .tool-options .swatches { flex-wrap: wrap; justify-content: center; }
@@ -535,18 +526,6 @@ summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 0; }
 /* bigger buttons on a short screen keep two full tool columns, and Export stays in reach */
 :root[data-size] .topbar { overflow-x: auto; scrollbar-width: none; }
 :root[data-size] .topbar > .btn.primary { position: sticky; right: 0; flex: none; }
-@media (min-width: 601px) and (max-height: 900px) {
-  :root[data-size='large'] .tool-group { grid-template-columns: repeat(2, 38px); }
-  :root[data-size='larger'] .tool-group { grid-template-columns: repeat(2, 44px); }
-}
-@media (min-width: 901px) and (max-height: 900px) {
-  :root[data-size='large'] .editor { grid-template-columns: 86px auto minmax(0, 1fr) auto; }
-  :root[data-size='larger'] .editor { grid-template-columns: 98px auto minmax(0, 1fr) auto; }
-}
-@media (min-width: 601px) and (max-width: 900px) and (max-height: 900px) {
-  :root[data-size='large'] .editor { grid-template-columns: 86px minmax(0, 1fr); }
-  :root[data-size='larger'] .editor { grid-template-columns: 98px minmax(0, 1fr); }
-}
 .pen-test { width: 100%; height: auto; margin: 8px 0; border: 1px dashed var(--line); border-radius: 6px; color: var(--ink); touch-action: none; }
 .history { list-style: none; margin: 0; padding: 0; }
 .history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -646,3 +625,36 @@ textarea.code { width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; w
 .topbar .mode-pick { flex: none; width: auto; margin-left: 8px; font-size: 12px; }
 @media (min-width: 1500px) { .modes { display: flex; } .topbar .mode-pick { display: none; } }
 @media (max-width: 600px) { .topbar .mode-pick { display: none; } }
+
+/* the toolbar beside the canvas: as many columns as chosen, on anything wider than a phone */
+.tool-row { display: flex; align-items: center; gap: 4px; }
+.tool-row label { flex: 1; min-width: 0; }
+.tool-row .btn { height: 24px; min-height: 0; padding: 0 7px; }
+.bar-cols { flex: none; align-self: stretch; height: 18px; padding: 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; line-height: 1; cursor: pointer; }
+.mode-chip { position: absolute; right: 8px; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 2; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--panel); color: inherit; font: inherit; font-size: 12px; }
+@media (min-width: 601px) {
+  .editor { --cell: 30px; --bar: calc(var(--cols) * var(--cell) + (var(--cols) - 1) * 2px + 12px); grid-template-columns: var(--bar) auto minmax(0, 1fr) auto; }
+  :root[data-size='large'] .editor { --cell: 38px; grid-template-columns: var(--bar) auto minmax(0, 1fr) auto; }
+  :root[data-size='larger'] .editor { --cell: 44px; grid-template-columns: var(--bar) auto minmax(0, 1fr) auto; }
+  .tool-group { display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); justify-content: center; align-self: stretch; }
+  .toolbar .tool-group .icon-btn { width: var(--cell); }
+}
+@media (min-width: 901px) {
+  .editor.tools-right, :root[data-size] .editor.tools-right { grid-template-columns: auto minmax(0, 1fr) auto var(--bar); }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .editor, :root[data-size] .editor { grid-template-columns: var(--bar) minmax(0, 1fr); }
+  .editor.tools-right, :root[data-size] .editor.tools-right { grid-template-columns: minmax(0, 1fr) var(--bar); }
+  .dock { left: var(--bar); }
+  .editor.tools-right .dock { left: 0; }
+  .editor.tools-right .inspector { right: var(--bar); }
+}
+@media (min-width: 601px) and (max-height: 500px) {
+  .tool-group { padding: 3px 0; row-gap: 0; }
+}
+@media (max-width: 600px) {
+  .tool-options .swatches { flex-wrap: nowrap; width: 100%; }
+  .tool-options .swatches .swatch { flex: 1 1 0; width: auto; min-width: 0; max-width: 34px; }
+}
+.tool-checks:has(.tool-row) { grid-template-columns: minmax(0, 1fr); }
+.mode-chip { place-content: center; }

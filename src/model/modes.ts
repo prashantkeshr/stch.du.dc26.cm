@@ -31,3 +31,11 @@ export const MENU: Record<string, string[]> = {
   'Merge exposures (HDR)': P, 'Actions': P, 'Cut with selected line': P, 'Trace picture into shapes': P, 'Warp text': P, 'Mesh gradient': P,
 };
 export const inMenu = (mode: Mode, label: string) => mode === 'all' || !MENU[label] || MENU[label].includes(mode);
+
+/** The few tools on a phone's bottom bar; the rest are under All tools. */
+export const PHONE: Record<Mode, string[]> = {
+  board: ['select', 'pencil', 'eraser', 'rect', 'text', 'sticky'],
+  sketch: ['select', 'pencil', 'highlighter', 'eraser', 'bucket', 'text'],
+  studio: ['select', 'lasso', 'eraser', 'cutter', 'bucket', 'text'],
+  all: ['select', 'pencil', 'eraser', 'rect', 'text', 'sticky'],
+};

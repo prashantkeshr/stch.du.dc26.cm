@@ -1,4 +1,5 @@
-import { MODE_NAMES, MODE_TOOL, firstMode, inMenu, inRail, type Mode } from '../model/modes';
+import { MODE_NAMES, MODE_TOOL, PHONE, firstMode, inMenu, inRail, type Mode } from '../model/modes';
+import { arrange, moveOnto, step } from '../model/toolbar';
 import { fromExcalidraw } from '../export/excalidraw';
 import { exportGif, exportPptx } from '../export/deck';
 import { attachFile, importPdf, insertSvgShapes } from '../store/editor';
@@ -87,8 +88,8 @@ const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
-/** The tools that stay on a phone's bar; the rest are under All tools. */
-const PHONE_TOOLS: Tool[] = ['select', 'pencil', 'eraser', 'rect', 'text', 'sticky'];
+const EXTRAS = ['image', 'shapes', 'handwriting', 'icons', 'media', 'layers'];
+const DEFAULT_BAR = [...TOOLS.map((g) => g.map((t) => t[0] as string)), EXTRAS];
 const DEFAULT_KEYS: Keys = Object.fromEntries(TOOLS.flat().map(([t, , , k]) => [t, k]));
 const mod = /Mac|iP(ad|hone)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -227,6 +228,15 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     return saved;
   });
   const mode: Mode = ui.mode ?? 'all';
+  const [screen, setScreen] = useState(() => ({ width: innerWidth, height: innerHeight }));
+  useEffect(() => {
+    const measure = () => setScreen({ width: innerWidth, height: innerHeight });
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, []);
+  const phone = screen.width <= 600;
+  // Two columns unless chosen otherwise; a very short screen takes three so every tool stays in view.
+  const columns = ui.columns ?? (screen.height <= 500 ? 3 : 2);
   const [help, setHelp] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [penSetup, setPenSetup] = useState(false);
@@ -601,8 +611,19 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     return !!found;
   };
 
+  const railItem = (id: string): { icon: LucideIcon; label: string; keys?: string; active?: boolean; run: () => void } => {
+    const made = TOOLS.flat().find(([t]) => t === id);
+    if (made) return { icon: made[1], label: made[2], keys: loadKeys(DEFAULT_KEYS)[made[0]], active: tool === made[0], run: () => useEditor.getState().setTool(made[0]) };
+    if (id === 'image') return { icon: ImagePlus, label: 'Import image', run: () => filePick.current?.click() };
+    if (id === 'shapes') return { icon: Shapes, label: 'Diagram shapes', active: dock === 'shapes', run: () => toggleDock('shapes') };
+    if (id === 'handwriting') return { icon: Signature, label: 'Handwrite into a text box', run: writeByHand };
+    if (id === 'icons') return { icon: Smile, label: 'Icons and stickers', run: () => setIcons(true) };
+    if (id === 'media') return { icon: Images, label: 'Senses media library', active: dock === 'media', run: () => toggleDock('media') };
+    return { icon: LayersIcon, label: 'Layers', active: dock === 'layers', run: () => toggleDock('layers') };
+  };
+
   return (
-    <div className={`editor${ui.side === 'right' ? ' tools-right' : ''}`}>
+    <div className={`editor${ui.side === 'right' ? ' tools-right' : ''}`} style={{ '--cols': columns } as React.CSSProperties}>
       <a className="skip" href="#canvas" onClick={(e) => { e.preventDefault(); document.getElementById('canvas')?.focus(); }}>Skip to canvas</a>
       <h1 className="sr-only">Dhurta Sketch editor</h1>
       <Announcer />
@@ -661,21 +682,20 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
 
       <nav className="toolbar" aria-label="Tools">
         <button type="button" className="icon-btn phone-only" aria-label="All tools" title="All tools" onClick={() => setAllTools(true)}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden /></button>
-        {TOOLS.map((group, i) => (
-          <div className="tool-group" key={i}>
-            {group.filter(([t]) => (inRail(mode, t) && !ui.hidden?.includes(t)) || tool === t).map(([t, icon, label]) => (
-              <IconButton key={t} data-phone={PHONE_TOOLS.includes(t) || undefined} icon={icon} label={label} keys={loadKeys(DEFAULT_KEYS)[t]} active={tool === t} onClick={() => useEditor.getState().setTool(t)} />
-            ))}
-          </div>
-        ))}
-        <div className="tool-group">
-          {inRail(mode, 'image') && <IconButton icon={ImagePlus} label="Import image" onClick={() => filePick.current?.click()} />}
-          {inRail(mode, 'shapes') && <IconButton icon={Shapes} label="Diagram shapes" active={dock === 'shapes'} onClick={() => toggleDock('shapes')} />}
-          {inRail(mode, 'handwriting') && <IconButton icon={Signature} label="Handwrite into a text box" onClick={writeByHand} />}
-          {inRail(mode, 'icons') && <IconButton icon={Smile} label="Icons and stickers" onClick={() => setIcons(true)} />}
-          {inRail(mode, 'media') && <IconButton icon={Images} label="Senses media library" active={dock === 'media'} onClick={() => toggleDock('media')} />}
-          <IconButton icon={LayersIcon} label="Layers" active={dock === 'layers'} onClick={() => toggleDock('layers')} />
-        </div>
+        {!phone && <button type="button" className="bar-cols" aria-label={columns > 1 ? 'Single column toolbar' : 'Two column toolbar'} title={columns > 1 ? 'Single column' : 'Two columns'} onClick={() => changeUi({ ...ui, columns: columns > 1 ? 1 : 2 })}>{columns > 1 ? '«' : '»'}</button>}
+        {arrange(DEFAULT_BAR, ui.bar).map((group) => group.filter((id) => (inRail(mode, id) && !ui.hidden?.includes(id)) || tool === id))
+          .filter((group) => group.length).map((group) => (
+            <div className="tool-group" key={group[0]}>
+              {group.map((id) => {
+                const item = railItem(id);
+                return (
+                  <IconButton key={id} data-phone={PHONE[mode].includes(id) || undefined} icon={item.icon} label={item.label} keys={item.keys} active={item.active} onClick={item.run}
+                    draggable={!phone} onDragStart={(e) => e.dataTransfer.setData('text/x-tool', id)} onDragOver={(e) => e.dataTransfer.types.includes('text/x-tool') && e.preventDefault()}
+                    onDrop={(e) => { e.preventDefault(); changeUi({ ...ui, bar: moveOnto(arrange(DEFAULT_BAR, ui.bar), e.dataTransfer.getData('text/x-tool'), id) }); }} />
+                );
+              })}
+            </div>
+          ))}
         <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw"
           onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       </nav>
@@ -735,6 +755,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
           </div>
         </Dialog>
       )}
+      <button type="button" className="mode-chip phone-only" onClick={() => setAllTools(true)}>{MODE_NAMES.find(([value]) => value === mode)![1]} mode</button>
       {dock && <button type="button" className="sheet-close phone-only" aria-label={`Close ${dockName}`} onClick={() => setDock(null)}><X size={16} aria-hidden /></button>}
 
       {mainMenu && (
@@ -845,7 +866,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {showActions && <ActionsDialog onClose={() => setShowActions(false)} />}
       {penSetup && <PenDialog onClose={() => setPenSetup(false)} />}
       {showSteps && <StepsDialog onClose={() => setShowSteps(false)} />}
-      {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={TOOLS.flat().map(([t, , label]) => [t, label])} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}
+      {customising && <CustomiseDialog ui={ui} onChange={changeUi} tools={arrange(DEFAULT_BAR, ui.bar).flat().map((id) => [id, railItem(id).label])} onStep={(id, by) => changeUi({ ...ui, bar: step(arrange(DEFAULT_BAR, ui.bar), id, by) })} commands={commands().map((c) => c.title)} layout={{ dock, inspector }} onClose={() => setCustomising(false)} />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
       {extra === 'make' && <MakeDialog onClose={() => setExtra(null)} />}
       {extra === 'find' && <FindDialog onClose={() => setExtra(null)} />}
