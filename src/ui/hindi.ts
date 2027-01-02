@@ -773,6 +773,13 @@ Wrap words around things on top|ऊपर रखी चीज़ों के �
 Import a GIF or video as frames|GIF या वीडियो को फ़्रेम के रूप में लाएँ
 Reading the frames…|फ़्रेम पढ़े जा रहे हैं…
 Import a DXF drawing|DXF नक्शा लाएँ
-Level the view|दृश्य सीधा करें`;
+Level the view|दृश्य सीधा करें
+Spelling|वर्तनी
+Check spelling (English)|वर्तनी जाँचें (अंग्रेज़ी)
+Ignore|छोड़ें
+No spelling mistakes found on this page.|इस पृष्ठ पर वर्तनी की कोई गलती नहीं मिली।
+Getting the word list…|शब्द सूची लाई जा रही है…
+Opening the HEIC photo…|HEIC फ़ोटो खोली जा रही है…
+The first time, this downloads a 0.6 MB word list. Your words stay on this device.|पहली बार 0.6 MB की शब्द सूची डाउनलोड होती है। आपके शब्द इसी डिवाइस पर रहते हैं।`;
 
 export const HINDI_PANELS: Record<string, string> = Object.fromEntries(LINES.split('\n').map((line) => line.split('|') as [string, string]));

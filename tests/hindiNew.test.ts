@@ -9,6 +9,8 @@ const NEW = [
   'Straight edge', 'Turn edge left', 'Turn edge right', 'Draw along the top edge. Drag the ruler itself to move it.',
   'Colours from this picture', 'Picture colours', 'Wrap words around things on top',
   'Import a GIF or video as frames', 'Reading the frames…', 'Import a DXF drawing', 'Level the view',
+  'Spelling', 'Check spelling (English)', 'Ignore', 'No spelling mistakes found on this page.', 'Getting the word list…', 'Opening the HEIC photo…',
+  'The first time, this downloads a 0.6 MB word list. Your words stay on this device.',
 ];
 
 describe('the newest words in Hindi', () => {

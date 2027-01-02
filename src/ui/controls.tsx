@@ -27,7 +27,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
     if (!d.open) d.showModal();
   }, []);
   return (
-    <dialog ref={ref} className={wide ? 'wide' : ''} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+    <dialog ref={ref} aria-label={title} className={wide ? 'wide' : ''} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
       <header>
         <h2>{title}</h2>
         <IconButton icon={X} label="Close" onClick={onClose} />

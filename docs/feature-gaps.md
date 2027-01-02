@@ -22,7 +22,13 @@ Only partly done:
   layer effects arrive as pixels. Tested with files made here, not with files from Photoshop.
 - Camera RAW preview only, CMYK without a printer profile.
 
-Waiting for approval to add a file: spelling suggestions (a word list), HEIC photos (the libheif decoder).
+Added after approval: English spelling suggestions in Check board (the `dictionary-en-gb` word list) and HEIC
+photos (`libheif-js`, LGPL-3.0, shipped unchanged as its own file). Both are downloaded only on first use.
+
+- Spelling: British English only, checked in Check board and not underlined while typing; table cells and
+  comments are not checked.
+- HEIC: the first picture of a file only, saved as JPEG; camera details are not carried over. Tested with a
+  picture made by Windows, not one from a phone.
 
 Not built: EPS, Figma and Sketch files, spot colours.
 

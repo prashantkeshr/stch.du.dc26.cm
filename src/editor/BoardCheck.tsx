@@ -4,6 +4,7 @@ import { measurer, textHeight } from '../render/text';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { Dialog, toast } from '../ui/controls';
+import { SpellCheck } from './SpellCheck';
 
 export function BoardCheck({ onClose }: { onClose: () => void }) {
   const page = useEditor((s) => s.page());
@@ -33,6 +34,7 @@ export function BoardCheck({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn primary block" onClick={fixAll}>Fix all {tips.length}</button>
         </>
       ) : <p className="hint">No alignment, readability or writing problems found on this page.</p>}
+      <SpellCheck />
       <h3 className="check-head">Font pairs</h3>
       <div className="btn-row pairs">
         {FONT_PAIRS.map(([name, heading, body]) => (
