@@ -30,3 +30,11 @@ export function tapGesture(t: { fingers: number; ms: number; moved: number }): '
   if (t.ms > 300 || t.moved > 12) return null;
   return t.fingers === 2 ? 'undo' : t.fingers === 3 ? 'redo' : null;
 }
+
+export type Twist = 'open' | 'turn' | 'zoom';
+/** What a two-finger gesture is, decided once: a pinch that drifts round must not turn the board. */
+export function twistGesture(now: Twist, byDeg: number, distRatio: number): Twist {
+  if (now !== 'open') return now;
+  if (Math.abs(distRatio - 1) > 0.15) return 'zoom';
+  return Math.abs(byDeg) > 18 ? 'turn' : 'open';
+}

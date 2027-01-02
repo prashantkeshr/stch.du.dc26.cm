@@ -63,6 +63,11 @@ input:not([type]), input[type='text'], select {
 .stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; }
 .canvas-host { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
 .canvas-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.canvas-host[data-view] :is(.floatbar, .quick-add, .suggest, .pin-wrap, .votes, .badge) { rotate: var(--unturn); scale: var(--unflip); }
+/* Centred after the counter-turn, so the offset is not swung round with the board. */
+.canvas-host[data-view] .floatbar { transform-origin: 0 0; translate: none; transform: translate(-50%, 0); }
+/* above the tool hint and the page tabs */
+.level-view { position: absolute; z-index: 8; left: 12px; bottom: 120px; }
 .text-editor { position: absolute; transform-origin: 0 0; margin: 0; padding: 0; border: 0; outline: 1px solid var(--ink); background: transparent; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; user-select: text; }
 .page-tabs { position: absolute; left: 28px; bottom: 10px; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 240px); overflow-x: auto; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
 .page-tabs .tab { display: flex; align-items: center; border-radius: 5px; flex: none; }

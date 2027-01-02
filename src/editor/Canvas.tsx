@@ -27,7 +27,7 @@ import { Signature } from 'lucide-react';
 import { handleCursor, toolCursor } from './cursors';
 import * as cmd from '../store/commands';
 import { type Tool, applyShape, insertItem, useEditor } from '../store/editor';
-import { loadInput, penButtons, pressureCurve, tapGesture, tilted } from '../model/input';
+import { loadInput, penButtons, pressureCurve, tapGesture, tilted, twistGesture, type Twist } from '../model/input';
 import { ITEM_TYPE, libraryItem } from '../model/library';
 import { worldPaths, type WPath } from '../model/path';
 import { finishPen, pen } from './vectorTools';
@@ -537,8 +537,9 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     let pinch: { dist: number; mid: Point } | null = null;
     // Screen positions, so a turning view does not feed back into the twist being measured.
     const raw = new Map<number, Point>();
-    let twist: { from: number; turn: number; on: boolean } | null = null;
+    let twist: { from: number; turn: number; apart: number; is: Twist } | null = null;
     const angle = () => { const [a, b] = [...raw.values()]; return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI; };
+    const apart = () => { const [a, b] = [...raw.values()]; return Math.hypot(b.x - a.x, b.y - a.y) || 1; };
     const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
       const { turn: turned = 0, flip: mirrored } = useEditor.getState().prefs;
       const r = el.getBoundingClientRect(), a = -(turned * Math.PI) / 180, side = mirrored ? -1 : 1;
@@ -597,7 +598,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       pointers.set(e.pointerId, local(e));
       raw.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
-        twist = e.pointerType === 'touch' && raw.size === 2 ? { from: angle(), turn: useEditor.getState().prefs.turn ?? 0, on: false } : null;
+        twist = e.pointerType === 'touch' && raw.size === 2 ? { from: angle(), turn: useEditor.getState().prefs.turn ?? 0, apart: apart(), is: 'open' } : null;
         drag = null;
         useEditor.getState().cancel();
         const [p, q] = [...pointers.values()];
@@ -619,9 +620,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (pointers.has(e.pointerId)) { pointers.set(e.pointerId, local(e)); raw.set(e.pointerId, { x: e.clientX, y: e.clientY }); }
       if (pinch && twist && raw.size === 2) {
         const by = ((angle() - twist.from + 540) % 360) - 180;
-        // A clear twist is needed before the view turns, so zooming stays level.
-        if (twist.on || Math.abs(by) > 14) {
-          twist.on = true;
+        twist.is = twistGesture(twist.is, by, apart() / twist.apart);
+        if (twist.is === 'turn') {
           const next = Math.round(twist.turn + by);
           useEditor.getState().setPrefs({ turn: Math.abs(next % 360) < 6 ? 0 : next % 360 });
         }
@@ -757,8 +757,11 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     };
   }, [onMenu, onFiles]);
 
+  // What floats beside an object follows it round the board but stays upright.
+  const upright = turn || flip ? { '--unturn': `${flip ? turn : -turn}deg`, '--unflip': flip ? '-1 1' : '1' } : {};
   return (
-    <div ref={host} className="canvas-host" data-turned={turn || undefined} style={{ cursor: cursor || toolCursor(tool), transform: turn || flip ? `rotate(${turn}deg) scaleX(${flip ? -1 : 1})` : undefined }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
+    <>
+    <div ref={host} className="canvas-host" data-turned={turn || undefined} data-view={turn || flip ? true : undefined} style={{ ...upright, cursor: cursor || toolCursor(tool), transform: turn || flip ? `rotate(${turn}deg) scaleX(${flip ? -1 : 1})` : undefined }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
       <p id="canvas-help" className="sr-only">Tab or full stop selects the next object, comma the one before. Arrows move it, Alt with arrows resizes it, Alt with comma or full stop turns it, Enter types in it.</p>
       <canvas ref={scene} />
       <canvas ref={over} />
@@ -767,11 +770,14 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       <Pins />
       <Attachments />
       <ShapeSuggestion />
-      <EmptyHint />
       <QuickAdd />
       <SelectionBar onMenu={onMenu} />
-      <ToolOptions />
     </div>
+    {/* Panels sit outside the board, so turning or flipping the view leaves them alone. */}
+    <EmptyHint />
+    <ToolOptions />
+    {(!!turn || flip) && <button type="button" className="btn level-view" onClick={() => useEditor.getState().setPrefs({ turn: 0, flip: false })}>Level the view</button>}
+    </>
   );
 }
 
