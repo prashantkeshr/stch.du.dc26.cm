@@ -1,5 +1,26 @@
 # Dhurta Sketch: what is still missing
 
+## 2027-01-02: current list
+
+Check the code before trusting any list below; older sections name things that have since been built.
+
+Already there, though easy to miss: straight-edge ruler (drawing aids and shape library), linked copies
+(components), resize rules for frames, "Show original" in picture adjustments.
+
+Added today: ruler moved with the pen, colours from a picture, text wrapping around what is on top,
+GIF and video to animation frames, DXF, PDF-carrying Illustrator files and AVIF import, Hindi for new words.
+
+Only partly done:
+- Text wrapping: single column, unrotated text, rectangles around things, and not while typing.
+- GIF and video: at most 60 frames, video at eight a second, no sound. GIF needs Chrome, Edge or Firefox.
+- DXF: lines, polylines, circles, arcs, ellipses, splines and words. No blocks, hatching or dimensions.
+- Camera RAW preview only, PSD text and effects as pixels, CMYK without a printer profile.
+
+Not built: HEIC, EPS, Figma and Sketch files, spot colours.
+
+Needs a server, AI model or payment: live co-editing, accounts and sync, AI generation and background
+removal, translation, stock libraries that need a key.
+
 ## 2026-12-31
 
 Built: drawing with code (a small Python-like language of our own, CSS drawings), Mermaid, DOT and PlantUML sequence diagrams, GeoJSON maps with colouring from a table, pins, routes and a scale bar, turnable 3D solids, depth for flat shapes, isometric guide, wet paint, brush scatter, picture and .abr brush tips, colour wheel, onion skin and frames to GIF, figure and head references, layer folders, quick selection, channels, a draggable curve and live filters on layers, TIFF in and out, camera RAW previews, CMYK TIFF, PSD folders and masks, warped lettering, mesh gradients.
