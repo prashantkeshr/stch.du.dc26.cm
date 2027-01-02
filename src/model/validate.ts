@@ -278,6 +278,7 @@ function cleanPage(raw: Raw, index: number): Page {
     name: str(raw.name, `Page ${index + 1}`, 120),
     background: safeColor(raw.background, null),
     ...(isPaper(raw.paper) ? { paper: raw.paper } : {}),
+    ...(num(raw.hold, 1, 1, 48) > 1 ? { hold: Math.round(num(raw.hold, 1, 1, 48)) } : {}),
     objects,
     order: [...order, ...claim(orphans, null)],
     ...(Array.isArray(raw.guides) ? {

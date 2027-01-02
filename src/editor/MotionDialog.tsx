@@ -1,10 +1,10 @@
 // Replay how the board was built, save it as a video, or record the screen or your voice.
 import { useEffect, useRef, useState } from 'react';
 import { download, renderCanvas, target } from '../export/exporter';
-import { encodeGif } from '../export/gif';
 import { frameAt, timeline } from '../model/replay';
 import { useEditor } from '../store/editor';
 import { Dialog, fail, toast } from '../ui/controls';
+import { Timeline } from './Timeline';
 
 export function MotionDialog({ onClose }: { onClose: () => void }) {
   const page = useEditor((s) => s.page());
@@ -59,37 +59,6 @@ export function MotionDialog({ onClose }: { onClose: () => void }) {
     setBusy('');
   };
 
-  const pages = useEditor((s) => s.doc.pages);
-  const [fps, setFps] = useState(8);
-  /** Every page is one frame. All share one box, so nothing jumps between them. */
-  const flip = async (save: boolean) => {
-    const mine = ++run.current;
-    try {
-      const boxes = pages.map((p) => target(p, 'page', [])?.box).filter((b) => !!b);
-      if (!boxes.length) return toast('The pages are empty.');
-      const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
-      const box = { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
-      const k = Math.min(1, 800 / Math.max(box.width, box.height));
-      setBusy(save ? 'Saving GIF…' : 'Playing…');
-      const frames: HTMLCanvasElement[] = [];
-      for (const p of pages) frames.push(await renderCanvas({ page: p, ids: p.order.filter((i) => p.objects[i]?.visible), box, name: p.name }, k, '#ffffff'));
-      const c = view.current!;
-      c.width = frames[0].width;
-      c.height = frames[0].height;
-      const ctx = c.getContext('2d')!;
-      if (save) {
-        const data = frames.map((f) => f.getContext('2d')!.getImageData(0, 0, c.width, c.height).data);
-        download(new Blob([encodeGif(data, c.width, c.height, 1000 / fps) as BlobPart], { type: 'image/gif' }), 'animation.gif');
-      } else {
-        for (let i = 0; i < frames.length * 3 && mine === run.current; i++) {
-          ctx.drawImage(frames[i % frames.length], 0, 0);
-          await new Promise((res) => setTimeout(res, 1000 / fps));
-        }
-      }
-    } catch (e) { fail(e); }
-    setBusy('');
-  };
-
   const record = async (what: 'screen' | 'voice') => {
     try {
       const stream = what === 'screen' ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }) : await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -127,12 +96,7 @@ export function MotionDialog({ onClose }: { onClose: () => void }) {
         </div>
       ) : <p className="hint">Select one object before opening this to set when it appears.</p>}
       <h3 className="check-head">Frame by frame: each page is a frame</h3>
-      <div className="btn-row">
-        <label>Frames a second <input type="number" aria-label="Frames a second" min={1} max={30} value={fps} onChange={(e) => setFps(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} /></label>
-        <button type="button" className="btn" disabled={!!busy || pages.length < 2} onClick={() => void flip(false)}>Play frames</button>
-        <button type="button" className="btn" disabled={!!busy || pages.length < 2} onClick={() => void flip(true)}>Save frames as GIF</button>
-      </div>
-      <p className="hint">Add pages, or duplicate one, and turn on Onion skin under Aids to see the frame before.</p>
+      <Timeline view={view} busy={busy} setBusy={setBusy} />
       <h3 className="check-head">Record</h3>
       <div className="btn-row">
         {rec ? <button type="button" className="btn primary" onClick={() => rec.stop()}>Stop and save</button> : <>

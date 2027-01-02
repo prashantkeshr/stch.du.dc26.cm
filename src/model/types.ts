@@ -185,6 +185,8 @@ export interface Page {
   background: string | null;
   /** ruling printed across the page */
   paper?: PaperKind;
+  /** ticks this page stays on screen when played as a frame */
+  hold?: number;
   /** lines pulled from the rulers */
   guides?: { axis: 'x' | 'y'; at: number }[];
   objects: Record<string, Obj>;
