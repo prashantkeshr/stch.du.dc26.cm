@@ -1,3 +1,4 @@
+import { wrapped } from '../model/textWrap';
 import { cutPath, cutRadius } from '../model/cuts';
 import { clipBase } from '../model/sketch';
 import { nibPath, type Nib } from '../model/nib';
@@ -132,8 +133,9 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextStyle, x0: number
     });
     const w = pieces.reduce((s, p) => s + p.width, 0);
     // Word spacing is missing in some browsers, where justified text stays ragged.
-    const extra = 'wordSpacing' in ctx ? justifySpace(t, placed, at, cw, w) : 0;
-    let x = line.left + (t.align === 'center' ? x0 + (cw - w) / 2 : t.align === 'right' ? x0 + cw - w : x0);
+    const wide = line.width ?? cw;
+    const extra = 'wordSpacing' in ctx ? justifySpace(t, placed, at, wide, w) : 0;
+    let x = line.left + (t.align === 'center' ? x0 + (wide - w) / 2 : t.align === 'right' ? x0 + wide - w : x0);
     if ('wordSpacing' in ctx) ctx.wordSpacing = `${extra}px`;
     const y = y0 + line.top + lh / 2;
     for (const p of pieces) {
@@ -557,7 +559,7 @@ export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, e
   } else if (o.type === 'rect' || o.type === 'ellipse' || o.type === 'polygon' || o.type === 'star' ||
     o.type === 'line' || o.type === 'arrow' || o.type === 'path' || o.type === 'text' || o.type === 'image' ||
     o.type === 'connector' || o.type === 'vector') {
-    drawShape(ctx, o, env);
+    drawShape(ctx, wrapped(page, o), env);
   } else {
     ctx.strokeStyle = '#d0782a';
     ctx.setLineDash([6, 4]);

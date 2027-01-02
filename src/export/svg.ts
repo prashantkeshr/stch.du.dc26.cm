@@ -1,3 +1,4 @@
+import { wrapped } from '../model/textWrap';
 import { cutPath, cutRadius } from '../model/cuts';
 import { clipBase } from '../model/sketch';
 import { connectorPath, headShape, midpoint } from '../model/connect';
@@ -71,19 +72,20 @@ export function toSvg(page: Page, opt: SvgOptions): string {
 
   const textSvg = (t: TextStyle, x0: number, y0: number, width: number, color: string) => {
     const lh = t.size * t.lineHeight, cw = columnWidth(t, width), measure = opt.measure(t);
-    const x = t.align === 'center' ? x0 + cw / 2 : t.align === 'right' ? x0 + cw : x0;
     const anchor = t.align === 'center' ? 'middle' : t.align === 'right' ? 'end' : 'start';
     const placed = placeLines(t, width, measure);
     let marks = '';
     const spans = placed.map((line, row) => {
       const y = y0 + line.top + lh / 2;
-      const extra = justifySpace(t, placed, row, cw, t.align === 'justify' ? measure(line.text) : 0);
+      const room = line.width ?? cw;
+      const x = t.align === 'center' ? x0 + room / 2 : t.align === 'right' ? x0 + room : x0;
+      const extra = justifySpace(t, placed, row, room, t.align === 'justify' ? measure(line.text) : 0);
       const at = `x="${n(x + line.left)}" y="${n(y)}"${extra ? ` word-spacing="${n(extra)}"` : ''}`;
       if (!t.runs) return `<tspan ${at}>${esc(line.text)}</tspan>`;
       const pieces = linePieces(t, line);
       const wide = pieces.map((p) => opt.measure(p.style)(p.text));
       const total = wide.reduce((a, b) => a + b, 0);
-      let left = line.left + (t.align === 'center' ? x0 + (cw - total) / 2 : t.align === 'right' ? x0 + cw - total : x0);
+      let left = line.left + (t.align === 'center' ? x0 + (room - total) / 2 : t.align === 'right' ? x0 + room - total : x0);
       return pieces.map((p, k) => {
         const s = p.style;
         if (p.bg) marks += `<rect x="${n(left)}" y="${n(y - t.size * 0.6)}" width="${n(wide[k])}" height="${n(t.size * 1.2)}" fill="${esc(p.bg)}"/>`;
@@ -285,8 +287,8 @@ export function toSvg(page: Page, opt: SvgOptions): string {
   }, drawn);
 
   const node = (id: string): string => {
-    const o = page.objects[id];
-    if (!o || !o.visible) return '';
+    if (!page.objects[id]?.visible) return '';
+    const o = wrapped(page, page.objects[id]);
     const blend = o.blend ? ` style="mix-blend-mode:${o.blend}"` : '';
     let soft = '';
     if (o.blur) {

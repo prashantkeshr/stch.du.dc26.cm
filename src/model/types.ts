@@ -30,6 +30,10 @@ export interface TextStyle {
   align: 'left' | 'center' | 'right' | 'justify';
   /** text boxes only */
   valign?: 'middle' | 'bottom';
+  /** words flow round what is drawn above the box */
+  wrapAround?: boolean;
+  /** worked out while drawing, never saved: where the words must not go */
+  holes?: { x: number; y: number; width: number; height: number }[];
   outline?: { color: string; width: number };
   glow?: string;
   lineHeight: number;

@@ -6,25 +6,32 @@ export type Measure = (s: string) => number;
 
 export const cssFont = (t: TextStyle) => `${t.italic ? 'italic ' : ''}${t.weight} ${t.size}px "${t.font}", sans-serif`;
 
-export interface Line { text: string; /** position in the whole text of the first character after the list mark */ from: number; prefix: number }
+export interface Line { text: string; /** room this line was given, where it differs from the column */ width?: number; /** position in the whole text of the first character after the list mark */ from: number; prefix: number }
 
 /** Greedy word wrap with list prefixes. Used by the canvas, the SVG exporter and auto-height. */
-export function layoutLines(t: TextStyle, width: number, measure: Measure): Line[] {
+export function layoutLines(t: TextStyle, width: number, measure: Measure, room?: (row: number) => { left: number; width: number }): Line[] {
   const lines: Line[] = [];
   let start = 0;
+  /** The width of the line being filled, after leaving blank any rows with no room to write in. */
+  const limit = (from: number) => {
+    if (!room) return width;
+    for (let skipped = 0; room(lines.length).width < Math.min(t.size * 4, width) && skipped < 500; skipped++) lines.push({ text: '', from, prefix: 0 });
+    return room(lines.length).width;
+  };
   t.content.split('\n').forEach((para, i) => {
     const prefix = t.list === 'bullet' ? '•  ' : t.list === 'number' ? `${i + 1}.  ` : '';
     let mark = prefix.length, from = start;
     let line = prefix;
     let fresh = true;
     const push = (text: string, used: number) => {
-      lines.push({ text: text.trimEnd(), from, prefix: mark });
+      lines.push({ text: text.trimEnd(), from, prefix: mark, ...(room ? { width: room(lines.length).width } : {}) });
       from += used;
       mark = 0;
     };
     for (const word of para.split(/(\s+)/)) {
       if (!word) continue;
-      if (fresh || measure(line + word) <= width) {
+      const most = limit(from);
+      if (fresh || measure(line + word) <= most) {
         line += word;
         fresh = false;
       } else if (word.trim()) {
@@ -32,9 +39,9 @@ export function layoutLines(t: TextStyle, width: number, measure: Measure): Line
         line = word;
       } else line += word;
       // Break a single word that is wider than the box.
-      while (line.length > 1 && measure(line.trimEnd()) > width) {
+      for (let max = limit(from); line.length > 1 && measure(line.trimEnd()) > max; max = limit(from)) {
         let n = line.length - 1;
-        while (n > 1 && measure(line.slice(0, n)) > width) n--;
+        while (n > 1 && measure(line.slice(0, n)) > max) n--;
         push(line.slice(0, n), n - mark);
         line = line.slice(n);
       }
@@ -77,9 +84,21 @@ export const columnWidth = (t: TextStyle, width: number) => (width - (columnCoun
 
 /** Every line with the left edge and top of its place, filling one column after another. */
 export function placeLines(t: TextStyle, width: number, measure: Measure): (Line & { left: number; top: number })[] {
-  const cw = columnWidth(t, width), lines = layoutLines(t, cw, measure);
+  const cw = columnWidth(t, width), tall = t.size * t.lineHeight;
+  // Wrapping round things is for a single column: the wider side of whatever is in a row takes the words.
+  const room = t.holes?.length && columnCount(t) === 1 ? (row: number) => {
+    const top = row * tall, blocked = t.holes!.filter((h) => h.y < top + tall && h.y + h.height > top).sort((a, b) => a.x - b.x);
+    let best = { left: 0, width: 0 }, at = 0;
+    for (const h of [...blocked, { x: cw, width: 0 }]) {
+      const free = Math.min(h.x, cw) - at;
+      if (free > best.width) best = { left: at, width: free };
+      at = Math.max(at, h.x + h.width);
+    }
+    return best;
+  } : undefined;
+  const lines = layoutLines(t, cw, measure, room);
   const per = Math.max(1, Math.ceil(lines.length / columnCount(t)));
-  return lines.map((l, i) => ({ ...l, left: Math.floor(i / per) * (cw + t.size), top: (i % per) * t.size * t.lineHeight }));
+  return lines.map((l, i) => ({ ...l, left: room ? room(i).left : Math.floor(i / per) * (cw + t.size), top: (i % per) * tall }));
 }
 
 /** Where a shape's label is laid out, inside the shape's own box. */

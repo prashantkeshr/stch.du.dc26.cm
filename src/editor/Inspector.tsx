@@ -374,6 +374,7 @@ function TextPanel({ sel, label }: { sel: Obj[]; label?: boolean }) {
         <NumberField label="Tracking" min={-20} max={200} step={0.5} value={t.letterSpacing} onChange={(letterSpacing) => set({ letterSpacing })} />
         <NumberField label="Columns" min={1} max={4} value={t.columns ?? 1} onChange={(columns) => set({ columns })} />
       </div>
+      {sel.every((o) => o.type === 'text') && <label className="check"><input type="checkbox" checked={!!t.wrapAround} onChange={(e) => set({ wrapAround: e.target.checked || undefined })} />Wrap words around things on top</label>}
       <div className="btn-row">
         <IconButton icon={AlignLeft} label="Align text left" active={t.align === 'left'} onClick={() => set({ align: 'left' })} />
         <IconButton icon={AlignCenter} label="Align text centre" active={t.align === 'center'} onClick={() => set({ align: 'center' })} />

@@ -188,6 +188,7 @@ function cleanObj(raw: Raw, id: string): Obj {
       list: oneOf<'none' | 'bullet' | 'number'>(t.list, ['none', 'bullet', 'number'], 'none'),
       color: safeColor(t.color, null) ?? undefined,
       ...(typeof t.columns === 'number' ? { columns: num(t.columns, 1, 1, 4) } : {}),
+      ...(t.wrapAround === true ? { wrapAround: true } : {}),
     });
     const family = (f: string) => f.replace(/[^\w \-]/g, '');
     const runs = (Array.isArray(t.runs) ? t.runs : []).slice(0, 2000).filter(isObj).map((r) => ({
