@@ -736,3 +736,8 @@ dialog:has(.print-body) { width: min(780px, calc(100vw - 24px)); }
 
 /* Pinching anywhere in the editor is for the board: a zoomed page cannot be pinched back from the canvas. Panels still scroll. */
 .editor { touch-action: pan-x pan-y; }
+
+/* the tool panel, folded to the side while drawing */
+.tool-round { position: absolute; z-index: 8; left: 28px; top: 38%; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 50%; box-shadow: 0 4px 14px rgb(10 12 24 / 0.22); cursor: pointer; }
+.tool-round:hover { border-color: var(--ink); }
+.tool-round i { position: absolute; right: 6px; bottom: 6px; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line); }

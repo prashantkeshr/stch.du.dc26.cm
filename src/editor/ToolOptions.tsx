@@ -1,6 +1,6 @@
 // The active tool's settings sit on the canvas, so brushes and erasers are reachable on any screen.
 import { viewCenter } from './Canvas';
-import { Eraser, Trash2 } from 'lucide-react';
+import { Brush, Eraser, Highlighter, PaintBucket, Pencil, Trash2 } from 'lucide-react';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { useState } from 'react';
@@ -25,6 +25,10 @@ function Range({ label, value, min, max, step = 1, show, onChange }: { label: st
   );
 }
 
+/** The tools whose panel folds away while drawing. The cut tool's stays: it holds what to do with the area just drawn. */
+export const FOLDS = ['pencil', 'highlighter', 'eraser', 'bucket', 'paint'];
+const LOOK: Record<string, [typeof Eraser, string]> = { pencil: [Pencil, 'pencil'], highlighter: [Highlighter, 'highlighter'], eraser: [Eraser, 'eraser'], bucket: [PaintBucket, 'fill'], paint: [Brush, 'paint'] };
+
 export function ToolOptions() {
   const tool = useEditor((s) => s.tool);
   const pen = useEditor((s) => s.pen);
@@ -35,7 +39,18 @@ export function ToolOptions() {
   const [more, setMore] = useState(false);
   const smear = prefs.paintMode === 'smudge' || prefs.paintMode === 'blend';
   const mergeable = useEditor((s) => (s.selection.length === 1 && paintBelow(s.page(), s.selection[0]) ? s.selection[0] : null));
+  const folded = useEditor((s) => s.panelFolded);
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
+  if (folded && tool !== 'cutter') {
+    const [Icon, name] = LOOK[tool];
+    const inked = tool === 'pencil' || tool === 'paint' || tool === 'bucket';
+    return (
+      <button type="button" className="tool-round" aria-label={`Show ${name} options`} title={`Show ${name} options`} onPointerDown={(e) => e.stopPropagation()} onClick={() => useEditor.setState({ panelFolded: false })}>
+        <Icon size={20} strokeWidth={1.8} aria-hidden />
+        {inked && <i style={{ background: tool === 'pencil' && pen.ink ? `linear-gradient(90deg, ${pen.ink.join(', ')})` : pen.color }} />}
+      </button>
+    );
+  }
   const opacity = pen.opacity ?? 1;
 
   /** Starting places for the vanishing points, around what is on screen now. They can be dragged. */

@@ -27,6 +27,7 @@ async function open(page: Page) {
 }
 
 test('smudge and blend take a picture tip', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
   await page.addInitScript(() => {
     localStorage.setItem('dsketch:tour', 'done');
     // a tip that paints only a narrow upright band

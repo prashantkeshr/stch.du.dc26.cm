@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
 });
 
 const open = async (page: Page) => {

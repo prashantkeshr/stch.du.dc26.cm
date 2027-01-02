@@ -93,6 +93,8 @@ interface State {
   undo(): void;
   redo(): void;
   select(ids: string[]): void;
+  /** the tool panel is folded into a round icon while drawing; choosing a tool opens it again */
+  panelFolded: boolean;
   setTool(tool: Tool): void;
   setView(view: Partial<View>): void;
   setPrefs(p: Partial<Prefs>): void;
@@ -125,6 +127,7 @@ export const useEditor = create<State>((set, get) => ({
   selection: [],
   entered: null,
   tool: 'select',
+  panelFolded: false,
   view: { x: 0, y: 0, zoom: 1 },
   size: { width: 1, height: 1 },
   prefs: startingPrefs(),
@@ -175,7 +178,7 @@ export const useEditor = create<State>((set, get) => ({
   },
 
   select: (selection) => set({ selection, nodes: null }),
-  setTool: (tool) => set({ tool, nodes: null, ...(tool === 'select' || tool === 'lasso' || tool === 'cutter' || tool === 'paint' ? {} : { selection: [], entered: null }) }),
+  setTool: (tool) => set({ panelFolded: false, tool, nodes: null, ...(tool === 'select' || tool === 'lasso' || tool === 'cutter' || tool === 'paint' ? {} : { selection: [], entered: null }) }),
   setView: (v) => {
     const view = { ...get().view, ...v };
     view.zoom = Math.min(32, Math.max(0.02, view.zoom));

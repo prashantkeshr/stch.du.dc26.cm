@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('a new whiteboard has the pen in hand, and it can write in rainbow', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');

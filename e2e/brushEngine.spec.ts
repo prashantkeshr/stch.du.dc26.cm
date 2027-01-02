@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('watercolour, oil and grainy brushes paint, and the brush settings save', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');

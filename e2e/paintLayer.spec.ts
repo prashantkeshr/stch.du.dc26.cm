@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('paint on the canvas: brush, erase, smudge, blend, undo and reopen', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
   await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -66,6 +67,7 @@ test('paint on the canvas: brush, erase, smudge, blend, undo and reopen', async 
 });
 
 test('paint layers grow, take the pencil brushes, lock, hide, merge and answer the keyboard', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
   await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

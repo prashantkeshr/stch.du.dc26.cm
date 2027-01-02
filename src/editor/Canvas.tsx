@@ -1,3 +1,4 @@
+import { loadUi } from '../ui/custom';
 import { fisheyeLines } from '../model/fisheye';
 import { Attachments } from './Attachments';
 import { Pins } from './Session';
@@ -21,7 +22,7 @@ import { fillWithPicture } from './imageActions';
 import { fail } from '../ui/controls';
 import { nightPage, NIGHT_INK } from '../model/night';
 import { dropDraft, keepDraft } from '../model/draft';
-import { ToolOptions } from './ToolOptions';
+import { FOLDS, ToolOptions } from './ToolOptions';
 import { HandPad } from './HandPad';
 import { Signature } from 'lucide-react';
 import { handleCursor, toolCursor } from './cursors';
@@ -624,6 +625,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (finger && pointers.size === 1 && resting.size) join(...[...resting][0]);
       if (pointers.size === 2) { startPinch(); return; }
       overlay.hover = null;
+      // The panel makes way for the drawing, unless panels are to stay put. Picking a colour keeps it.
+      if (!e.altKey && !loadUi().steady && FOLDS.includes(useEditor.getState().tool)) useEditor.setState({ panelFolded: true });
       const asked = e.pointerType === 'pen' ? penButtons(e.button, e.buttons) : 'draw';
       // The eraser end of a pen erases, whatever tool is chosen, then hands the tool back.
       const painting = useEditor.getState().tool === 'paint';

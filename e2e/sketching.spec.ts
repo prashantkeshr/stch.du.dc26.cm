@@ -4,6 +4,8 @@ const errors: string[] = [];
 test.beforeEach(async ({ page }) => {
   errors.length = 0;
   await page.addInitScript(() => localStorage.setItem('dsketch:tour', 'done'));
+  // the panel stays showing, as these tests are about what is in it
+  await page.addInitScript(() => localStorage.setItem('dsketch:ui', '{"steady":true}'));
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto('/');
