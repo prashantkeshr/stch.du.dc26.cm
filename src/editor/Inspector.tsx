@@ -858,7 +858,7 @@ function PicturePick({ id, label }: { id: string; label: string }) {
   return (
     <label className="btn file-btn">
       {label}
-      <input type="file" className="sr-only" aria-label={label} accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+      <input type="file" className="sr-only" aria-label={label} accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fillWithPicture(id, f).catch(fail); }} />
     </label>
   );

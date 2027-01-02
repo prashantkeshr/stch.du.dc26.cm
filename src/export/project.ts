@@ -6,7 +6,7 @@ import { blobToDataUrl, storeAsset } from '../storage/assets';
 import { db } from '../storage/db';
 
 const EXT: Record<string, string> = {
-  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg',
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif', 'image/svg+xml': 'svg',
 };
 
 export async function toJsonFile(doc: Doc): Promise<Blob> {

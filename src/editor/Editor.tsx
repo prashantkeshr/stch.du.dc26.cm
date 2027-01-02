@@ -1,3 +1,4 @@
+import { dxfToSvg } from '../model/dxf';
 import { importFrames } from './frameImport';
 import { MENU_TOOLS, MODE_NAMES, MODE_TOOL, firstMode, inMenu, inRail, type Mode } from '../model/modes';
 import { arrange, columnsFor, moveOnto, step } from '../model/toolbar';
@@ -290,6 +291,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const filePick = useRef<HTMLInputElement>(null);
   const attachPick = useRef<HTMLInputElement>(null);
   const framePick = useRef<HTMLInputElement>(null);
+  const dxfPick = useRef<HTMLInputElement>(null);
   const pdfPick = useRef<HTMLInputElement>(null);
   const svgPick = useRef<HTMLInputElement>(null);
   const [allTools, setAllTools] = useState(false);
@@ -328,12 +330,19 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [tips, setTips] = useState(() => localStorage.getItem('dsketch:tour') !== 'done');
   const closeTips = () => { localStorage.setItem('dsketch:tour', 'done'); setTips(false); };
 
+  const addDxf = async (f: File, at: Point) => {
+    if (f.size > 20e6) throw new Error('That DXF is larger than 20 MB.');
+    insertSvgShapes(dxfToSvg(await f.text()), at);
+  };
   const addFiles = useCallback(async (files: File[], at: Point) => {
     for (const [i, f] of files.entries()) {
       const here = { x: at.x + i * 24, y: at.y + i * 24 };
       // Pictures are placed; anything else is attached as a card.
       try {
-        if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        if (/\.dxf$/i.test(f.name)) await addDxf(f, here);
+        else if (f.type === 'application/pdf' || /\.(pdf|ai)$/i.test(f.name)) {
+          // Illustrator files can be read when they carry a PDF inside.
+          if (/\.ai$/i.test(f.name) && (await f.slice(0, 5).text()) !== '%PDF-') throw new Error('This Illustrator file has no PDF inside. In Illustrator, save it with “Create PDF Compatible File” ticked.');
           const r = await importPdf(f, here, (done, total) => toast(`Importing page ${done} of ${total}…`));
           toast(r.total > r.imported ? `Imported the first ${r.imported} of ${r.total} pages.` : `Imported ${r.imported} page${r.imported === 1 ? '' : 's'}.`);
           fitAll();
@@ -615,6 +624,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
     add('Create', 'Import a GIF or video as frames', () => framePick.current?.click(), undefined, 'animation movie clip');
+    add('File', 'Import a DXF drawing', () => dxfPick.current?.click(), undefined, 'cad autocad plan');
     add('Create', 'Import a PDF', () => pdfPick.current?.click(), undefined, 'document pages annotate');
     add('Create', 'Attach a file, audio or video', () => attachPick.current?.click(), undefined, 'embed upload media');
     add('Create', 'Add comment', comment, undefined, 'note review pin feedback');
@@ -744,7 +754,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
               })}
             </div>
           ))}
-        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw"
+        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/avif,.dxf,.ai,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw"
           onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       </nav>
 
@@ -901,7 +911,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       {smart === 'text' && <TextDiagramDialog onClose={() => setSmart(null)} />}
       {smart === 'colours' && <ColourIdeasDialog onClose={() => setSmart(null)} />}
       <input ref={framePick} type="file" hidden accept="image/gif,video/*" aria-label="GIF or video file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; toast('Reading the frames…'); void importFrames(f).then((r) => { toast(r.total > r.imported ? `Brought in the first ${r.imported} of ${r.total} frames.` : `Brought in ${r.imported} frames as pages.`); fitAll(); }).catch(fail); }} />
-      <input ref={pdfPick} type="file" hidden accept=".pdf" aria-label="Import a PDF file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
+      <input ref={dxfPick} type="file" hidden accept=".dxf" aria-label="DXF file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addDxf(f, viewCenter()).then(() => fitAll()).catch(fail); }} />
+      <input ref={pdfPick} type="file" hidden accept=".pdf,.ai" aria-label="Import a PDF file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       <input ref={svgPick} type="file" hidden accept=".svg" aria-label="Import an SVG as shapes" onChange={async (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';

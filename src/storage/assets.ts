@@ -11,6 +11,7 @@ export function sniffImage(head: Uint8Array): string | null {
   if (head[0] === 0xff && head[1] === 0xd8) return 'image/jpeg';
   if (ascii.startsWith('GIF8')) return 'image/gif';
   if (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') return 'image/webp';
+  if (/^ftypavi[fs]/.test(ascii.slice(4, 12))) return 'image/avif';
   if (/^\uFEFF?\s*(<\?xml|<!--|<svg|<!DOCTYPE svg)/i.test(new TextDecoder().decode(head))) return 'image/svg+xml';
   return null;
 }
@@ -111,7 +112,7 @@ export async function storeAsset(file: Blob, name: string, extra: Partial<AssetM
 export async function storeImage(file: Blob, name: string, extra: Partial<AssetMeta> = {}): Promise<AssetMeta> {
   if (file.size > MAX_ASSET) throw new Error(`${name} is larger than 40 MB.`);
   const mime = sniffImage(new Uint8Array(await file.slice(0, 64).arrayBuffer()));
-  if (!mime) throw new Error(`${name} is not a supported image (PNG, JPEG, WebP, GIF or SVG).`);
+  if (!mime) throw new Error(`${name} is not a supported image (PNG, JPEG, WebP, AVIF, GIF or SVG).`);
   const blob = mime === 'image/svg+xml'
     ? new Blob([sanitizeSvg(await file.text())], { type: mime })
     : new Blob([file], { type: mime });

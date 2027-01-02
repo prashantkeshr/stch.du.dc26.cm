@@ -25,7 +25,7 @@ export function ReferenceWindow({ onClose }: { onClose: () => void }) {
         <IconButton icon={X} label="Close reference" onClick={onClose} />
       </header>
       {url ? <img src={url} alt="Reference" /> : <p className="hint">Choose a picture to draw from. It stays on this device.</p>}
-      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Reference file"
+      <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" aria-label="Reference file"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) setUrl(URL.createObjectURL(f)); }} />
     </aside>
   );
