@@ -10,13 +10,21 @@ Already there, though easy to miss: straight-edge ruler (drawing aids and shape 
 Added today: ruler moved with the pen, colours from a picture, text wrapping around what is on top,
 GIF and video to animation frames, DXF, PDF-carrying Illustrator files and AVIF import, Hindi for new words.
 
-Only partly done:
-- Text wrapping: single column, unrotated text, rectangles around things, and not while typing.
-- GIF and video: at most 60 frames, video at eight a second, no sound. GIF needs Chrome, Edge or Firefox.
-- DXF: lines, polylines, circles, arcs, ellipses, splines and words. No blocks, hatching or dimensions.
-- Camera RAW preview only, PSD text and effects as pixels, CMYK without a printer profile.
+Added later the same day: highlighter colours and gradients, gradient ink on paint layers, GIF import in
+every browser, up to 240 frames, wrapping in columns and turned boxes, DXF blocks, dimensions and hatching,
+PSD type layers as editable text.
 
-Not built: HEIC, EPS, Figma and Sketch files, spot colours.
+Only partly done:
+- Text wrapping: rectangles around things, and not while typing.
+- GIF and video: at most 240 frames (fewer for a large GIF), video at eight a second, no sound.
+- DXF: no line types, layer colours or 3D.
+- PSD: type keeps its words, size, colour and alignment, not its font or mixed styles; turned or warped type and
+  layer effects arrive as pixels. Tested with files made here, not with files from Photoshop.
+- Camera RAW preview only, CMYK without a printer profile.
+
+Waiting for approval to add a file: spelling suggestions (a word list), HEIC photos (the libheif decoder).
+
+Not built: EPS, Figma and Sketch files, spot colours.
 
 Needs a server, AI model or payment: live co-editing, accounts and sync, AI generation and background
 removal, translation, stock libraries that need a key.
