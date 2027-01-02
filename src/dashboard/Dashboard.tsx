@@ -9,6 +9,7 @@ import { importProject, toZipFile } from '../export/project';
 import { collectPaint, db, deleteProject, duplicateProject, loadDoc, renameProject, saveDoc, storageEstimate, type ProjectRow } from '../storage/db';
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
 import { PRESETS, TEMPLATES, type Preset, type Template } from './templates';
+import PRODUCTS from '../products.json';
 
 type Sort = 'updated' | 'created' | 'name';
 const RECENT = 6, PAGE = 8;
@@ -191,6 +192,10 @@ export function Dashboard({ onOpen, theme, setTheme }: {
       <nav className="about-links" aria-label="About Dhurta Sketch">
         {[['online-sketchpad', 'Sketchpad'], ['photo-editor', 'Photo editor'], ['diagram-maker', 'Diagrams'], ['vector-design', 'Vector design'], ['help', 'Help'], ['privacy', 'Privacy']]
           .map(([slug, name]) => <a key={slug} href={`./${slug}/`}>{name}</a>)}
+      </nav>
+      <nav className="about-links" aria-label="More from Dhurta">
+        {PRODUCTS.map(([name, url]) => <a key={url} href={url} aria-current={name === 'Sketch' ? 'true' : undefined}>{name}</a>)}
+        <a href="mailto:contact@dhurta.org">contact@dhurta.org</a>
       </nav>
 
       {menu && (

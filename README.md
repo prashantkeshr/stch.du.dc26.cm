@@ -7,26 +7,68 @@ One canvas. Every creative possibility.
 A local-first creative canvas: drawing, shapes, text, images and layouts in one document. No account, no
 server. Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Run it
+## Install and run
 
-Needs Node 22 or newer.
+### Requirements
+
+- [Node.js](https://nodejs.org) 22 or newer, with npm
+- [Git](https://git-scm.com)
+- Microsoft Edge, only for the browser tests
+
+### Clone
+
+```powershell
+git clone https://github.com/prashantkeshr/stch.du.dc26.cm.git dhurta-sketch
+```
+```powershell
+cd dhurta-sketch
+```
+
+### Install
 
 ```powershell
 npm install
 ```
+
+### Run
+
 ```powershell
 npm run dev
 ```
 
 Open http://localhost:5440.
 
-| Command | What it does |
-|---|---|
-| `npm test` | Unit and storage tests (Vitest) |
-| `npm run e2e` | Builds, then runs browser tests against the build using the installed Microsoft Edge |
-| `npm run build` | Type-check and static build into `dist/` |
+### Build
 
-## Deploy
+Type-checks and writes the static site into `dist/`.
+
+```powershell
+npm run build
+```
+```powershell
+npm run preview
+```
+
+Open http://localhost:5441 to try the built site.
+
+### Test
+
+Unit and storage tests (Vitest):
+
+```powershell
+npm test
+```
+
+Browser tests against the build, in the installed Microsoft Edge:
+
+```powershell
+npm run build
+```
+```powershell
+npm run e2e
+```
+
+### Deploy
 
 Live at https://sketch.dhurta.com.
 
@@ -194,3 +236,7 @@ Limits are listed in `docs/feature-gaps.md`.
 ## Topic pages
 
 The pages under `public/*/index.html` and `public/sitemap.xml` are written by `node scripts/pages.mjs`. Edit that file, run it and commit the result.
+
+## Contact
+
+[contact@dhurta.org](mailto:contact@dhurta.org)

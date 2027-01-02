@@ -1,7 +1,8 @@
 // Writes the topic pages and the sitemap into public/. Run after editing: node scripts/pages.mjs
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const SITE = 'https://sketch.dhurta.com/';
+const PRODUCTS = JSON.parse(readFileSync('src/products.json', 'utf8'));
 const PAGES = [
   {
     slug: 'online-sketchpad', nav: 'Sketchpad',
@@ -63,6 +64,7 @@ const PAGES = [
       ['Does it work offline?', ['Yes. After one visit the app opens without a connection. Searching online pictures needs the internet.']],
       ['Which keys should I know?', ['V select, P pencil, E eraser, X cut tool, R rectangle, T text.', 'Ctrl+K searches every command, and ? lists the shortcuts, where you can change them.']],
       ['How do I erase part of a shape or picture?', ['Choose the eraser and Just the part rubbed, or choose the cut tool and draw around the area. Restore erased parts brings holed shapes and pictures back.']],
+      ['Can it open iPhone photos and check spelling?', [{ html: 'Yes. A HEIC photo opens like any picture, and Check board can check English spelling. The first use downloads what it needs; nothing you make is sent anywhere. HEIC photos are read by <a href="../licences/libheif.txt">libheif (LGPL-3.0)</a>, which builds on the <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noopener">GNU GPL 3</a> (<a href="https://github.com/catdad-experiments/libheif-js" rel="noopener">source</a>), and spelling uses the <a href="../licences/dictionary-en-gb.txt">SCOWL British English word list</a>.' }]],
       ['What can it not do?', ['There is no live co-editing, account or cloud sync, and no AI image generation or AI background removal.']],
     ],
   },
@@ -106,10 +108,14 @@ const html = (p) => `<!doctype html>
 <h1>${esc(p.h1)}</h1>
 <p>${esc(p.intro)}</p>
 <p><a class="open" href="../">Open Dhurta Sketch</a></p>
-${p.parts.map(([h, items]) => `<h2>${esc(h)}</h2>\n<ul>\n${items.map((i) => `<li>${esc(i)}</li>`).join('\n')}\n</ul>`).join('\n')}
+${p.parts.map(([h, items]) => `<h2>${esc(h)}</h2>\n<ul>\n${items.map((i) => `<li>${i.html ?? esc(i)}</li>`).join('\n')}\n</ul>`).join('\n')}
 </main>
 <footer><nav aria-label="About Dhurta Sketch">
 ${PAGES.map((q) => `<a href="../${q.slug}/"${q === p ? ' aria-current="page"' : ''}>${esc(q.nav)}</a>`).join('\n')}
+</nav>
+<nav aria-label="More from Dhurta">
+${PRODUCTS.map(([name, url]) => `<a href="${url}"${url === SITE ? ' aria-current="true"' : ''}>${name}</a>`).join('\n')}
+<a href="mailto:contact@dhurta.org">contact@dhurta.org</a>
 </nav></footer>
 </body>
 </html>
