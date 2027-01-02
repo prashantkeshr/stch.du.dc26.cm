@@ -603,7 +603,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       // The first finger down means no others are: anything still listed was lost on the way up.
       if (finger && e.isPrimary) { resting.clear(); pointers.clear(); raw.clear(); touches.clear(); pinch = null; }
       if (!onBoard(e)) {
-        if (!finger || e.button === 2) return;
+        // the round tool button is dragged by itself: it is not half of a pinch
+        if (!finger || e.button === 2 || (e.target as Element).closest('.tool-round')) return;
         resting.set(e.pointerId, { at: local(e), screen: { x: e.clientX, y: e.clientY } });
         if (pointers.size === 1) { join(e.pointerId, resting.get(e.pointerId)!); startPinch(); }
         return;

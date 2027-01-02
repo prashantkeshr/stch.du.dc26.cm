@@ -1,6 +1,7 @@
 // The active tool's settings sit on the canvas, so brushes and erasers are reachable on any screen.
 import { viewCenter } from './Canvas';
 import { Brush, Eraser, Highlighter, PaintBucket, Pencil, Trash2 } from 'lucide-react';
+import { ToolRound } from './ToolRound';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { useState } from 'react';
@@ -44,12 +45,7 @@ export function ToolOptions() {
   if (folded && tool !== 'cutter') {
     const [Icon, name] = LOOK[tool];
     const inked = tool === 'pencil' || tool === 'paint' || tool === 'bucket';
-    return (
-      <button type="button" className="tool-round" aria-label={`Show ${name} options`} title={`Show ${name} options`} onPointerDown={(e) => e.stopPropagation()} onClick={() => useEditor.setState({ panelFolded: false })}>
-        <Icon size={20} strokeWidth={1.8} aria-hidden />
-        {inked && <i style={{ background: tool === 'pencil' && pen.ink ? `linear-gradient(90deg, ${pen.ink.join(', ')})` : pen.color }} />}
-      </button>
-    );
+    return <ToolRound label={`Show ${name} options`} Icon={Icon} ink={inked ? (tool === 'pencil' && pen.ink ? `linear-gradient(90deg, ${pen.ink.join(', ')})` : pen.color) : undefined} onOpen={() => useEditor.setState({ panelFolded: false })} />;
   }
   const opacity = pen.opacity ?? 1;
 
