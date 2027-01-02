@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createObj } from '../src/model/factory';
-import { blendRegion, paintSize, smudgeRegion, stamps, toPixel } from '../src/model/paint';
+import { blendRegion, grow, padsFor, paintSize, smudgeRegion, stamps, toPixel } from '../src/model/paint';
 
 const img = (width: number, height: number, at: (x: number) => number[]) => {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -41,5 +41,25 @@ describe('paint layers', () => {
     expect(p(9)[2]).toBeGreaterThan(0);
     expect(p(10)[0]).toBeGreaterThan(0);
     expect(p(1)).toEqual([200, 0, 0, 255]);
+  });
+});
+
+describe('layers that grow', () => {
+  it('asks for room in whole steps, only on the sides that need it, and refuses past the limit', () => {
+    const size = { width: 400, height: 200 };
+    expect(padsFor(size, { x: 10, y: 10, width: 50, height: 50 })).toEqual({ l: 0, t: 0, r: 0, b: 0 });
+    expect(padsFor(size, { x: -5, y: 150, width: 20, height: 80 })).toEqual({ l: 256, t: 0, r: 0, b: 256 });
+    expect(padsFor(size, { x: 9000, y: 0, width: 10, height: 10 })).toBeNull();
+  });
+  it('keeps everything already painted where it was, even when turned or flipped', () => {
+    const size = { width: 400, height: 200 }, pads = { l: 256, t: 0, r: 0, b: 256 };
+    for (const o of [createObj('image', { x: 10, y: 20, width: 200, height: 100 }), createObj('image', { x: 10, y: 20, width: 200, height: 100, rotation: 30, flipX: true })]) {
+      const bigger = grow(o, size, pads), next = { width: 656, height: 456 };
+      for (const p of [{ x: 30, y: 40 }, { x: 150, y: 90 }]) {
+        const before = toPixel(o, size, p), after = toPixel(bigger, next, p);
+        expect(after.x).toBeCloseTo(before.x + 256, 6);
+        expect(after.y).toBeCloseTo(before.y, 6);
+      }
+    }
   });
 });

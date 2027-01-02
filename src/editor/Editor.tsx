@@ -421,6 +421,12 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       if (k === 'delete' || k === 'backspace') return run(deleteSelection);
       if (k === 'escape') return run(() => { useEditor.setState({ entered: null }); s.setTool('select'); s.select([]); });
       if (e.key === '?') return run(() => setDialog('keys'));
+      // With the paint brush in hand, the brackets size it and the digits set its strength.
+      if (s.tool === 'paint' && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+        const now = s.prefs.paintSize ?? 24, by = Math.max(1, Math.round(now * 0.15));
+        return run(() => s.setPrefs({ paintSize: Math.min(200, Math.max(2, now + (e.code === 'BracketRight' ? by : -by))) }));
+      }
+      if (s.tool === 'paint' && !e.shiftKey && !e.altKey && /^[0-9]$/.test(e.key)) return run(() => s.setPrefs({ paintStrength: e.key === '0' ? 100 : Number(e.key) * 10 }));
       if (e.code === 'BracketRight') return run(() => orderSelection('forward'));
       if (e.code === 'BracketLeft') return run(() => orderSelection('backward'));
       if (k.startsWith('arrow') && s.selection.length) {

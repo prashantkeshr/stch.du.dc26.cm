@@ -3,7 +3,10 @@ import { viewCenter } from './Canvas';
 import { Eraser, Trash2 } from 'lucide-react';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
-import { toast } from '../ui/controls';
+import { savedTips } from '../model/brushes';
+import { BRUSHES } from '../model/stroke';
+import { fail, toast } from '../ui/controls';
+import { mergeDown, paintBelow } from './paintDrag';
 import { BrushPicker } from './BrushPicker';
 import { SWATCHES } from './Overlays';
 
@@ -23,6 +26,7 @@ export function ToolOptions() {
   const prefs = useEditor((s) => s.prefs);
   const setPen = useEditor((s) => s.setPen);
   const setPrefs = useEditor((s) => s.setPrefs);
+  const mergeable = useEditor((s) => (s.selection.length === 1 && paintBelow(s.page(), s.selection[0]) ? s.selection[0] : null));
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
   const opacity = pen.opacity ?? 1;
 
@@ -46,7 +50,7 @@ export function ToolOptions() {
       {tool === 'paint' ? (
         <>
           <div className="seg" role="group" aria-label="Paint tool">
-            {([['brush', 'Brush'], ['erase', 'Erase'], ['smudge', 'Smudge'], ['blend', 'Blend']] as const).map(([k, name]) => <button key={k} type="button" aria-pressed={(prefs.paintMode ?? 'brush') === k} onClick={() => setPrefs({ paintMode: k })}>{name}</button>)}
+            {([['brush', 'Brush'], ['erase', 'Erase'], ['smudge', 'Smudge'], ['blend', 'Blend'], ['hide', 'Hide'], ['reveal', 'Show again']] as const).map(([k, name]) => <button key={k} type="button" aria-pressed={(prefs.paintMode ?? 'brush') === k} onClick={() => setPrefs({ paintMode: k })}>{name}</button>)}
           </div>
           {(prefs.paintMode ?? 'brush') === 'brush' && (
             <div className="swatches" role="group" aria-label="Paint colour">
@@ -56,9 +60,22 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any paint colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
+          {!['smudge', 'blend'].includes(prefs.paintMode ?? 'brush') && (
+            <label className="opt-range">
+              <span>Brush</span>
+              <select aria-label="Paint brush" value={prefs.paintBrush ?? 'round'} onChange={(e) => setPrefs({ paintBrush: e.target.value })}>
+                <option value="round">Soft round</option>
+                {BRUSHES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+                {savedTips().map((t) => <option key={t.name} value={`tip:${t.name}`}>{t.name}</option>)}
+              </select>
+            </label>
+          )}
           <Range label="Size" min={2} max={200} value={prefs.paintSize ?? 24} onChange={(paintSize) => setPrefs({ paintSize })} />
           <Range label="Strength" min={5} max={100} value={prefs.paintStrength ?? 100} onChange={(paintStrength) => setPrefs({ paintStrength })} />
           <Range label="Hardness" min={0} max={100} value={prefs.paintHardness ?? 60} onChange={(paintHardness) => setPrefs({ paintHardness })} />
+          <label className="check"><input type="checkbox" checked={!!prefs.paintLock} onChange={(e) => setPrefs({ paintLock: e.target.checked })} /> Lock transparent</label>
+          <label className="check"><input type="checkbox" checked={!!prefs.paintPressure} onChange={(e) => setPrefs({ paintPressure: e.target.checked })} /> Pressure changes strength</label>
+          {mergeable && <button type="button" className="btn" onClick={() => mergeDown(mergeable).catch(fail)}>Merge down</button>}
           <button type="button" className="btn" aria-pressed={!!prefs.paintNew} onClick={() => setPrefs({ paintNew: !prefs.paintNew })}>New layer</button>
         </>
       ) : tool === 'bucket' ? (

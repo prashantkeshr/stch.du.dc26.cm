@@ -652,6 +652,12 @@ object|वस्तु
 Paint layer|रंग की परत
 Paint tool|रंगने का औज़ार
 Blend|घोलें
+Show again|फिर दिखाएँ
+Paint brush|रंगने का ब्रश
+Soft round|नरम गोल
+Lock transparent|खाली हिस्से बंद रखें
+Pressure changes strength|दबाव से ताक़त बदले
+Merge down|नीचे वाली में मिलाएँ
 New layer|नई परत
 Ready-made maps|तैयार नक्शे
 Add to board|बोर्ड पर जोड़ें

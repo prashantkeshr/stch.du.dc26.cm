@@ -93,3 +93,14 @@ export function parseAbr(bytes: Uint8Array): Stamp[] {
   if (!out.length) throw new Error('No picture brushes found in that file.');
   return out;
 }
+
+export const TIP_KEY = 'dsketch:tips';
+export interface Named { name: string; stamp: Stamp }
+/** Picture tips the person has imported, kept on this device. */
+export function savedTips(): Named[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TIP_KEY) ?? '[]') as { name: string; w: number; h: number; a: string }[];
+    return raw.slice(0, 12).map((t) => ({ name: String(t.name), stamp: { width: t.w, height: t.h, alpha: Uint8Array.from(atob(t.a), (c) => c.charCodeAt(0)) } }))
+      .filter((t) => t.stamp.alpha.length === t.stamp.width * t.stamp.height);
+  } catch { return []; }
+}

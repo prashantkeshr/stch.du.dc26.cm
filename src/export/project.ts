@@ -54,6 +54,10 @@ export async function importProject(file: Blob): Promise<{ doc: Doc; missing: nu
     if (typeof url === 'string' && url.startsWith('data:')) blobs.set(id, await (await fetch(url)).blob());
 
   const assets: Doc['assets'] = {};
+  const renameAssets = (o: Doc['pages'][number]['objects'][string], names: Map<string, string>) => {
+    const hidden = typeof o.meta?.hidden === 'string' ? names.get(o.meta.hidden) : undefined;
+    return { ...o, ...(o.assetId && names.has(o.assetId) ? { assetId: names.get(o.assetId) } : {}), ...(hidden ? { meta: { ...o.meta, hidden } } : {}) };
+  };
   const renamed = new Map<string, string>();
   let missing = 0;
   for (const [id, meta] of Object.entries(doc.assets)) {
@@ -77,7 +81,7 @@ export async function importProject(file: Blob): Promise<{ doc: Doc; missing: nu
       pages: doc.pages.map((p) => ({
         ...p,
         objects: Object.fromEntries(Object.entries(p.objects).map(([k, o]) =>
-          [k, o.assetId && renamed.has(o.assetId) ? { ...o, assetId: renamed.get(o.assetId) } : o])),
+          [k, renameAssets(o, renamed)])),
       })),
     },
   };

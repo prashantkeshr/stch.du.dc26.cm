@@ -1,7 +1,7 @@
 import { run } from '../work/run';
 // A picture editor with layers: paint, repair, warp and select. The original stays in undo.
 import { useEffect, useRef, useState } from 'react';
-import { parseAbr, shrink, stampFromRgba, type Stamp } from '../model/brushes';
+import { parseAbr, savedTips, shrink, stampFromRgba, TIP_KEY, type Named } from '../model/brushes';
 import { createObj } from '../model/factory';
 import { CurveEditor } from './CurveEditor';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
@@ -42,15 +42,6 @@ const PRESETS: Preset[] = [
   { name: 'Grain', size: 32, hardness: 60, opacity: 80, tip: 'grain' },
 ];
 const PRESET_KEY = 'dsketch:brushes';
-const TIP_KEY = 'dsketch:tips';
-interface Named { name: string; stamp: Stamp }
-function savedTips(): Named[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(TIP_KEY) ?? '[]') as { name: string; w: number; h: number; a: string }[];
-    return raw.slice(0, 12).map((t) => ({ name: String(t.name), stamp: { width: t.w, height: t.h, alpha: Uint8Array.from(atob(t.a), (c) => c.charCodeAt(0)) } }))
-      .filter((t) => t.stamp.alpha.length === t.stamp.width * t.stamp.height);
-  } catch { return []; }
-}
 /** Tips read from a picture or a Photoshop brush file, made small enough to keep. */
 async function readTips(file: File): Promise<Named[]> {
   const name = file.name.replace(/\.\w+$/, '').slice(0, 30);

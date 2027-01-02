@@ -81,3 +81,27 @@ export function blendRegion(img: Pixels, x: number, y: number, r: number, streng
     for (let c = 0; c < 4; c++) out[c] /= n;
   });
 }
+
+/** The most a layer may grow to on a side. */
+export const MAX_GROWN = 4096;
+const STEP = 256;
+export interface Pads { l: number; t: number; r: number; b: number }
+
+/** Extra pixels needed on each side to hold `box`, in whole steps; null if that would pass the limit. */
+export function padsFor(size: { width: number; height: number }, box: { x: number; y: number; width: number; height: number }): Pads | null {
+  const more = (v: number) => (v > 0 ? Math.ceil(v / STEP) * STEP : 0);
+  const pads = { l: more(-box.x), t: more(-box.y), r: more(box.x + box.width - size.width), b: more(box.y + box.height - size.height) };
+  return size.width + pads.l + pads.r > MAX_GROWN || size.height + pads.t + pads.b > MAX_GROWN ? null : pads;
+}
+
+/** The object with room added round its picture, so nothing already on it moves on the board. */
+export function grow(o: Obj, size: { width: number; height: number }, pads: Pads): Obj {
+  const ux = o.width / size.width, uy = o.height / size.height;
+  const left = (o.flipX ? pads.r : pads.l) * ux, right = (o.flipX ? pads.l : pads.r) * ux;
+  const top = (o.flipY ? pads.b : pads.t) * uy, bottom = (o.flipY ? pads.t : pads.b) * uy;
+  const width = o.width + left + right, height = o.height + top + bottom;
+  const middle = { x: o.x - left + width / 2, y: o.y - top + height / 2 };
+  // A turned object turns about its middle, which has just moved.
+  const c = o.rotation ? rotate(middle, center(o), o.rotation) : middle;
+  return { ...o, x: c.x - width / 2, y: c.y - height / 2, width, height };
+}
