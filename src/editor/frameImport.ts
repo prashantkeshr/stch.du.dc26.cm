@@ -1,5 +1,6 @@
 // A GIF or a video brought in as animation frames: one page for each picture.
 import { sampleTimes } from '../model/animation';
+import { decodeGif } from '../model/gifRead';
 import { createObj, createPage } from '../model/factory';
 import { storeImage } from '../storage/assets';
 import { useEditor } from '../store/editor';
@@ -12,18 +13,16 @@ const SIDE = 1280;
 type Take = (source: CanvasImageSource, width: number, height: number) => Promise<void>;
 
 async function gifFrames(file: File, take: Take): Promise<number> {
-  if (!('ImageDecoder' in window)) throw new Error('This browser cannot take a GIF apart. Try Chrome, Edge or Firefox.');
-  const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type: 'image/gif' });
-  try {
-    await decoder.tracks.ready;
-    await decoder.completed;
-    const total = decoder.tracks.selectedTrack!.frameCount;
-    for (let i = 0; i < Math.min(total, MAX_FRAMES); i++) {
-      const { image } = await decoder.decode({ frameIndex: i });
-      try { await take(image, image.displayWidth, image.displayHeight); } finally { image.close(); }
-    }
-    return total;
-  } finally { decoder.close(); }
+  const pictures: ImageData[] = [];
+  const { total } = decodeGif(new Uint8Array(await file.arrayBuffer()), MAX_FRAMES, (rgba, width, height) => pictures.push(new ImageData(rgba.slice(), width, height)));
+  const canvas = document.createElement('canvas');
+  for (const picture of pictures) {
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    canvas.getContext('2d')!.putImageData(picture, 0, 0);
+    await take(canvas, picture.width, picture.height);
+  }
+  return total;
 }
 
 async function videoFrames(file: File, take: Take): Promise<number> {
