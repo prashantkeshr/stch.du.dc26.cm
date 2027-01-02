@@ -733,3 +733,6 @@ dialog:has(.print-body) { width: min(780px, calc(100vw - 24px)); }
   .tool-options .aids[open] { width: 100%; text-align: center; }
   .tool-options .aids[open] > div { position: static; width: 100%; min-width: 0; max-height: 45dvh; overflow: auto; margin-top: 6px; text-align: left; box-shadow: none; }
 }
+
+/* Pinching anywhere in the editor is for the board: a zoomed page cannot be pinched back from the canvas. Panels still scroll. */
+.editor { touch-action: pan-x pan-y; }

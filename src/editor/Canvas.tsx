@@ -582,9 +582,33 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         menu(new MouseEvent('contextmenu', { clientX: held!.x, clientY: held!.y }));
       }, 550);
     };
+    // The stage includes the panels that float over the board, so that fingers and wheels on them still count.
+    const stage = el.parentElement!;
+    const onBoard = (e: Event) => el.contains(e.target as Node) && !onControl(e);
+    /** Fingers resting on a panel: they join a finger on the board to move or zoom it. */
+    const resting = new Map<number, { at: Point; screen: Point }>();
+    const forget = (e: PointerEvent) => { resting.delete(e.pointerId); };
+    const startPinch = () => {
+      release();
+      twist = { from: angle(), turn: useEditor.getState().prefs.turn ?? 0, apart: apart(), is: 'open' };
+      drag = null;
+      useEditor.getState().cancel();
+      const [p, q] = [...pointers.values()];
+      pinch = { dist: Math.hypot(p.x - q.x, p.y - q.y), mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } };
+    };
+    const join = (id: number, f: { at: Point; screen: Point }) => { pointers.set(id, f.at); raw.set(id, f.screen); resting.delete(id); };
     const down = (e: PointerEvent) => {
+      const finger = e.pointerType === 'touch';
+      // The first finger down means no others are: anything still listed was lost on the way up.
+      if (finger && e.isPrimary) { resting.clear(); pointers.clear(); raw.clear(); touches.clear(); pinch = null; }
+      if (!onBoard(e)) {
+        if (!finger || e.button === 2) return;
+        resting.set(e.pointerId, { at: local(e), screen: { x: e.clientX, y: e.clientY } });
+        if (pointers.size === 1) { join(e.pointerId, resting.get(e.pointerId)!); startPinch(); }
+        return;
+      }
       hold(e);
-      if (e.button === 2 || onControl(e)) return;
+      if (e.button === 2) return;
       // Finish any text being typed before the canvas takes the pointer.
       (document.activeElement as HTMLElement | null)?.blur?.();
       e.preventDefault();
@@ -597,14 +621,8 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       }
       pointers.set(e.pointerId, local(e));
       raw.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 2) {
-        twist = e.pointerType === 'touch' && raw.size === 2 ? { from: angle(), turn: useEditor.getState().prefs.turn ?? 0, apart: apart(), is: 'open' } : null;
-        drag = null;
-        useEditor.getState().cancel();
-        const [p, q] = [...pointers.values()];
-        pinch = { dist: Math.hypot(p.x - q.x, p.y - q.y), mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } };
-        return;
-      }
+      if (finger && pointers.size === 1 && resting.size) join(...[...resting][0]);
+      if (pointers.size === 2) { startPinch(); return; }
       overlay.hover = null;
       const asked = e.pointerType === 'pen' ? penButtons(e.button, e.buttons) : 'draw';
       // The eraser end of a pen erases, whatever tool is chosen, then hands the tool back.
@@ -616,6 +634,10 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       if (drag?.cursor) setCursor(drag.cursor);
     };
     const moveEv = (e: PointerEvent) => {
+      const rest = resting.get(e.pointerId);
+      if (rest) { rest.at = local(e); rest.screen = { x: e.clientX, y: e.clientY }; }
+      // Over a panel, only the fingers and strokes already being followed matter.
+      if (!pointers.has(e.pointerId) && !el.contains(e.target as Node)) return;
       if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) release();
       if (pointers.has(e.pointerId)) { pointers.set(e.pointerId, local(e)); raw.set(e.pointerId, { x: e.clientX, y: e.clientY }); }
       if (pinch && twist && raw.size === 2) {
@@ -667,6 +689,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       }
     };
     const up = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
       release();
       pointers.delete(e.pointerId);
       raw.delete(e.pointerId);
@@ -683,6 +706,11 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       request(false);
     };
     const wheel = (e: WheelEvent) => {
+      if (!el.contains(e.target as Node)) {
+        const panel = (e.target as Element).closest('.tool-options, .tool-hint, .level-view');
+        // A panel that has more to show scrolls itself.
+        if (!panel || (!e.ctrlKey && !e.metaKey && panel.scrollHeight > panel.clientHeight + 1)) return;
+      }
       e.preventDefault();
       const { view } = useEditor.getState();
       if (e.ctrlKey || e.metaKey) zoomAt(local(e), view.zoom * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.008));
@@ -730,11 +758,16 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     // Switching light and dark repaints the canvas at once.
     const themes = new MutationObserver(() => request(true));
     themes.observe(document.documentElement, { attributeFilter: ['data-theme'] });
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointermove', moveEv);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('wheel', wheel, { passive: false });
+    const held2 = (e: TouchEvent) => { if (pinch && e.cancelable) e.preventDefault(); };
+    stage.addEventListener('pointerdown', down);
+    stage.addEventListener('pointermove', moveEv);
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+    stage.addEventListener('wheel', wheel, { passive: false });
+    stage.addEventListener('touchmove', held2, { passive: false });
+    // A panel can be redrawn under a finger, so its lifting is heard at the window.
+    window.addEventListener('pointerup', forget);
+    window.addEventListener('pointercancel', forget);
     el.addEventListener('dblclick', dbl);
     el.addEventListener('contextmenu', menu);
     el.addEventListener('drop', drop);
@@ -750,8 +783,11 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       document.fonts.removeEventListener('loadingdone', fontsDone);
       ro.disconnect();
       cancelAnimationFrame(queued);
-      for (const [t, f] of [['pointerdown', down], ['pointermove', moveEv], ['pointerup', up], ['pointercancel', up], ['wheel', wheel], ['dblclick', dbl], ['contextmenu', menu], ['drop', drop], ['dragover', over_]] as const)
-        el.removeEventListener(t, f as EventListener);
+      for (const [t, f] of [['pointerdown', down], ['pointermove', moveEv], ['pointerup', up], ['pointercancel', up], ['wheel', wheel], ['touchmove', held2]] as const)
+        stage.removeEventListener(t, f as EventListener);
+      for (const [t, f] of [['dblclick', dbl], ['contextmenu', menu], ['drop', drop], ['dragover', over_]] as const) el.removeEventListener(t, f as EventListener);
+      window.removeEventListener('pointerup', forget);
+      window.removeEventListener('pointercancel', forget);
       window.removeEventListener('keydown', key);
       window.removeEventListener('keyup', key);
     };
