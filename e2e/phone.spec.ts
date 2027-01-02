@@ -80,7 +80,8 @@ test('on touch rulers start off, even for someone with saved settings, and stay 
   await page.addInitScript(() => { if (!localStorage.getItem('dsketch:prefs')) localStorage.setItem('dsketch:prefs', JSON.stringify({ grid: true, snap: true, rulers: true, minimap: true })); });
   await open(page, 390, 844);
   await page.getByRole('button', { name: /Infinite canvas/ }).click();
-  const panel = () => page.getByRole('button', { name: /inspector|properties|panel/i }).first().click();
+  // page settings show with the select tool; a blank board starts with the pen
+  const panel = async () => { await page.getByLabel('Drawing canvas').waitFor(); await page.keyboard.press('v'); await page.getByRole('button', { name: /inspector|properties|panel/i }).first().click(); };
   const rulers = page.getByRole('checkbox', { name: 'Rulers' });
   await panel();
   await expect(rulers).not.toBeChecked();
@@ -89,4 +90,17 @@ test('on touch rulers start off, even for someone with saved settings, and stay 
   await page.reload();
   await panel();
   await expect(rulers).toBeChecked();
+});
+
+test('the phone tool bar scrolls to reach every tool', async ({ page }) => {
+  await open(page, 360, 740);
+  await page.getByRole('button', { name: /Infinite canvas/ }).click();
+  const bar = page.getByRole('navigation', { name: 'Tools' });
+  const last = bar.getByRole('button', { name: 'Print', exact: true });
+  await expect(bar.getByRole('button', { name: 'Highlighter', exact: true })).toBeVisible();
+  await expect(last).not.toBeInViewport();
+  expect(await bar.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX)).toBe('auto');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(bar.getByRole('button', { name: 'All tools' })).toBeInViewport({ ratio: 1 });
 });

@@ -158,7 +158,7 @@ function cleanObj(raw: Raw, id: string): Obj {
   if (typeof raw.instanceOf === 'string') o.instanceOf = raw.instanceOf;
   if (typeof raw.sourceId === 'string') o.sourceId = raw.sourceId;
   if (Array.isArray(raw.overrides)) o.overrides = raw.overrides.filter((k): k is string => (OVERRIDABLE as readonly unknown[]).includes(k));
-  if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker', 'taper', 'pencil', 'crayon', 'airbrush', 'neon'], 'pen');
+  if (typeof raw.brush === 'string') o.brush = oneOf<NonNullable<Obj['brush']>>(raw.brush, ['pen', 'brush', 'calligraphy', 'marker', 'taper', 'pencil', 'crayon', 'airbrush', 'neon', 'beads', 'shadow', 'outlined', 'glitter'], 'pen');
   if (type === 'connector') o.conn = cleanConn(raw.conn);
   if (type === 'vector') o.paths = cleanPaths(raw.paths);
   if (type === 'vector' && Array.isArray(raw.regions)) {

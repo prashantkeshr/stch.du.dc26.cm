@@ -120,7 +120,7 @@ export interface Obj {
   sourceId?: string;
   /** properties changed on a linked copy */
   overrides?: string[];
-  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper' | 'pencil' | 'crayon' | 'airbrush' | 'neon';
+  brush?: 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper' | 'pencil' | 'crayon' | 'airbrush' | 'neon' | 'beads' | 'shadow' | 'outlined' | 'glitter';
   conn?: Conn;
   /** vector only */
   paths?: SubPath[];

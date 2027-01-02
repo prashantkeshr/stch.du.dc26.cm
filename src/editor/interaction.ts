@@ -1,3 +1,4 @@
+import { inkPhase } from '../model/gradientInk';
 import { cellAt } from '../model/table';
 import { fillAt } from '../model/bucket';
 import { paintDrag } from './paintDrag';
@@ -445,7 +446,10 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
     clipTo: under ? under.clipTo ?? under.id : undefined,
     stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
     highlight: marker || undefined,
-    ...(!marker && pen.nib ? { meta: { nib: pen.nib } } : {}),
+    ...(!marker && (pen.nib || pen.ink) ? { meta: {
+      ...(pen.nib ? { nib: pen.nib } : {}),
+      ...(pen.ink ? { ink: { colors: pen.ink, len: pen.inkSpread ?? 260, phase: inkPhase(start.world, pen.inkSpread ?? 260) } } : {}),
+    } } : {}),
   });
   const rulers = page.order.map((i) => page.objects[i]).filter((o) => o.shape === 'ruler');
   const onRuler = (q: { x: number; y: number }) => ruled(q, rulers, 14 / view.zoom);

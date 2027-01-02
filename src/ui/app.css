@@ -172,6 +172,10 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 .templates button:hover { border-color: var(--ink); }
 .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px 14px; }
+.projects.recent { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
+/* two to a row on a phone */
+@media (max-width: 600px) { .projects, .projects.recent { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; } }
+.dashboard .more { display: block; margin: 14px auto 0; }
 .projects .thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; padding: 0; background: #fbfbfa; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; color: #777b88; }
 .projects .thumb:hover { border-color: var(--ink); }
 .projects .thumb img { width: 100%; height: 100%; object-fit: contain; }
@@ -496,11 +500,11 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .tool-hint button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; background: none; border: 0; pointer-events: auto; }
 @media (pointer: coarse) { .topbar .icon-btn { width: 40px; height: 44px; } .btn, select, input[type='text'] { min-height: 40px; } }
 @media (max-width: 600px) {
-  .toolbar { justify-content: space-around; overflow: hidden; }
+  /* every tool of the mode, reached by swiping; All tools stays put at the start */
+  .toolbar { justify-content: flex-start; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
   .toolbar .tool-group { display: contents; }
-  .toolbar .icon-btn:not([data-phone]):not(.phone-only):not(.active) { display: none; }
-  .toolbar .icon-btn { width: 44px; height: 48px; flex: 0 1 44px; }
-  .toolbar > .phone-only { position: static; margin: 0; }
+  .toolbar .icon-btn { width: 44px; height: 48px; flex: 0 0 44px; }
+  .toolbar > .phone-only { position: sticky; left: 0; z-index: 1; margin: 0; }
   .topbar .theme-btn { display: none; }
   .topbar { gap: 0; padding: 0 2px; }
   .menu { left: 8px !important; right: 8px; top: auto !important; bottom: 0; max-height: 70dvh; overflow-y: auto; border-radius: 12px 12px 0 0; }
@@ -517,11 +521,11 @@ dialog:has(.retouch) { width: min(900px, 94vw); max-width: 94vw; }
 .tool-hint button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; background: none; border: 0; pointer-events: auto; }
 @media (pointer: coarse) { .topbar .icon-btn { width: 40px; height: 44px; } .btn, select, input[type='text'] { min-height: 40px; } }
 @media (max-width: 600px) {
-  .toolbar { justify-content: space-around; overflow: hidden; }
+  /* every tool of the mode, reached by swiping; All tools stays put at the start */
+  .toolbar { justify-content: flex-start; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
   .toolbar .tool-group { display: contents; }
-  .toolbar .icon-btn:not([data-phone]):not(.phone-only):not(.active) { display: none; }
-  .toolbar .icon-btn { width: 44px; height: 48px; flex: 0 1 44px; }
-  .toolbar > .phone-only { position: static; margin: 0; }
+  .toolbar .icon-btn { width: 44px; height: 48px; flex: 0 0 44px; }
+  .toolbar > .phone-only { position: sticky; left: 0; z-index: 1; margin: 0; }
   .topbar .icon-btn[data-theme-btn] { display: none; }
   .topbar { gap: 0; padding: 0 2px; }
   .menu { left: 8px !important; right: 8px; top: auto !important; bottom: 0; max-height: 70dvh; overflow-y: auto; border-radius: 12px 12px 0 0; }
@@ -711,4 +715,21 @@ dialog:has(.print-body) { width: min(780px, calc(100vw - 24px)); }
 @media (max-width: 420px) {
   .tool-options .seg:has(button:nth-child(6)) { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
   .tool-options .seg:has(button:nth-child(6)) button { justify-content: center; }
+}
+
+/* rainbow and gradient inks */
+.inks summary { display: inline-flex; align-items: center; gap: 6px; }
+.ink-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); }
+.inks > div { min-width: 260px; }
+.ink-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ink-grid button { display: grid; gap: 3px; padding: 5px; font-size: 11px; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; }
+.ink-grid button[aria-pressed='true'] { border-color: var(--ink); background: var(--ink-soft); }
+.ink-grid span { height: 14px; border-radius: 4px; }
+.inks fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; padding: 0; border: 0; }
+.inks legend { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.mix-colour { width: 40px; height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); cursor: pointer; }
+/* On a small screen the tool options scroll, so what opens inside them takes its place in the panel rather than floating out of it. */
+@media (max-width: 700px), (max-height: 500px) {
+  .tool-options .aids[open] { width: 100%; text-align: center; }
+  .tool-options .aids[open] > div { position: static; width: 100%; min-width: 0; max-height: 45dvh; overflow: auto; margin-top: 6px; text-align: left; box-shadow: none; }
 }

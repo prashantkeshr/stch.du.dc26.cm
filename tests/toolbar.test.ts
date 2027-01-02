@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, columnsFor, moveOnto, step } from '../src/model/toolbar';
-import { PHONE, inRail, MODES } from '../src/model/modes';
 import { cleanUi } from '../src/ui/custom';
 
 const base = [['a', 'b'], ['c', 'd']];
@@ -23,10 +22,6 @@ describe('toolbar order', () => {
     expect(columnsFor([3, 6, 6, 5], 1000)).toBe(2);
     expect(columnsFor([3, 6, 6, 5, 6, 8, 8, 8], 750)).toBe(3);
     expect(columnsFor([3, 6, 6, 5, 6, 8, 8, 8], 400)).toBe(4);
-  });
-  it('gives each mode a phone bar of its own, from tools that mode has', () => {
-    for (const mode of MODES) for (const id of PHONE[mode]) expect(inRail(mode, id), `${mode} ${id}`).toBe(true);
-    expect(PHONE.sketch).not.toEqual(PHONE.studio);
   });
   it('remembers columns and order, and ignores nonsense', () => {
     expect(cleanUi({ columns: 1, bar: [['b'], ['a', 3]] })).toMatchObject({ columns: 1, bar: [['b'], ['a']] });

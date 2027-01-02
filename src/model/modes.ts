@@ -7,8 +7,10 @@ export const MODE_NAMES: [Mode, string][] = [['board', 'Whiteboard'], ['sketch',
 
 /** Newcomers start on the whiteboard; people who already use the app keep what they know. */
 export const firstMode = (returning: boolean): Mode => (returning ? 'all' : 'board');
+/** The tool in hand as a board opens: the pen for rough work, except where the task is arranging. */
+export const startTool = (mode: Mode, empty: boolean): 'pencil' | null => (mode === 'board' || mode === 'sketch' || (mode === 'all' && empty) ? 'pencil' : null);
 /** The tool in hand after switching. */
-export const MODE_TOOL: Record<(typeof MODES)[number], 'select' | 'pencil'> = { board: 'select', sketch: 'pencil', studio: 'select' };
+export const MODE_TOOL: Record<(typeof MODES)[number], 'select' | 'pencil'> = { board: 'pencil', sketch: 'pencil', studio: 'select' };
 
 const RAIL: Record<(typeof MODES)[number], string[]> = {
   board: ['select', 'pan', 'pencil', 'highlighter', 'eraser', 'laser', 'rect', 'ellipse', 'line', 'arrow', 'text', 'sticky', 'connector', 'frame', 'image', 'shapes', 'icons', 'media', 'layers'],
@@ -40,10 +42,3 @@ export const MENU: Record<string, string[]> = {
 };
 export const inMenu = (mode: Mode, label: string) => mode === 'all' || !MENU[label] || MENU[label].includes(mode);
 
-/** The few tools on a phone's bottom bar; the rest are under All tools. */
-export const PHONE: Record<Mode, string[]> = {
-  board: ['select', 'pencil', 'eraser', 'rect', 'text', 'sticky'],
-  sketch: ['select', 'pencil', 'highlighter', 'eraser', 'bucket', 'text'],
-  studio: ['select', 'lasso', 'eraser', 'cutter', 'bucket', 'text'],
-  all: ['select', 'pencil', 'eraser', 'rect', 'text', 'sticky'],
-};

@@ -11,6 +11,7 @@ import { BrushSettings } from './BrushSettings';
 import { BRUSHES } from '../model/stroke';
 import { fail, toast } from '../ui/controls';
 import { mergeDown, paintBelow } from './paintDrag';
+import { InkPicker } from './InkPicker';
 import { BrushPicker } from './BrushPicker';
 import { SWATCHES } from './Overlays';
 
@@ -135,6 +136,7 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any ink colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
+          {tool === 'pencil' && <InkPicker />}
           <details className="aids">
             <summary className="btn" aria-label="Drawing aids">Aids{prefs.lockShape || prefs.seamless || prefs.vps?.length || prefs.iso || prefs.onion ? ' •' : ''}</summary>
             <div>

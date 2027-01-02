@@ -34,7 +34,7 @@ export type Tool =
 
 export interface View { x: number; y: number; zoom: number }
 export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; cutShape?: 'free' | 'rect' | 'ellipse'; cutMode?: 'erase' | 'lift' | 'keep'; /** strokes stay inside the shape they start on */ lockShape?: boolean; /** strokes running off a frame come back on the other side */ seamless?: boolean; /** vanishing points of the perspective guides */ vps?: { x: number; y: number }[]; /** strokes run along isometric directions */ iso?: boolean; /** the person has turned rulers on or off themselves */ rulersSet?: boolean; /** the page before shows faintly, for drawing frames */ onion?: boolean; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean; /** degrees the view is turned */ turn?: number; /** the view shows mirrored, to check a drawing */ flip?: boolean; fisheye?: boolean; /** what the paint brush does */ paintMode?: 'brush' | 'erase' | 'smudge' | 'blend' | 'hide' | 'reveal'; paintBrush?: string; paintMedia?: import('../model/brushEngine').Media; paintEngine?: Partial<import('../model/brushEngine').Engine>; paintPresets?: { name: string; media: import('../model/brushEngine').Media; brush: string; size: number; hardness: number; engine: Partial<import('../model/brushEngine').Engine> }[]; /** paint only where there already is paint */ paintLock?: boolean; /** pen pressure changes strength too */ paintPressure?: boolean; paintSize?: number; paintStrength?: number; paintHardness?: number; /** the next stroke starts its own layer */ paintNew?: boolean; /** shapes as thin lines only */ outline?: boolean; /** as it will look at one pixel per unit */ pixels?: boolean }
-export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto';
+export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto'; /** rainbow or gradient colours; picking a plain colour clears them */ ink?: string[]; inkSpread?: number;
   nib?: import('../model/nib').Nib;
   symmetry?: Symmetry; /** where the mirror lines cross */ axis?: { x: number; y: number };
   saved?: { name: string; brush: Brush; color: string; width: number; opacity: number; smoothing: number }[] }
@@ -188,6 +188,7 @@ export const useEditor = create<State>((set, get) => ({
   },
   setPen: (p) => {
     const pen = { ...get().pen, ...p };
+    if ('color' in p && !('ink' in p)) delete pen.ink;
     localStorage.setItem('dsketch:pen', JSON.stringify(pen));
     set({ pen });
   },

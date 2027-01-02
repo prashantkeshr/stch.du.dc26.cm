@@ -47,14 +47,13 @@ test('search layers, undo a delete from the message, pick a hex colour, read hel
   await expect(page.getByText('Press Ctrl+E')).toBeVisible();
 });
 
-test('a phone gets a bar that fits, without sideways scrolling', async ({ page }) => {
+test('a phone gets a bar that scrolls, and nothing else runs off the screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const bar = page.getByRole('navigation', { name: 'Tools' });
-  expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await expect(bar.getByRole('button', { name: 'Pencil' })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Star' })).toBeHidden();
-  const offscreen = await page.evaluate(() => [...document.querySelectorAll('header button, nav button')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
+  await expect(bar.getByRole('button', { name: 'Star' })).not.toBeInViewport();
+  const offscreen = await page.evaluate(() => [...document.querySelectorAll('header button')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
   expect(offscreen).toBe(0);
   await page.getByRole('button', { name: 'All tools' }).click();
-  await expect(page.getByRole('button', { name: 'Star' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Star' })).toBeVisible();
 });

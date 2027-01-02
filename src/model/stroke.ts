@@ -1,7 +1,7 @@
 import type { Point } from './types';
 
-export type Brush = 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper' | 'pencil' | 'crayon' | 'airbrush' | 'neon';
-export const BRUSHES: [Brush, string][] = [['pen', 'Pen'], ['brush', 'Brush (pressure)'], ['calligraphy', 'Calligraphy'], ['marker', 'Marker'], ['taper', 'Tapered ink'], ['pencil', 'Pencil grain'], ['crayon', 'Crayon'], ['airbrush', 'Airbrush'], ['neon', 'Neon glow']];
+export type Brush = 'pen' | 'brush' | 'calligraphy' | 'marker' | 'taper' | 'pencil' | 'crayon' | 'airbrush' | 'neon' | 'beads' | 'shadow' | 'outlined' | 'glitter';
+export const BRUSHES: [Brush, string][] = [['pen', 'Pen'], ['brush', 'Brush (pressure)'], ['calligraphy', 'Calligraphy'], ['marker', 'Marker'], ['taper', 'Tapered ink'], ['pencil', 'Pencil grain'], ['crayon', 'Crayon'], ['airbrush', 'Airbrush'], ['neon', 'Neon glow'], ['beads', 'Dotted beads'], ['shadow', 'Drop shadow'], ['outlined', 'Outlined'], ['glitter', 'Glitter']];
 
 /** One pass of a textured brush: width and offset scale with the stroke, `color` overrides the ink. */
 export interface Layer { width: number; alpha: number; dx: number; dy: number; color?: string; dash?: number[] }
@@ -13,6 +13,10 @@ export function strokeLayers(brush: Brush | undefined, w: number): Layer[] | nul
     case 'crayon': return [pass(w, 0.55, 0, 0, { dash: [w * 1.6, w * 0.3] }), pass(w * 0.9, 0.4, w * 0.25, w * 0.2, { dash: [w * 0.9, w * 0.6] }), pass(w * 0.6, 0.45, -w * 0.3, -w * 0.15)];
     case 'airbrush': return [pass(w * 3, 0.07), pass(w * 2.2, 0.1), pass(w * 1.5, 0.16), pass(w * 0.8, 0.25)];
     case 'neon': return [pass(w * 3.2, 0.14), pass(w * 1.8, 0.35), pass(w, 1), pass(w * 0.35, 0.95, 0, 0, { color: '#ffffff' })];
+    case 'beads': return [pass(w * 1.4, 1, 0, 0, { dash: [0.1, w * 2.2] })];
+    case 'shadow': return [pass(w, 0.28, w * 0.8, w * 0.8, { color: '#10121e' }), pass(w, 1)];
+    case 'outlined': return [pass(w * 2.2, 1), pass(w * 1.1, 1, 0, 0, { color: '#ffffff' })];
+    case 'glitter': return [pass(w, 0.85), pass(w * 0.7, 1, w * 0.5, -w * 0.4, { color: '#ffffff', dash: [0.1, w * 3] }), pass(w * 0.45, 0.9, -w * 0.6, w * 0.5, { dash: [0.1, w * 2] }), pass(w * 0.35, 1, -w * 0.1, w * 0.1, { color: '#fff4b8', dash: [0.1, w * 4.3] })];
     default: return null;
   }
 }

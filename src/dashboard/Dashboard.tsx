@@ -11,6 +11,7 @@ import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../
 import { PRESETS, TEMPLATES, type Preset, type Template } from './templates';
 
 type Sort = 'updated' | 'created' | 'name';
+const RECENT = 6, PAGE = 8;
 const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`);
 
 export function Dashboard({ onOpen, theme, setTheme }: {
@@ -24,6 +25,8 @@ export function Dashboard({ onOpen, theme, setTheme }: {
   const [asking, setAsking] = useState<{ kind: 'rename' | 'delete' | 'category'; row: ProjectRow } | null>(null);
   const [keys, setKeys] = useState(false);
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
+  const [everything, setEverything] = useState(false);
+  const work = useRef<HTMLElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const restore = useRef<HTMLInputElement>(null);
 
@@ -66,7 +69,7 @@ export function Dashboard({ onOpen, theme, setTheme }: {
     .filter((p) => (category === 'All' || p.category === category) && p.name.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
 
-  // Saved work leads once there is some; a first visit opens on the blank sheets.
+  // The latest work leads once there is some; everything saved sits above the footer.
   const startNew = (
     <>
         <section aria-labelledby="new">
@@ -93,10 +96,28 @@ export function Dashboard({ onOpen, theme, setTheme }: {
         </section>
     </>
   );
+  const picture = (p: ProjectRow) => (p.thumb ? <img src={p.thumb} alt="" /> : <span>Empty</span>);
+  const words = (p: ProjectRow) => <span><strong>{p.name}</strong><small>{p.category}, edited {new Date(p.updatedAt).toLocaleDateString()}</small></span>;
+
+  const latest = [...(projects ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
+  const recent = (
+    <section aria-labelledby="recent">
+      <h2 id="recent">Recent</h2>
+      <ul className="projects recent">
+        {latest.map((p) => (
+          <li key={p.id}>
+            <button type="button" className="thumb" onClick={() => onOpen(p.id)} aria-label={`Continue ${p.name}`}>{picture(p)}</button>
+            <div>{words(p)}</div>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn more" onClick={() => work.current?.scrollIntoView({ behavior: 'smooth' })}>Show more</button>
+    </section>
+  );
   const mine = (
-      <section aria-labelledby="mine">
+      <section aria-labelledby="mine" ref={work}>
         <div className="list-head">
-          <h2 id="mine">Your projects</h2>
+          <h2 id="mine">My work</h2>
           <span className="spacer" />
           <div className="search">
             <Search size={14} aria-hidden />
@@ -115,18 +136,23 @@ export function Dashboard({ onOpen, theme, setTheme }: {
           <p className="empty">No projects yet. Choose a sheet above, or open a .dsketch file. Everything stays in this browser.</p>
         ) : !list.length ? <p className="empty">No project matches that search.</p> : (
           <ul className="projects">
-            {list.map((p) => (
+            {(everything ? list : list.slice(0, PAGE)).map((p) => (
               <li key={p.id}>
                 <button type="button" className="thumb" onClick={() => onOpen(p.id)} aria-label={`Open ${p.name}`}>
-                  {p.thumb ? <img src={p.thumb} alt="" /> : <span>Empty</span>}
+                  {picture(p)}
                 </button>
                 <div>
-                  <span><strong>{p.name}</strong><small>{p.category}, edited {new Date(p.updatedAt).toLocaleDateString()}</small></span>
+                  {words(p)}
                   <IconButton icon={MoreHorizontal} label={`Options for ${p.name}`} onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, row: p })} />
                 </div>
               </li>
             ))}
           </ul>
+        )}
+        {list.length > PAGE && (
+          <button type="button" className="btn more" aria-expanded={everything} onClick={() => setEverything(!everything)}>
+            {everything ? 'Show fewer' : `Show more (${list.length - PAGE})`}
+          </button>
         )}
       </section>
   );
@@ -147,7 +173,9 @@ export function Dashboard({ onOpen, theme, setTheme }: {
         <input ref={file} type="file" hidden accept=".json,.zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ''; }} />
       </header>
 
-      {projects?.length ? <>{mine}{startNew}</> : <>{startNew}{mine}</>}
+      {projects?.length ? recent : null}
+      {startNew}
+      {mine}
 
       <footer>
         <HardDrive size={14} aria-hidden />

@@ -4,6 +4,7 @@ import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, pathPoints, pressurePoints, shapeVertices } from '../model/geometry';
 import { nibPath, type Nib } from '../model/nib';
 import { strokeLayers, strokeOutline } from '../model/stroke';
+import { inkGradient, inkOf } from '../model/gradientInk';
 import { vectorPath } from '../model/vector';
 import { regionShapes, ringPath } from '../model/regions';
 import { shapePath } from '../model/shapes';
@@ -199,6 +200,13 @@ export function toSvg(page: Page, opt: SvgOptions): string {
       case 'path': {
         const p = pathPoints(o);
         if (!p.length) return '';
+        const ink = o.type === 'path' ? inkOf(o) : null;
+        if (ink && o.stroke) {
+          const pad = o.stroke.width * 3, g = inkGradient(ink, pressurePoints(o)[0], { x: o.x - pad, y: o.y - pad, width: o.width + pad * 2, height: o.height + pad * 2 });
+          const id = `ink-${esc(o.id)}`;
+          defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(g.x0)}" y1="${n(g.y0)}" x2="${n(g.x1)}" y2="${n(g.y1)}">${g.stops.map(([at, c]) => `<stop offset="${+at.toFixed(4)}" stop-color="${c}"/>`).join('')}</linearGradient>`);
+          o = { ...o, stroke: { ...o.stroke, color: `url(#${id})` } };
+        }
         if (o.type === 'path' && o.stroke && o.meta?.nib) return `<path d="${nibPath(pressurePoints(o), o.stroke.width, o.meta.nib as Nib)}" fill="${esc(o.stroke.color)}"/>`;
         const filled = o.type === 'path' && o.stroke ? strokeOutline(pressurePoints(o), o.stroke.width, o.brush) : null;
         if (filled) return `<polygon points="${points(filled)}" fill="${esc(o.stroke!.color)}"/>`;

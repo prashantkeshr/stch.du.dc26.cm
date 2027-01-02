@@ -1,4 +1,4 @@
-import { MENU_TOOLS, MODE_NAMES, MODE_TOOL, PHONE, firstMode, inMenu, inRail, type Mode } from '../model/modes';
+import { MENU_TOOLS, MODE_NAMES, MODE_TOOL, firstMode, inMenu, inRail, type Mode } from '../model/modes';
 import { arrange, columnsFor, moveOnto, step } from '../model/toolbar';
 import { PrintDialog } from './PrintDialog';
 import { fromExcalidraw } from '../export/excalidraw';
@@ -734,7 +734,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
               {group.map((id) => {
                 const item = railItem(id);
                 return (
-                  <IconButton key={id} data-phone={PHONE[mode].includes(id) || undefined} icon={item.icon} label={item.label} keys={item.keys} active={item.active} onClick={item.run}
+                  <IconButton key={id} icon={item.icon} label={item.label} keys={item.keys} active={item.active} onClick={item.run}
                     draggable={!phone} onDragStart={(e) => e.dataTransfer.setData('text/x-tool', id)} onDragOver={(e) => e.dataTransfer.types.includes('text/x-tool') && e.preventDefault()}
                     onDrop={(e) => { e.preventDefault(); changeUi({ ...ui, bar: moveOnto(arrange(DEFAULT_BAR, ui.bar), e.dataTransfer.getData('text/x-tool'), id) }); }} />
                 );

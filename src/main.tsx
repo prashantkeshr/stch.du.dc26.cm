@@ -16,6 +16,7 @@ import { fail, toast, Toasts, useTheme } from './ui/controls';
 import { connectDiya } from './connect/diya';
 import { applyLook, loadUi } from './ui/custom';
 import { currentLang } from './model/packs';
+import { firstMode, startTool } from './model/modes';
 
 applyLook(loadUi());
 connectDiya(toast);
@@ -49,7 +50,8 @@ function App() {
         const tool = sessionStorage.getItem('dsketch:tool');
         sessionStorage.removeItem('dsketch:tool');
         useEditor.getState().open(r.doc);
-        if (tool === 'pencil') useEditor.getState().setTool('pencil');
+        const mode = loadUi().mode ?? firstMode(localStorage.getItem('dsketch:tour') === 'done');
+        if (tool === 'pencil' || startTool(mode, r.doc.pages.every((p) => !p.order.length))) useEditor.getState().setTool('pencil');
         setReady({ id, rev: r.rev });
       },
       (e) => { if (live) { fail(e); location.hash = '#/'; } },

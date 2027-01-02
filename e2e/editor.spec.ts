@@ -127,11 +127,11 @@ test('dashboard rename, duplicate and delete', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Options for Plan A' }).click();
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-  await expect(page.locator('.projects li')).toHaveCount(2);
+  await expect(page.getByRole('region', { name: 'My work' }).locator('li')).toHaveCount(2);
   await page.getByRole('button', { name: 'Options for Plan A', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Delete project' }).click();
-  await expect(page.locator('.projects li')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'My work' }).locator('li')).toHaveCount(1);
 });
 
 test('a 5,000 object project opens and pans quickly', async ({ page }) => {
@@ -787,6 +787,8 @@ test('the pointer shows what dragging will do', async ({ page }) => {
 
 test('guides are pulled from the rulers, and dragged back to remove', async ({ page }) => {
   await newCanvas(page);
+  // a blank board starts with the pen; guides are handled with the select tool
+  await page.keyboard.press('v');
   await drag(page, [200, 8], [200, 180]);
   await drag(page, [8, 200], [260, 200]);
   const box = (await page.getByLabel('Drawing canvas').boundingBox())!;

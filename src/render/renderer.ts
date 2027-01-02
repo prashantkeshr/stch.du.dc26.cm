@@ -4,6 +4,7 @@ import { nibPath, type Nib } from '../model/nib';
 import { connectorPath, headShape, midpoint } from '../model/connect';
 import { center, intersects, pathPoints, pressurePoints, rad, shapeVertices } from '../model/geometry';
 import { strokeLayers, strokeOutline } from '../model/stroke';
+import { inkGradient, inkOf } from '../model/gradientInk';
 import { vectorPath } from '../model/vector';
 import { regionShapes, ringPath } from '../model/regions';
 import { shapePath } from '../model/shapes';
@@ -340,14 +341,15 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
   const s = o.stroke;
   if (o.type === 'line' || o.type === 'arrow' || o.type === 'path') {
     if (!s) return;
+    const color = o.type === 'path' ? inkPaint(ctx, o, s) : s.color;
     if (o.type === 'path' && o.meta?.nib) {
-      ctx.fillStyle = s.color;
+      ctx.fillStyle = color;
       ctx.fill(new Path2D(nibPath(pressurePoints(o), s.width, o.meta.nib as Nib)));
       return;
     }
     const outlinePts = o.type === 'path' ? strokeOutline(pressurePoints(o), s.width, o.brush) : null;
     if (outlinePts) {
-      ctx.fillStyle = s.color;
+      ctx.fillStyle = color;
       ctx.beginPath();
       outlinePts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.fill();
@@ -361,7 +363,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
         ctx.save();
         ctx.globalAlpha *= l.alpha;
         ctx.translate(l.dx, l.dy);
-        ctx.strokeStyle = l.color ?? s.color;
+        ctx.strokeStyle = l.color ?? color;
         ctx.lineWidth = l.width;
         ctx.setLineDash(l.dash ?? []);
         strokePath(ctx, o);
@@ -374,7 +376,7 @@ function drawShape(ctx: CanvasRenderingContext2D, o: Obj, env: RenderEnv) {
     if (o.highlight) ctx.globalCompositeOperation = 'multiply';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = s.color;
+    ctx.strokeStyle = color;
     ctx.lineWidth = s.width;
     ctx.setLineDash(dash(s.dash, s.width));
     if (wobbly) ctx.stroke(wobbly);
@@ -480,6 +482,18 @@ function drawCut(ctx: CanvasRenderingContext2D, page: Page, o: Obj, env: RenderE
   if (o.blend) ctx.globalCompositeOperation = o.blend;
   ctx.drawImage(layer, 0, 0);
   ctx.restore();
+}
+
+/** A stroke's ink: its colour, or the rainbow or gradient it was written with. */
+function inkPaint(ctx: CanvasRenderingContext2D, o: Obj, s: NonNullable<Obj['stroke']>): string | CanvasGradient {
+  const ink = inkOf(o);
+  if (!ink) return s.color;
+  const pts = pressurePoints(o), pad = s.width * 3;
+  if (!pts.length) return s.color;
+  const g = inkGradient(ink, pts[0], { x: o.x - pad, y: o.y - pad, width: o.width + pad * 2, height: o.height + pad * 2 });
+  const paint = ctx.createLinearGradient(g.x0, g.y0, g.x1, g.y1);
+  for (const [at, color] of g.stops) paint.addColorStop(at, color);
+  return paint;
 }
 
 export function drawObj(ctx: CanvasRenderingContext2D, page: Page, id: string, env: RenderEnv) {
