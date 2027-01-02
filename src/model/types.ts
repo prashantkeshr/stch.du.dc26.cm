@@ -34,6 +34,8 @@ export interface TextStyle {
   wrapAround?: boolean;
   /** worked out while drawing, never saved: where the words must not go */
   holes?: { x: number; y: number; width: number; height: number }[];
+  /** worked out while drawing: where a column of wrapped text ends */
+  boxHeight?: number;
   outline?: { color: string; width: number };
   glow?: string;
   lineHeight: number;

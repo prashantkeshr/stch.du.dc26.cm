@@ -32,3 +32,23 @@ describe('text that wraps around what sits on it', () => {
     expect(holesFor(page, text.id)).toEqual([{ x: 12, y: 2, width: 56, height: 46 }]);
   });
 });
+
+describe('wrapping in columns and on turned text', () => {
+  it('fills a column to the height of the box before starting the next, going round what is in each', () => {
+    // two columns 95 wide with a gap of 10; the thing sits at the top of the second
+    const t = { ...style([{ x: 105, y: 0, width: 95, height: 10 }]), columns: 2, boxHeight: 30 };
+    const lines = placeLines(t, 200, measure);
+    expect(lines.slice(0, 3).map((l) => [l.left, l.top])).toEqual([[0, 0], [0, 10], [0, 20]]);
+    expect(lines[3].text).toBe('');
+    expect([lines[4].left, lines[4].top]).toEqual([105, 10]);
+    expect(lines.map((l) => l.text).filter(Boolean).join(' ')).toBe(words);
+  });
+
+  it('measures what is in the way from the turned box’s own corner', () => {
+    const text = createObj('text', { x: 0, y: 0, width: 200, height: 100, rotation: 180, text: { ...textStyle(), content: words, wrapAround: true } });
+    const over = createObj('rect', { x: 10, y: 10, width: 40, height: 20 });
+    const page = [text, over].reduce((p, o) => cmd.addObj(p, o), { id: 'p', name: 'p', objects: {}, order: [] } as unknown as Page);
+    // turned half way round, the top left of the board is the bottom right of the box
+    expect(holesFor(page, text.id)).toEqual([{ x: 142, y: 62, width: 56, height: 36 }]);
+  });
+});

@@ -85,20 +85,30 @@ export const columnWidth = (t: TextStyle, width: number) => (width - (columnCoun
 /** Every line with the left edge and top of its place, filling one column after another. */
 export function placeLines(t: TextStyle, width: number, measure: Measure): (Line & { left: number; top: number })[] {
   const cw = columnWidth(t, width), tall = t.size * t.lineHeight;
-  // Wrapping round things is for a single column: the wider side of whatever is in a row takes the words.
-  const room = t.holes?.length && columnCount(t) === 1 ? (row: number) => {
-    const top = row * tall, blocked = t.holes!.filter((h) => h.y < top + tall && h.y + h.height > top).sort((a, b) => a.x - b.x);
-    let best = { left: 0, width: 0 }, at = 0;
-    for (const h of [...blocked, { x: cw, width: 0 }]) {
-      const free = Math.min(h.x, cw) - at;
+  const count = columnCount(t);
+  if (!t.holes?.length) {
+    const lines = layoutLines(t, cw, measure), per = Math.max(1, Math.ceil(lines.length / count));
+    return lines.map((l, i) => ({ ...l, left: Math.floor(i / per) * (cw + t.size), top: (i % per) * tall }));
+  }
+  // Wrapping fills each column to the foot of the box before starting the next; the last one takes what is left over.
+  const rows = count > 1 ? Math.max(1, Math.floor((t.boxHeight ?? Infinity) / tall)) : Infinity;
+  const place = (row: number) => {
+    const column = count > 1 ? Math.min(count - 1, Math.floor(row / rows)) : 0;
+    return { x: column * (cw + t.size), top: (row - (column ? column * rows : 0)) * tall };
+  };
+  // The wider side of whatever is in a row takes the words.
+  const room = (row: number) => {
+    const { x, top } = place(row);
+    const blocked = t.holes!.filter((h) => h.y < top + tall && h.y + h.height > top).sort((a, b) => a.x - b.x);
+    let best = { left: x, width: 0 }, at = x;
+    for (const h of [...blocked, { x: x + cw, width: 0 }]) {
+      const free = Math.min(h.x, x + cw) - at;
       if (free > best.width) best = { left: at, width: free };
       at = Math.max(at, h.x + h.width);
     }
     return best;
-  } : undefined;
-  const lines = layoutLines(t, cw, measure, room);
-  const per = Math.max(1, Math.ceil(lines.length / columnCount(t)));
-  return lines.map((l, i) => ({ ...l, left: room ? room(i).left : Math.floor(i / per) * (cw + t.size), top: (i % per) * tall }));
+  };
+  return layoutLines(t, cw, measure, room).map((l, i) => ({ ...l, left: room(i).left, top: place(i).top }));
 }
 
 /** Where a shape's label is laid out, inside the shape's own box. */
