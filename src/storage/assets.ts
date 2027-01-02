@@ -28,7 +28,7 @@ export function sanitizeSvg(source: string): string {
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
 
-const cache = new Map<string, HTMLImageElement>();
+const cache = new Map<string, HTMLImageElement | HTMLCanvasElement>();
 const pending = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 export const onImageReady = (fn: () => void) => {
@@ -55,7 +55,12 @@ export function loadImage(id: string): Promise<void> {
   return p;
 }
 
-export function getImage(id: string): HTMLImageElement | null {
+/** A picture still being painted: drawn from its canvas until it is stored. */
+export const cacheImage = (id: string, canvas: HTMLCanvasElement) => void cache.set(id, canvas);
+export const dropImage = (id: string) => void cache.delete(id);
+export const refreshImages = () => listeners.forEach((fn) => fn());
+
+export function getImage(id: string): HTMLImageElement | HTMLCanvasElement | null {
   const hit = cache.get(id);
   if (!hit) void loadImage(id);
   return hit ?? null;

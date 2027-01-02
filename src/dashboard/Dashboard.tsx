@@ -6,7 +6,7 @@ import {
 import { ShortcutsDialog } from '../editor/Editor';
 import { download } from '../export/exporter';
 import { importProject, toZipFile } from '../export/project';
-import { db, deleteProject, duplicateProject, loadDoc, renameProject, saveDoc, storageEstimate, type ProjectRow } from '../storage/db';
+import { collectPaint, db, deleteProject, duplicateProject, loadDoc, renameProject, saveDoc, storageEstimate, type ProjectRow } from '../storage/db';
 import { Dialog, fail, IconButton, Item, Menu, toast, type ThemeName } from '../ui/controls';
 import { PRESETS, TEMPLATES, type Preset, type Template } from './templates';
 
@@ -30,7 +30,7 @@ export function Dashboard({ onOpen, theme, setTheme }: {
   const refresh = () =>
     db.projects.toArray().then(setProjects, (e) => { setProjects([]); fail(new Error(`Local storage is unavailable: ${e.message}`)); })
       .then(() => storageEstimate().then(setUsage));
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { void refresh(); collectPaint().catch(() => {}); }, []);
 
   const start = async (item: Preset | Template) => {
     try {

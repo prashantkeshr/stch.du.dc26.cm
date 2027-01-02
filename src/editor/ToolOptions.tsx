@@ -23,7 +23,7 @@ export function ToolOptions() {
   const prefs = useEditor((s) => s.prefs);
   const setPen = useEditor((s) => s.setPen);
   const setPrefs = useEditor((s) => s.setPrefs);
-  if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter') return null;
+  if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
   const opacity = pen.opacity ?? 1;
 
   /** Starting places for the vanishing points, around what is on screen now. They can be dragged. */
@@ -43,7 +43,25 @@ export function ToolOptions() {
 
   return (
     <div className="tool-options" role="toolbar" aria-label="Tool options" onPointerDown={(e) => e.stopPropagation()}>
-      {tool === 'bucket' ? (
+      {tool === 'paint' ? (
+        <>
+          <div className="seg" role="group" aria-label="Paint tool">
+            {([['brush', 'Brush'], ['erase', 'Erase'], ['smudge', 'Smudge'], ['blend', 'Blend']] as const).map(([k, name]) => <button key={k} type="button" aria-pressed={(prefs.paintMode ?? 'brush') === k} onClick={() => setPrefs({ paintMode: k })}>{name}</button>)}
+          </div>
+          {(prefs.paintMode ?? 'brush') === 'brush' && (
+            <div className="swatches" role="group" aria-label="Paint colour">
+              {SWATCHES.slice(0, 8).map((c) => (
+                <button key={c} type="button" className={`swatch${pen.color === c ? ' on' : ''}`} style={{ background: c }} aria-label={`Paint ${c}`} onClick={() => setPen({ color: c })} />
+              ))}
+              <input type="color" className="swatch custom" aria-label="Any paint colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
+            </div>
+          )}
+          <Range label="Size" min={2} max={200} value={prefs.paintSize ?? 24} onChange={(paintSize) => setPrefs({ paintSize })} />
+          <Range label="Strength" min={5} max={100} value={prefs.paintStrength ?? 100} onChange={(paintStrength) => setPrefs({ paintStrength })} />
+          <Range label="Hardness" min={0} max={100} value={prefs.paintHardness ?? 60} onChange={(paintHardness) => setPrefs({ paintHardness })} />
+          <button type="button" className="btn" aria-pressed={!!prefs.paintNew} onClick={() => setPrefs({ paintNew: !prefs.paintNew })}>New layer</button>
+        </>
+      ) : tool === 'bucket' ? (
         <div className="swatches" role="group" aria-label="Fill colour">
           {SWATCHES.slice(0, 8).map((c) => (
             <button key={c} type="button" className={`swatch${pen.color === c ? ' on' : ''}`} style={{ background: c }} aria-label={`Fill with ${c}`} onClick={() => setPen({ color: c })} />

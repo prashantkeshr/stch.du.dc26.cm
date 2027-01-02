@@ -12,8 +12,8 @@ export const MODE_TOOL: Record<(typeof MODES)[number], 'select' | 'pencil'> = { 
 
 const RAIL: Record<(typeof MODES)[number], string[]> = {
   board: ['select', 'pan', 'pencil', 'highlighter', 'eraser', 'laser', 'rect', 'ellipse', 'line', 'arrow', 'text', 'sticky', 'connector', 'frame', 'image', 'shapes', 'icons', 'media', 'layers'],
-  sketch: ['select', 'lasso', 'pan', 'pencil', 'highlighter', 'eraser', 'bucket', 'rect', 'ellipse', 'line', 'text', 'image', 'handwriting', 'layers'],
-  studio: ['select', 'lasso', 'pan', 'pencil', 'eraser', 'cutter', 'bucket', 'rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'pen', 'text', 'image', 'icons', 'media', 'layers'],
+  sketch: ['select', 'lasso', 'pan', 'pencil', 'highlighter', 'paint', 'eraser', 'bucket', 'rect', 'ellipse', 'line', 'text', 'image', 'handwriting', 'layers'],
+  studio: ['select', 'lasso', 'pan', 'pencil', 'paint', 'eraser', 'cutter', 'bucket', 'rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'pen', 'text', 'image', 'icons', 'media', 'layers'],
 };
 export const inRail = (mode: Mode, tool: string): boolean =>
   MENU_TOOLS[tool] ? inMenu(mode, MENU_TOOLS[tool]) : mode === 'all' || RAIL[mode].includes(tool);

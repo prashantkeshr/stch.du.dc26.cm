@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { createObj } from '../src/model/factory';
+import { blendRegion, paintSize, smudgeRegion, stamps, toPixel } from '../src/model/paint';
+
+const img = (width: number, height: number, at: (x: number) => number[]) => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.set(at(i % width), i * 4);
+  return { data, width, height };
+};
+
+describe('paint layers', () => {
+  it('sizes a new layer at two pixels a unit, and never past 2048 on a side', () => {
+    expect(paintSize(600, 400)).toEqual({ width: 1200, height: 800 });
+    expect(paintSize(3000, 1500)).toEqual({ width: 2048, height: 1024 });
+  });
+  it('finds the pixel under the pointer on a moved, turned, flipped or cropped layer', () => {
+    const o = createObj('image', { x: 100, y: 100, width: 200, height: 100 });
+    expect(toPixel(o, { width: 400, height: 200 }, { x: 150, y: 125 })).toEqual({ x: 100, y: 50 });
+    expect(toPixel({ ...o, flipX: true }, { width: 400, height: 200 }, { x: 150, y: 125 })).toEqual({ x: 300, y: 50 });
+    const turned = toPixel({ ...o, rotation: 180 }, { width: 400, height: 200 }, { x: 250, y: 175 });
+    expect([Math.round(turned.x), Math.round(turned.y)]).toEqual([100, 50]);
+    expect(toPixel({ ...o, crop: { x: 0.5, y: 0, w: 0.5, h: 1 } }, { width: 400, height: 200 }, { x: 100, y: 100 })).toEqual({ x: 200, y: 0 });
+  });
+  it('spaces touches evenly and carries the remainder to the next move', () => {
+    const first = stamps({ x: 0, y: 0 }, { x: 25, y: 0 }, 10, 0);
+    expect(first.points.map((p) => p.x)).toEqual([10, 20]);
+    expect(stamps({ x: 25, y: 0 }, { x: 40, y: 0 }, 10, first.rest).points.map((p) => p.x)).toEqual([30, 40]);
+  });
+  it('smudges colour along without darkening it where it meets empty space', () => {
+    const red = img(20, 3, (x) => (x < 10 ? [200, 0, 0, 255] : [0, 0, 0, 0]));
+    smudgeRegion(red, 11, 1, 4, 3, 0, 1);
+    const p = (x: number) => [...red.data.slice((20 + x) * 4, (20 + x) * 4 + 4)];
+    expect(p(11)[3]).toBeGreaterThan(0);
+    expect(p(11)[0]).toBeGreaterThanOrEqual(199);
+    expect(p(18)).toEqual([0, 0, 0, 0]);
+  });
+  it('blends a hard edge between two colours', () => {
+    const two = img(20, 3, (x) => (x < 10 ? [200, 0, 0, 255] : [0, 0, 200, 255]));
+    blendRegion(two, 10, 1, 5, 1);
+    const p = (x: number) => [...two.data.slice((20 + x) * 4, (20 + x) * 4 + 4)];
+    expect(p(9)[2]).toBeGreaterThan(0);
+    expect(p(10)[0]).toBeGreaterThan(0);
+    expect(p(1)).toEqual([200, 0, 0, 255]);
+  });
+});

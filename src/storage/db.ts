@@ -91,6 +91,21 @@ export async function collectAssets() {
   });
 }
 
+/**
+ * Every paint stroke stores a new picture. Those no project or version points at are removed, but only while
+ * no tab has an editor open, because its undo history may still want them.
+ */
+export async function collectPaint() {
+  const sweep = () => db.transaction('rw', db.docs, db.versions, db.assets, async () => {
+    const used = new Set<string>();
+    await db.docs.each((d) => Object.keys(d.doc.assets).forEach((a) => used.add(a)));
+    await db.versions.each((v) => Object.keys(v.doc.assets).forEach((a) => used.add(a)));
+    const dead = (await db.assets.where('id').startsWith('paint-').primaryKeys()).filter((k) => !used.has(k));
+    await db.assets.bulkDelete(dead);
+  });
+  await navigator.locks?.request('dsketch-editing', { ifAvailable: true }, (lock) => (lock ? sweep() : undefined));
+}
+
 const KEEP_VERSIONS = 20;
 export async function addVersion(doc: Doc, label: string) {
   await db.versions.add({ projectId: doc.id, at: Date.now(), label, doc });

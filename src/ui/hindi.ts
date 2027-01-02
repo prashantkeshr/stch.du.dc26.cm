@@ -649,6 +649,10 @@ Pick a tool, then drag on the canvas.|कोई औज़ार चुनें,
 There is nothing to print yet.|छापने के लिए अभी कुछ नहीं है।
 100% is true size. Larger than the paper is split over several sheets to join up.|100% असली आकार है। कागज़ से बड़ा हो तो कई पन्नों में बँटता है, जिन्हें जोड़ा जा सके।
 object|वस्तु
+Paint layer|रंग की परत
+Paint tool|रंगने का औज़ार
+Blend|घोलें
+New layer|नई परत
 Ready-made maps|तैयार नक्शे
 Add to board|बोर्ड पर जोड़ें
 Looking on this device…|इस उपकरण पर देखा जा रहा है…

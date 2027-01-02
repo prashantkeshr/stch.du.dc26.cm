@@ -1,5 +1,6 @@
 import { cellAt } from '../model/table';
 import { fillAt } from '../model/bucket';
+import { paintDrag } from './paintDrag';
 import { isScribble, scratchedOut } from '../model/ink';
 import { toast } from '../ui/controls';
 import { mirrors } from '../model/symmetry';
@@ -156,7 +157,7 @@ function adoptByFrames(page: Page, ids: string[]): Page {
   return next;
 }
 
-export interface Ptr { screen: Point; world: Point; shift: boolean; alt: boolean; pressure: number; button: number; stylus?: boolean }
+export interface Ptr { screen: Point; world: Point; shift: boolean; alt: boolean; pressure: number; button: number; stylus?: boolean; /** the eraser end of a pen */ erase?: boolean }
 export interface Drag { move(p: Ptr): void; up(p: Ptr): void; cursor?: string }
 
 const s = () => useEditor.getState();
@@ -661,6 +662,7 @@ export function pointerDown(p: Ptr, spaceHeld: boolean): Drag | null {
   const grabbed = vps?.findIndex((v) => Math.hypot(v.x - p.world.x, v.y - p.world.y) * s().view.zoom < 12) ?? -1;
   if (grabbed >= 0) return { move: (q) => s().setPrefs({ vps: s().prefs.vps!.map((v, i) => (i === grabbed ? { x: q.world.x, y: q.world.y } : v)) }), up: () => {} };
   if (tool === 'pencil' || tool === 'highlighter') return drawDrag(tool, p);
+  if (tool === 'paint') return paintDrag(p);
   if (tool === 'eraser') return eraseDrag(p);
   if (tool === 'cutter') return cutDrag(p);
   if (tool === 'bucket') {

@@ -49,7 +49,7 @@ import {
   ArrowUpRight, BringToFront, Circle, ClipboardPaste, Copy, CopyPlus, Download, Eraser, Frame, Group, Hand,
   Highlighter, History, ImagePlus, Images, Keyboard, Lasso, Layers as LayersIcon, Lock, Menu as MenuIcon, Minus, Monitor,
   Moon, MousePointer2, LayoutGrid, X, Share2, Smile, ListChecks, ChartColumn, SwatchBook, Signature, Columns3, BookmarkPlus, CaseSensitive, ScanLine, SlidersHorizontal, Blocks, Replace, Clapperboard, Mic, Volume2, Slice, PaintBucket, Pointer, PanelRight, Pencil, Redo2, Save, Scissors, SendToBack, Square, Star, Sun, Trash2, Triangle, Type,
-  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, FlipHorizontal2, FlipVertical2, type LucideIcon, Map as MapIcon, Code, Box as Box3d, PersonStanding, Waves, Blend, PictureInPicture2, FileImage, Printer } from 'lucide-react';
+  PenTool, FileUp, Paperclip, MessageSquare, Timer, Table, Lightbulb, Play, Wand2, Palette, Paintbrush, PaintRoller, Search, Shapes, Spline, StickyNote, Undo2, Ungroup, ZoomIn, ZoomOut, EyeOff, ArrowUp, ArrowDown, FileDown, CircleHelp, FlipHorizontal2, FlipVertical2, type LucideIcon, Map as MapIcon, Code, Box as Box3d, PersonStanding, Waves, Blend, PictureInPicture2, FileImage, Printer, Brush as BrushIcon } from 'lucide-react';
 import { textStyle, createObj, uid } from '../model/factory';
 import { contains } from '../model/geometry';
 import { selectionBounds } from '../model/tree';
@@ -84,7 +84,7 @@ import { Layers, LibraryPanel, MediaPanel, Minimap, PageTabs } from './Panels';
 
 const TOOLS: [Tool, LucideIcon, string, string][][] = [
   [['select', MousePointer2, 'Select', 'V'], ['lasso', Lasso, 'Lasso select', 'Q'], ['pan', Hand, 'Pan', 'H']],
-  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['eraser', Eraser, 'Eraser', 'E'], ['cutter', Scissors, 'Cut tool', 'X'], ['bucket', PaintBucket, 'Fill bucket', 'K'], ['laser', Pointer, 'Laser pointer', 'J']],
+  [['pencil', Pencil, 'Pencil', 'P'], ['highlighter', Highlighter, 'Highlighter', 'M'], ['paint', BrushIcon, 'Paint layer', 'I'], ['eraser', Eraser, 'Eraser', 'E'], ['cutter', Scissors, 'Cut tool', 'X'], ['bucket', PaintBucket, 'Fill bucket', 'K'], ['laser', Pointer, 'Laser pointer', 'J']],
   [['rect', Square, 'Rectangle', 'R'], ['ellipse', Circle, 'Ellipse', 'O'], ['polygon', Triangle, 'Polygon', 'Y'], ['star', Star, 'Star', 'S'], ['line', Minus, 'Line', 'L'], ['arrow', ArrowUpRight, 'Arrow', 'A']],
   [['pen', PenTool, 'Pen (Bézier)', 'B'], ['text', Type, 'Text', 'T'], ['sticky', StickyNote, 'Sticky note', 'N'], ['connector', Spline, 'Connector', 'C'], ['frame', Frame, 'Frame', 'F']],
 ];
@@ -216,6 +216,12 @@ function useAutosave(initialRev: number) {
 type Overlay = 'export' | 'history' | 'keys' | null;
 
 export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: () => void; theme: ThemeName; setTheme: (t: ThemeName) => void }) {
+  // Held while a drawing is open, so pictures its undo history may need are not cleared away elsewhere.
+  useEffect(() => {
+    let release = () => {};
+    void navigator.locks?.request('dsketch-editing', { mode: 'shared' }, () => new Promise<void>((done) => { release = done; }));
+    return () => release();
+  }, []);
   const name = useEditor((s) => s.doc.name);
   const tool = useEditor((s) => s.tool);
   const zoom = useEditor((s) => s.view.zoom);

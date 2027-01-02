@@ -322,12 +322,13 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     ctx.stroke();
     ctx.restore();
   }
-  if (tool === 'eraser' && overlay.rubber) {
+  if ((tool === 'eraser' || tool === 'paint') && overlay.rubber) {
     const p = sc(overlay.rubber);
     ctx.save();
     ctx.strokeStyle = document.documentElement.dataset.theme === 'dark' ? '#f2f2f5' : '#5b5f6b';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, (useEditor.getState().prefs.eraserSize ?? 20) / 2, 0, Math.PI * 2);
+    const { prefs } = useEditor.getState();
+    ctx.arc(p.x, p.y, tool === 'paint' ? ((prefs.paintSize ?? 24) / 2) * view.zoom : (prefs.eraserSize ?? 20) / 2, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -591,10 +592,11 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
       overlay.hover = null;
       const asked = e.pointerType === 'pen' ? penButtons(e.button, e.buttons) : 'draw';
       // The eraser end of a pen erases, whatever tool is chosen, then hands the tool back.
-      if (asked === 'erase') { borrowed = useEditor.getState().tool; useEditor.getState().setTool('eraser'); }
+      const painting = useEditor.getState().tool === 'paint';
+      if (asked === 'erase' && !painting) { borrowed = useEditor.getState().tool; useEditor.getState().setTool('eraser'); }
       const fingerPans = input.penOnly && e.pointerType === 'touch' && useEditor.getState().tool !== 'select';
       overlay.tip = null;
-      drag = pointerDown(asked === 'erase' ? { ...ptr(e), button: 0 } : ptr(e), space.current || asked === 'pan' || fingerPans);
+      drag = pointerDown(asked === 'erase' ? { ...ptr(e), button: 0, erase: painting } : ptr(e), space.current || asked === 'pan' || fingerPans);
       if (drag?.cursor) setCursor(drag.cursor);
     };
     const moveEv = (e: PointerEvent) => {
@@ -626,12 +628,12 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
         return;
       }
       if (drag) {
-        for (const c of e.getCoalescedEvents?.().length && useEditor.getState().tool === 'pencil' ? e.getCoalescedEvents() : [e]) drag.move(ptr(c));
+        for (const c of e.getCoalescedEvents?.().length && ['pencil', 'paint'].includes(useEditor.getState().tool) ? e.getCoalescedEvents() : [e]) drag.move(ptr(c));
         request(false);
         return;
       }
       const s = useEditor.getState();
-      if (s.tool === 'eraser') { overlay.rubber = world(local(e)); request(false); }
+      if (s.tool === 'eraser' || s.tool === 'paint') { overlay.rubber = world(local(e)); request(false); }
       if (s.tool === 'pencil' || s.tool === 'highlighter') { overlay.tip = world(local(e)); request(false); }
       else overlay.tip = null;
       if (s.tool === 'connector') {

@@ -30,10 +30,10 @@ import { toast } from '../ui/controls';
 
 export type Tool =
   | 'select' | 'lasso' | 'pan' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow'
-  | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser' | 'bucket' | 'laser' | 'cutter';
+  | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser' | 'bucket' | 'laser' | 'cutter' | 'paint';
 
 export interface View { x: number; y: number; zoom: number }
-export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; cutShape?: 'free' | 'rect' | 'ellipse'; cutMode?: 'erase' | 'lift' | 'keep'; /** strokes stay inside the shape they start on */ lockShape?: boolean; /** strokes running off a frame come back on the other side */ seamless?: boolean; /** vanishing points of the perspective guides */ vps?: { x: number; y: number }[]; /** strokes run along isometric directions */ iso?: boolean; /** the page before shows faintly, for drawing frames */ onion?: boolean; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean; /** degrees the view is turned */ turn?: number; /** shapes as thin lines only */ outline?: boolean; /** as it will look at one pixel per unit */ pixels?: boolean }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; cutShape?: 'free' | 'rect' | 'ellipse'; cutMode?: 'erase' | 'lift' | 'keep'; /** strokes stay inside the shape they start on */ lockShape?: boolean; /** strokes running off a frame come back on the other side */ seamless?: boolean; /** vanishing points of the perspective guides */ vps?: { x: number; y: number }[]; /** strokes run along isometric directions */ iso?: boolean; /** the page before shows faintly, for drawing frames */ onion?: boolean; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean; /** degrees the view is turned */ turn?: number; /** what the paint brush does */ paintMode?: 'brush' | 'erase' | 'smudge' | 'blend'; paintSize?: number; paintStrength?: number; paintHardness?: number; /** the next stroke starts its own layer */ paintNew?: boolean; /** shapes as thin lines only */ outline?: boolean; /** as it will look at one pixel per unit */ pixels?: boolean }
 export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto';
   nib?: import('../model/nib').Nib;
   symmetry?: Symmetry; /** where the mirror lines cross */ axis?: { x: number; y: number };
@@ -168,7 +168,7 @@ export const useEditor = create<State>((set, get) => ({
   },
 
   select: (selection) => set({ selection, nodes: null }),
-  setTool: (tool) => set({ tool, nodes: null, ...(tool === 'select' || tool === 'lasso' || tool === 'cutter' ? {} : { selection: [], entered: null }) }),
+  setTool: (tool) => set({ tool, nodes: null, ...(tool === 'select' || tool === 'lasso' || tool === 'cutter' || tool === 'paint' ? {} : { selection: [], entered: null }) }),
   setView: (v) => {
     const view = { ...get().view, ...v };
     view.zoom = Math.min(32, Math.max(0.02, view.zoom));
