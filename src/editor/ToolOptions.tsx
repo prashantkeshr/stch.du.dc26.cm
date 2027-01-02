@@ -3,6 +3,7 @@ import { viewCenter } from './Canvas';
 import { Brush, Eraser, Highlighter, PaintBucket, Pencil, Trash2 } from 'lucide-react';
 import { ToolRound } from './ToolRound';
 import { createObj } from '../model/factory';
+import { MARKS } from '../model/gradientInk';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { useState } from 'react';
@@ -160,7 +161,15 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any ink colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
-          {tool === 'pencil' && <InkPicker />}
+          {tool === 'highlighter' && (
+            <div className="swatches" role="group" aria-label="Highlighter colour">
+              {MARKS.map(([name, c]) => (
+                <button key={c} type="button" className={`swatch${!pen.markInk && (pen.markColor ?? MARKS[0][1]) === c ? ' on' : ''}`} style={{ background: c }} aria-label={`Highlight in ${name}`} onClick={() => setPen({ markColor: c, markInk: undefined })} />
+              ))}
+              <input type="color" className="swatch custom" aria-label="Any highlighter colour" value={pen.markColor ?? MARKS[0][1]} onChange={(e) => setPen({ markColor: e.target.value, markInk: undefined })} />
+            </div>
+          )}
+          <InkPicker key={tool} marker={tool === 'highlighter'} />
           <details className="aids">
             <summary className="btn" aria-label="Drawing aids">Aids{prefs.lockShape || prefs.seamless || prefs.vps?.length || prefs.iso || prefs.onion ? ' •' : ''}</summary>
             <div>

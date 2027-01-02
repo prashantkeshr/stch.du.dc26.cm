@@ -597,7 +597,9 @@ function PenPanel() {
             </label>
           </>
         )}
-        {tool === 'pencil' && <ColorRow label="Ink" value={pen.color} allowNone={false} onChange={(c) => c && set({ color: c })} />}
+        {tool === 'pencil'
+          ? <ColorRow label="Ink" value={pen.color} allowNone={false} onChange={(c) => c && set({ color: c })} />
+          : <ColorRow label="Highlight" value={pen.markColor ?? '#ffd84d'} allowNone={false} onChange={(c) => c && set({ markColor: c, markInk: undefined })} />}
         <label className="slider">
           <span>Width {pen.width}</span>
           <input type="range" min={1} max={32} value={pen.width} onChange={(e) => set({ width: Number(e.target.value) })} />

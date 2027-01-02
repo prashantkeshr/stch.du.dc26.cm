@@ -5,16 +5,17 @@ import { useEditor } from '../store/editor';
 
 const band = (colors: string[]) => `linear-gradient(90deg, ${colors.join(', ')})`;
 
-export function InkPicker() {
+export function InkPicker({ marker = false }: { marker?: boolean }) {
   const pen = useEditor((s) => s.pen);
   const setPen = useEditor((s) => s.setPen);
   const [own, setOwn] = useState(['#e53935', '#fdd835', '#1e88e5']);
-  const use = (colors: string[]) => setPen({ ink: colors, color: colors[0] });
-  const on = (colors: string[]) => pen.ink?.join() === colors.join();
+  const ink = marker ? pen.markInk : pen.ink;
+  const use = (colors: string[]) => setPen(marker ? { markInk: colors, markColor: colors[0] } : { ink: colors, color: colors[0] });
+  const on = (colors: string[]) => ink?.join() === colors.join();
 
   return (
     <details className="aids inks">
-      <summary className="btn" aria-label="Rainbow and gradient inks"><span className="ink-dot" style={{ background: band(pen.ink ?? INKS[0][1]) }} />{pen.ink ? 'Gradient on' : 'Gradient'}</summary>
+      <summary className="btn" aria-label="Rainbow and gradient inks"><span className="ink-dot" style={{ background: band(ink ?? INKS[0][1]) }} />{ink ? 'Gradient on' : 'Gradient'}</summary>
       <div>
         <div className="ink-grid">
           {INKS.map(([name, colors]) => (
@@ -30,7 +31,7 @@ export function InkPicker() {
           <span>Spread</span>
           <input type="range" aria-label="Colour spread" min={60} max={800} step={20} value={pen.inkSpread ?? 260} onChange={(e) => setPen({ inkSpread: Number(e.target.value) })} />
         </label>
-        {pen.ink && <button type="button" className="btn" onClick={() => setPen({ color: pen.color })}>Plain colour</button>}
+        {ink && <button type="button" className="btn" onClick={() => setPen(marker ? { markInk: undefined } : { color: pen.color })}>Plain colour</button>}
       </div>
     </details>
   );

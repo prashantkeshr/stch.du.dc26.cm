@@ -46,3 +46,6 @@ export function inkGradient(ink: Ink, start: Point, box: { x: number; y: number;
   const stops: [number, string][] = Array.from({ length: total + 1 }, (_, i) => [i / total, ink.colors[i % n]]);
   return { x0: DIR.x * t0, y0: DIR.y * t0, x1: DIR.x * t1, y1: DIR.y * t1, stops };
 }
+
+/** Highlighter colours, light enough that words show through. */
+export const MARKS: [string, string][] = [['yellow', '#ffd84d'], ['green', '#8ef07a'], ['blue', '#7fd4ff'], ['pink', '#ff9ecb'], ['orange', '#ffb266'], ['violet', '#c9a7ff']];

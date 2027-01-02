@@ -754,6 +754,15 @@ Show highlighter options. Drag to move it.|हाइलाइटर के व�
 Show eraser options. Drag to move it.|रबर के विकल्प दिखाएँ। हटाने के लिए खींचें।
 Show fill options. Drag to move it.|भराव के विकल्प दिखाएँ। हटाने के लिए खींचें।
 Show paint options. Drag to move it.|रंगाई के विकल्प दिखाएँ। हटाने के लिए खींचें।
+Highlighter colour|हाइलाइटर का रंग
+Any highlighter colour|कोई भी हाइलाइटर रंग
+Highlight in yellow|पीले से उभारें
+Highlight in green|हरे से उभारें
+Highlight in blue|नीले से उभारें
+Highlight in pink|गुलाबी से उभारें
+Highlight in orange|नारंगी से उभारें
+Highlight in violet|बैंगनी से उभारें
+Highlight|हाइलाइट
 Straight edge|सीधी पटरी
 Turn edge left|पटरी बाएँ घुमाएँ
 Turn edge right|पटरी दाएँ घुमाएँ

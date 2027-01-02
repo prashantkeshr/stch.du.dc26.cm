@@ -1,3 +1,4 @@
+import { MARKS } from '../model/gradientInk';
 import { inkPhase } from '../model/gradientInk';
 import { cellAt } from '../model/table';
 import { fillAt } from '../model/bucket';
@@ -444,6 +445,7 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
   const { pen, view } = s();
   const marker = tool === 'highlighter';
   const brush = marker ? 'pen' : pen.brush;
+  const ink = marker ? pen.markInk : pen.ink;
   // With "stay inside" on, the shape the stroke starts on holds the whole of it.
   const hit = s().prefs.lockShape ? hitTest(page, start.world, 0) : null;
   const under = hit && page.objects[hit].type !== 'frame' && page.objects[hit].type !== 'group' ? page.objects[hit] : null;
@@ -456,11 +458,11 @@ function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
     opacity: (brush === 'marker' ? 0.75 : 1) * (marker ? 1 : pen.opacity ?? 1),
     parentId: under ? under.parentId : frameAt(page, start.world),
     clipTo: under ? under.clipTo ?? under.id : undefined,
-    stroke: { color: marker ? '#ffd84d' : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
+    stroke: { color: marker ? ink?.[0] ?? pen.markColor ?? MARKS[0][1] : pen.color, width: marker ? Math.max(14, pen.width * 5) : brush === 'marker' ? pen.width * 3 : pen.width, dash: 'solid' },
     highlight: marker || undefined,
-    ...(!marker && (pen.nib || pen.ink) ? { meta: {
-      ...(pen.nib ? { nib: pen.nib } : {}),
-      ...(pen.ink ? { ink: { colors: pen.ink, len: pen.inkSpread ?? 260, phase: inkPhase(start.world, pen.inkSpread ?? 260) } } : {}),
+    ...((!marker && pen.nib) || ink ? { meta: {
+      ...(!marker && pen.nib ? { nib: pen.nib } : {}),
+      ...(ink ? { ink: { colors: ink, len: pen.inkSpread ?? 260, phase: inkPhase(start.world, pen.inkSpread ?? 260) } } : {}),
     } } : {}),
   });
   const rulers = page.order.map((i) => page.objects[i]).filter((o) => o.shape === 'ruler');
