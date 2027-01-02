@@ -17,18 +17,7 @@ test('each picture of a GIF becomes a page', async ({ page }) => {
 });
 
 test('a video becomes pages too', async ({ page }) => {
-  const webm = await page.evaluate(async () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const ctx = c.getContext('2d')!;
-    const recorder = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm' });
-    const parts: Blob[] = [];
-    recorder.ondataavailable = (e) => parts.push(e.data);
-    recorder.start();
-    for (let i = 0; i < 30; i++) { ctx.fillStyle = i % 2 ? '#f00' : '#0f0'; ctx.fillRect(0, 0, 64, 64); await new Promise((r) => setTimeout(r, 33)); }
-    await new Promise((r) => { recorder.onstop = r; recorder.stop(); });
-    return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
-  });
-  await page.getByLabel('GIF or video file').setInputFiles({ name: 'clip.webm', mimeType: 'video/webm', buffer: Buffer.from(webm) });
+  // About a second of red and green, recorded once: a recording made during the run comes out empty when the machine is busy.
+  await page.getByLabel('GIF or video file').setInputFiles('e2e/fixtures/clip.webm');
   await expect.poll(() => tabs(page).count()).toBeGreaterThanOrEqual(5);
 });
