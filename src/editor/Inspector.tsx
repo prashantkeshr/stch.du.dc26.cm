@@ -1,3 +1,4 @@
+import { PictureColours } from './PictureColours';
 import { clipToBelow } from '../model/sketch';
 import { Retouch } from './Retouch';
 import { SizeDialog } from './SizeDialog';
@@ -474,6 +475,7 @@ function ImagePanel({ o, ids }: { o: Obj; ids: string[] }) {
         }}>Convert to editable shapes</button>
       )}
       <PicturePick id={o.id} label="Replace picture" />
+      <PictureColours id={o.assetId!} />
       <div className="btn-row">
         <IconButton icon={FlipHorizontal2} label="Flip horizontally" active={o.flipX} onClick={() => commit(ids, (x) => ({ flipX: !x.flipX }))} />
         <IconButton icon={FlipVertical2} label="Flip vertically" active={o.flipY} onClick={() => commit(ids, (x) => ({ flipY: !x.flipY }))} />
