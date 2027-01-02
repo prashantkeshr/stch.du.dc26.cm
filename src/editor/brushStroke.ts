@@ -13,10 +13,13 @@ const MEDIA_ENGINE: Record<Media, Partial<Engine>> = {
   oil: { spacing: 8 },
   pencil: { grain: 70, flow: 70 },
   charcoal: { grain: 90, flow: 80, scatter: 8, angleJitter: 100 },
+  // Hard square cells: nothing that would soften or shake them.
+  pixel: { spacing: 20, flow: 100, grain: 0, scatter: 0, sizeJitter: 0, angleJitter: 0, dual: '', sizeCurve: 'off', flowCurve: 'off' },
 };
 export const engineFor = (media: Media, own?: Partial<Engine>): Engine => {
   const e = { ...ENGINE, ...own };
   const m = MEDIA_ENGINE[media];
+  if (media === 'pixel') return { ...e, ...m };
   return { ...e, ...m, grain: Math.max(e.grain, m.grain ?? 0), scatter: Math.max(e.scatter, m.scatter ?? 0) };
 };
 
@@ -53,7 +56,7 @@ export interface BrushStroke {
   grow(width: number, height: number, left: number, top: number): void;
 }
 
-export function brushStroke(opts: { width: number; height: number; color: string; media: Media; engine: Engine; hardness: number; tip: string; /** solid to the radius, soft outside it */ solid?: boolean; seed?: number }): BrushStroke {
+export function brushStroke(opts: { width: number; height: number; color: string; media: Media; engine: Engine; hardness: number; tip: string; /** solid to the radius, soft outside it */ solid?: boolean; seed?: number; /** where the pixel-art grid starts */ origin?: { x: number; y: number } }): BrushStroke {
   const { media, engine, hardness } = opts;
   let raw = canvasOf(opts.width, opts.height);
   let out: HTMLCanvasElement | null = null;
@@ -67,6 +70,7 @@ export function brushStroke(opts: { width: number; height: number; color: string
   // what has been painted, so that effects need only look there
   let box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
 
+  let origin = opts.origin ?? { x: 0, y: 0 };
   const dab = (x: number, y: number, radius: number, pressure: number, base = opts.color) => {
     const d = dabOf(engine, radius, pressure, next);
     // Colour varies in a few fixed steps, so tinted tips can be kept.
@@ -74,7 +78,12 @@ export function brushStroke(opts: { width: number; height: number; color: string
     if (d.shift) { const [h, s, l] = toHsl(base); color = fromHsl(h + Math.round(d.shift / 10) * 10, s, l); }
     const pen = ctxOf(raw), px = x + d.dx, py = y + d.dy, edge = opts.solid ? d.r * 1.3 : d.r;
     pen.globalAlpha = d.alpha;
-    if (stamp) {
+    if (media === 'pixel') {
+      // The brush size is the cell size, and every touch fills whole cells.
+      const s = Math.max(1, Math.round(radius * 2)), snap = (v: number, from: number) => Math.round(from) + Math.floor((v - from) / s) * s;
+      pen.fillStyle = color;
+      pen.fillRect(snap(x, origin.x), snap(y, origin.y), s, s);
+    } else if (stamp) {
       const k = (d.r * 2) / Math.max(stamp.width, stamp.height);
       pen.save();
       pen.translate(px, py);
@@ -162,6 +171,7 @@ export function brushStroke(opts: { width: number; height: number; color: string
       const bigger = canvasOf(width, height);
       ctxOf(bigger).drawImage(raw, left, top);
       raw = bigger;
+      origin = { x: origin.x + left, y: origin.y + top };
       box = { x0: box.x0 + left, y0: box.y0 + top, x1: box.x1 + left, y1: box.y1 + top };
     },
   };

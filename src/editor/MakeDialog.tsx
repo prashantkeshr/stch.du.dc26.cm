@@ -1,7 +1,10 @@
 // Insert ready-made things, and reshape or repeat what is selected.
 import { useState } from 'react';
 import { barcodeObjects, calendar, ganttObjects, mathText, mockup, qrObjects } from '../model/inserts';
-import { createObj, textStyle } from '../model/factory';
+import { createObj, textStyle, uid } from '../model/factory';
+import { comicPanels, PANELS, screenTone, speedLines } from '../model/comics';
+import { LESSONS, lessonSheet } from '../model/lessons';
+import { PRODUCTS, productMockup, type Product } from '../model/mockups';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { arcPoints } from '../model/offset';
@@ -12,7 +15,7 @@ import { Dialog, fail } from '../ui/controls';
 import { viewCenter } from './Canvas';
 import { addMeasurement, applyFooter, masterFromSelection, offsetSelected, outlineStroke, place } from './shapeActions';
 
-const KINDS = [['grid', 'Photo grid'], ['qr', 'QR code'], ['barcode', 'Barcode'], ['equation', 'Equation'], ['calendar', 'Calendar'], ['gantt', 'Gantt chart'], ['mockup', 'Device mock-up'], ['arc', 'Arc (compass)'], ['shape', 'Offset, outline, measure'], ['frames', 'Page numbers and master']] as const;
+const KINDS = [['grid', 'Photo grid'], ['qr', 'QR code'], ['barcode', 'Barcode'], ['equation', 'Equation'], ['calendar', 'Calendar'], ['gantt', 'Gantt chart'], ['mockup', 'Device mock-up'], ['arc', 'Arc (compass)'], ['shape', 'Offset, outline, measure'], ['frames', 'Page numbers and master'], ['comic', 'Comic panels'], ['speed', 'Speed lines'], ['tone', 'Screen tone'], ['product', 'Product mock-up'], ['lesson', 'Drawing lesson']] as const;
 type Kind = (typeof KINDS)[number][0];
 
 export function MakeDialog({ onClose }: { onClose: () => void }) {
@@ -27,6 +30,11 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
   const [gap, setGap] = useState(10);
   const [footer, setFooter] = useState('');
   const [numbers, setNumbers] = useState(true);
+  const [panels, setPanels] = useState('four');
+  const [lines, setLines] = useState<'focus' | 'side'>('focus');
+  const [tone, setTone] = useState({ spacing: 10, fade: true });
+  const [product, setProduct] = useState<Product>('tshirt');
+  const [lesson, setLesson] = useState('Cube');
 
   const put = (make: (x: number, y: number) => Obj[], name: string) => {
     try {
@@ -39,7 +47,36 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
   };
   const done = (run: () => void) => () => { run(); onClose(); };
 
+  /** The selected thing's box, or a square in view: speed lines and tone fill it. */
+  const region = () => {
+    const s = useEditor.getState(), o = s.selection.length === 1 ? s.page().objects[s.selection[0]] : undefined, c = viewCenter();
+    return o ? { x: o.x, y: o.y, width: o.width, height: o.height } : { x: c.x - 200, y: c.y - 200, width: 400, height: 400 };
+  };
+  /** A selected picture is copied onto the product, fitted into its print area. */
+  const addProduct = () => {
+    const s = useEditor.getState(), o = s.selection.length === 1 ? s.page().objects[s.selection[0]] : undefined, c = viewCenter();
+    const { objects, area } = productMockup(product, c.x - 220, c.y - 260);
+    if (o?.type === 'image') {
+      const k = Math.min(area.width / o.width, area.height / o.height);
+      objects.push({ ...o, id: uid(), name: 'Design', parentId: null, rotation: 0, width: o.width * k, height: o.height * k, x: area.x + (area.width - o.width * k) / 2, y: area.y + (area.height - o.height * k) / 2 });
+    } else objects.push(createObj('rect', { name: 'Print area', ...area, fill: null, stroke: { color: '#c0164a', width: 1.5, dash: 'dashed' } }));
+    place(objects, 'Mock-up');
+    onClose();
+  };
+
   const insert = () => {
+    if (kind === 'comic') {
+      // Not grouped, so each panel can be drawn in on its own.
+      const c = viewCenter(), s = useEditor.getState();
+      const made = comicPanels(panels, { x: c.x - 300, y: c.y - 400, width: 600, height: 800 }).map((b, i) => createObj('rect', { name: `Panel ${i + 1}`, ...b, fill: '#ffffff', stroke: { color: '#16171c', width: 3, dash: 'solid' } }));
+      s.commit((p) => made.reduce((page, o) => cmd.addObj(page, o), p));
+      s.select(made.map((o) => o.id));
+      onClose();
+    }
+    if (kind === 'speed') { const b = region(); place([speedLines(lines, b)], 'Speed lines'); onClose(); }
+    if (kind === 'tone') { const b = region(); place([screenTone(b, tone.spacing, tone.fade)], 'Screen tone'); onClose(); }
+    if (kind === 'product') addProduct();
+    if (kind === 'lesson') put((x, y) => lessonSheet(lesson, x - 200, y), `${lesson} lesson`);
     if (kind === 'grid') {
       // Not grouped, so each slot can be clicked and filled on its own.
       const c = viewCenter(), s = useEditor.getState();
@@ -74,6 +111,21 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
       {kind === 'calendar' && <label className="field"><span>Month</span><input type="month" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} /></label>}
       {kind === 'gantt' && <label className="field"><span>Task, start date, days</span><textarea aria-label="Tasks" rows={6} value={tasks} onChange={(e) => setTasks(e.target.value)} /></label>}
       {kind === 'mockup' && <label className="field"><span>Device</span><select aria-label="Device" value={device} onChange={(e) => setDevice(e.target.value as typeof device)}><option value="phone">Phone</option><option value="browser">Browser window</option><option value="laptop">Laptop</option></select></label>}
+      {kind === 'comic' && <label className="field"><span>Layout</span><select aria-label="Panel layout" value={panels} onChange={(e) => setPanels(e.target.value)}>{PANELS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
+      {kind === 'speed' && <>
+        <label className="field"><span>Lines</span><select aria-label="Speed line kind" value={lines} onChange={(e) => setLines(e.target.value as 'focus' | 'side')}><option value="focus">Toward the middle</option><option value="side">Sideways</option></select></label>
+        <p className="hint">Select a panel first to fill it.</p>
+      </>}
+      {kind === 'tone' && <>
+        <label className="field"><span>Dot spacing</span><input type="number" aria-label="Dot spacing" min={4} max={40} value={tone.spacing} onChange={(e) => setTone({ ...tone, spacing: Math.min(40, Math.max(4, Number(e.target.value) || 10)) })} /></label>
+        <label className="check"><input type="checkbox" checked={tone.fade} onChange={(e) => setTone({ ...tone, fade: e.target.checked })} />Fade downward</label>
+        <p className="hint">Select a shape first to cover its box.</p>
+      </>}
+      {kind === 'product' && <>
+        <label className="field"><span>Product</span><select aria-label="Product" value={product} onChange={(e) => setProduct(e.target.value as Product)}>{PRODUCTS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+        <p className="hint">Select a picture first to place it on the product.</p>
+      </>}
+      {kind === 'lesson' && <label className="field"><span>Lesson</span><select aria-label="Lesson" value={lesson} onChange={(e) => setLesson(e.target.value)}>{Object.keys(LESSONS).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
       {kind === 'arc' && (['r', 'from', 'to'] as const).map((k) => (
         <label className="field" key={k}><span>{k === 'r' ? 'Radius' : k === 'from' ? 'From angle' : 'To angle'}</span><input type="number" aria-label={k === 'r' ? 'Radius' : k === 'from' ? 'From angle' : 'To angle'} value={arc[k]} onChange={(e) => setArc({ ...arc, [k]: Number(e.target.value) })} /></label>
       ))}

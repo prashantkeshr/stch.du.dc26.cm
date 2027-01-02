@@ -1,5 +1,5 @@
 // How a brush behaves: what each touch looks like, how colours mix, and the grain of the paper.
-export const MEDIA = [['plain', 'Plain paint'], ['watercolor', 'Watercolour'], ['oil', 'Oil paint'], ['pencil', 'Grainy pencil'], ['charcoal', 'Charcoal']] as const;
+export const MEDIA = [['plain', 'Plain paint'], ['watercolor', 'Watercolour'], ['oil', 'Oil paint'], ['pencil', 'Grainy pencil'], ['charcoal', 'Charcoal'], ['pixel', 'Pixel art']] as const;
 export type Media = (typeof MEDIA)[number][0];
 export const CURVES = ['off', 'even', 'soft', 'firm'] as const;
 export type Curve = (typeof CURVES)[number];

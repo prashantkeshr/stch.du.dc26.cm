@@ -136,10 +136,10 @@ export function paintDrag(start: Ptr): Drag | null {
   const color = mode === 'brush' ? s().pen.color : '#000000';
 
   const kind = smear ? 'round' : prefs.paintBrush ?? 'round';
-  const shaped = BRUSHES.some(([b]) => b === kind) ? (kind as Brush) : null;
-  const media: Media = mode === 'brush' ? prefs.paintMedia ?? 'plain' : 'plain';
+  const media: Media = mode === 'brush' || (mode === 'erase' && prefs.paintMedia === 'pixel') ? prefs.paintMedia ?? 'plain' : 'plain';
+  const shaped = media !== 'pixel' && BRUSHES.some(([b]) => b === kind) ? (kind as Brush) : null;
   const engine = engineFor(media, mode === 'brush' ? prefs.paintEngine : {});
-  const stroke = brushStroke({ ...size, color, media, engine, hardness, tip: kind.startsWith('tip:') ? kind.slice(4) : '', solid: mode === 'reveal' });
+  const stroke = brushStroke({ ...size, color, media, engine, hardness, tip: kind.startsWith('tip:') ? kind.slice(4) : '', solid: mode === 'reveal', origin: toPixel(layer, size, { x: 0, y: 0 }) });
   const trail: { x: number; y: number; p: number }[] = [];
   let force = 0, count = 0;
   // Wet oil takes up the colour it is dragged through.

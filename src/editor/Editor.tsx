@@ -579,7 +579,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Tools', 'Turn drawing into text', readInk, '', 'handwriting convert ink recognise');
     add('Tools', 'Cut with selected line', () => void cutWithLine(), '', 'knife slice split');
     add('Tools', 'Trace picture into shapes', () => void traceSelected(), '', 'vectorise outline image');
-    add('Insert', 'Insert and make', () => setExtra('make'), '', 'qr barcode equation maths calendar gantt mockup arc compass offset outline measure footer page number master');
+    add('Insert', 'Insert and make', () => setExtra('make'), '', 'qr barcode equation maths calendar gantt mockup arc compass offset outline measure footer page number master comic panels speed lines screen tone halftone t-shirt mug poster business card drawing lesson tutorial');
     add('Tools', 'Find and replace', () => setExtra('find'), keyOf('find'), 'search text');
     add('Create', 'Draw with code', () => setExtra('code'), '', 'python turtle css mermaid graphviz dot plantuml illustration');
     add('Create', 'Maps', () => setExtra('map'), '', 'geojson geography choropleth pin route scale');

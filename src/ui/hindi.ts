@@ -664,6 +664,54 @@ Add to board|बोर्ड पर जोड़ें
 Looking on this device…|इस उपकरण पर देखा जा रहा है…
 The whole world|पूरी दुनिया
 Downloaded from Natural Earth on GitHub only when you ask, then kept on this device. States of India, Pakistan and China are left out; open your own GeoJSON for those. Check borders before you publish a map.|केवल आपके कहने पर GitHub पर Natural Earth से डाउनलोड होता है, फिर इसी उपकरण पर रहता है। भारत, पाकिस्तान और चीन के राज्य शामिल नहीं हैं; उनके लिए अपनी GeoJSON फ़ाइल खोलें। नक्शा छापने से पहले सीमाएँ जाँच लें।
+Medium|माध्यम
+Plain paint|सादा रंग
+Watercolour|जलरंग
+Oil paint|तैलरंग
+Grainy pencil|दानेदार पेंसिल
+Charcoal|कोयला
+Pixel art|पिक्सेल कला
+Brush settings|ब्रश की सेटिंग
+Flow|बहाव
+Spacing|अंतराल
+Size variation|आकार में बदलाव
+Angle variation|कोण में बदलाव
+Colour variation|रंग में बदलाव
+Scatter|बिखराव
+Paper grain|कागज़ का दाना
+Pressure on size|आकार पर दबाव
+Pressure on opacity|गाढ़ेपन पर दबाव
+Pressure on flow|बहाव पर दबाव
+Second tip|दूसरी नोक
+No effect|कोई असर नहीं
+Even|बराबर
+Soft|नरम
+Firm|सख़्त
+Save brush|ब्रश सहेजें
+Reset settings|सेटिंग पहले जैसी करें
+Colour mixer|रंग मिलाने का औज़ार
+Paint with this|इसी से रंगें
+Gradient map|ढाल के रंग
+Drag a red dot to pose a joint.|जोड़ को मोड़ने के लिए लाल बिंदु खींचें।
+Turn the figure|आकृति घुमाएँ
+Fisheye|मछली-आँख
+Copy as next frame|अगले फ़्रेम के लिए नकल करें
+Hold this frame for|यह फ़्रेम इतनी देर रखें
+In-between frames|बीच के फ़्रेम
+Fill to the next frame|अगले फ़्रेम तक भरें
+Save frames as video|फ़्रेम को वीडियो में सहेजें
+Sound|आवाज़
+Comic panels|कॉमिक खाने
+Speed lines|रफ़्तार की रेखाएँ
+Screen tone|बिंदी वाली छाया
+Product mock-up|उत्पाद का नमूना
+Drawing lesson|चित्र बनाना सीखें
+Dot spacing|बिंदियों का अंतराल
+Fade downward|नीचे की ओर हल्का करें
+Product|उत्पाद
+Lesson|पाठ
+T-shirt|टी-शर्ट
+Mug|मग
 objects|वस्तुएँ`;
 
 export const HINDI_PANELS: Record<string, string> = Object.fromEntries(LINES.split('\n').map((line) => line.split('|') as [string, string]));

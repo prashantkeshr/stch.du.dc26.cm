@@ -35,6 +35,10 @@ test('watercolour, oil and grainy brushes paint, and the brush settings save', a
     await expect.poll(() => red(y), { message: kind }).toBeGreaterThan(100);
     y += 55;
   }
+  await medium.selectOption('pixel');
+  await drag(y);
+  await expect.poll(() => red(y), { message: 'pixel' }).toBeGreaterThan(100);
+  await medium.selectOption('plain');
   await page.screenshot({ path: 'test-results/media.png' });
 
   await options.getByRole('button', { name: 'Brush settings' }).click();

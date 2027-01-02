@@ -65,7 +65,7 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any paint colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
-          {(prefs.paintMode ?? 'brush') === 'brush' && (
+          {['brush', 'erase'].includes(prefs.paintMode ?? 'brush') && (
             <label className="opt-range">
               <span>Medium</span>
               <select aria-label="Paint medium" value={prefs.paintMedia ?? 'plain'} onChange={(e) => setPrefs({ paintMedia: e.target.value as Media })}>
