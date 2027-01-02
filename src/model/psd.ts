@@ -1,8 +1,10 @@
-// Photoshop files: 8-bit RGB layers with their folders and masks. Effects and text come in as their pixels.
+// Photoshop files: 8-bit RGB layers with their folders and masks. Level type layers keep their words;
+// effects, and type that is turned or warped, come in as their pixels.
 import type { Blend } from './layers';
 import type { Pixels } from './retouch';
 
-export interface PsdLayer { name: string; x: number; y: number; opacity: number; visible: boolean; blend: Blend; pixels: Pixels; /** folder it sits in */ group?: string; /** only alpha is read, the same size as the layer */ mask?: Pixels }
+export interface PsdLayer { name: string; x: number; y: number; opacity: number; visible: boolean; blend: Blend; pixels: Pixels; /** folder it sits in */ group?: string; /** only alpha is read, the same size as the layer */ mask?: Pixels; /** set for a level type layer, which can then be edited */ text?: PsdText }
+export interface PsdText { content: string; size: number; color: string; align: 'left' | 'center' | 'right' | 'justify' }
 export interface Psd { width: number; height: number; layers: PsdLayer[] }
 
 const KEYS: Record<Blend, string> = { normal: 'norm', multiply: 'mul ', screen: 'scrn', overlay: 'over', darken: 'dark', lighten: 'lite',
@@ -12,6 +14,28 @@ const MAX_SIDE = 8000, MAX_PIXELS = 100_000_000;
 
 /** A layer record: an ordinary layer, or a mark that opens or closes a folder. */
 type Entry = { layer: PsdLayer } | { mark: 'open' | 'close'; name: string };
+
+/** The words and the first style of a type layer, from its `TySh` block. */
+function readType(bytes: Uint8Array): PsdText | undefined {
+  if (bytes.length < 60) return;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const xx = view.getFloat64(2), xy = view.getFloat64(10), yy = view.getFloat64(26);
+  // Turned, mirrored or sheared type would not look the same as a text box.
+  if (!(xx > 0 && yy > 0) || Math.abs(xy) > 0.01 * xx) return;
+  let all = '';
+  for (let i = 0; i < bytes.length; i += 8192) all += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  const at = all.indexOf('Txt TEXT');
+  if (at < 0) return;
+  const length = view.getUint32(at + 8);
+  if (length > 20000 || at + 12 + length * 2 > bytes.length) return;
+  const content = Array.from({ length }, (_, i) => String.fromCharCode(view.getUint16(at + 12 + i * 2))).join('').replace(/\0+$/, '').replace(/\r\n?|\x03/g, '\n');
+  if (!content.trim()) return;
+  const size = Number(/\/FontSize\s+([\d.]+)/.exec(all)?.[1] ?? 12) * yy;
+  const values = /\/FillColor\s*<<[^>]*?\/Values\s*\[([^\]]*)\]/.exec(all)?.[1].trim().split(/\s+/).map(Number);
+  const color = values?.length === 4 ? `#${values.slice(1).map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('')}` : '#000000';
+  const just = Number(/\/Justification\s+(\d+)/.exec(all)?.[1] ?? 0);
+  return { content, size: Math.round(Math.max(1, Math.min(1000, size)) * 10) / 10, color, align: just === 1 ? 'right' : just === 2 ? 'center' : just >= 3 ? 'justify' : 'left' };
+}
 
 export function writePsd(width: number, height: number, layers: PsdLayer[], merged?: Pixels): Uint8Array<ArrayBuffer> {
   // Records run from the bottom up, so a folder's closing mark comes before its layers.
@@ -134,17 +158,19 @@ export function readPsd(bytes: Uint8Array): Psd {
       at = nameStart + Math.ceil((length + 1) / 4) * 4;
       // Extra blocks: the one that matters says this record opens or closes a folder.
       let section = 0;
+      let type: PsdText | undefined;
       while (at + 12 <= end) {
         at += 4;
         const tag = text(4), size = u32(), next = at + size + (size % 2);
         if (tag === 'lsct' && size >= 4) section = u32();
+        if (tag === 'TySh' && at + size <= bytes.length) type = readType(bytes.subarray(at, at + size));
         at = next;
       }
       at = end;
       const w = Math.max(0, right - left), h = Math.max(0, bottom - top);
       pixels += w * h;
       if (w > MAX_SIDE || h > MAX_SIDE || pixels > MAX_PIXELS) throw new Error('This PSD is too large to open here.');
-      return { x: left, y: top, w, h, channels, box, section, name, opacity, visible: !hidden, blend: (Object.keys(KEYS) as Blend[]).find((b) => KEYS[b] === key) ?? 'normal' as Blend };
+      return { x: left, y: top, w, h, channels, box, section, type, name, opacity, visible: !hidden, blend: (Object.keys(KEYS) as Blend[]).find((b) => KEYS[b] === key) ?? 'normal' as Blend };
     });
     const folders: number[] = [];
     for (const r of records) {
@@ -173,7 +199,7 @@ export function readPsd(bytes: Uint8Array): Psd {
       if (r.section === 3) folders.push(layers.length);
       else if (r.section === 1 || r.section === 2) {
         for (let i = folders.pop() ?? layers.length; i < layers.length; i++) layers[i].group ??= r.name || 'Folder';
-      } else if (r.w && r.h) layers.push({ name: r.name || 'Layer', x: r.x, y: r.y, opacity: r.opacity, visible: r.visible, blend: r.blend, pixels: { data, width: r.w, height: r.h }, ...(mask ? { mask } : {}) });
+      } else if (r.w && r.h) layers.push({ name: r.name || 'Layer', x: r.x, y: r.y, opacity: r.opacity, visible: r.visible, blend: r.blend, pixels: { data, width: r.w, height: r.h }, ...(mask ? { mask } : {}), ...(r.type ? { text: r.type } : {}) });
     }
   }
   return { width, height, layers };

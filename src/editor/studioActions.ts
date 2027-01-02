@@ -3,7 +3,7 @@ import { strToU8, zip, type Zippable } from 'fflate';
 import { exportImage, renderCanvas, target, download } from '../export/exporter';
 import { applyAction, type Action } from '../model/actions';
 import { BLENDS, type Blend } from '../model/layers';
-import { createObj } from '../model/factory';
+import { createObj, textStyle } from '../model/factory';
 import { run } from '../work/run';
 import { readPsd, writePsd, type PsdLayer } from '../model/psd';
 import type { Pixels } from '../model/retouch';
@@ -92,6 +92,14 @@ export async function importPsd(file: File) {
   const left = view.x + size.width / view.zoom / 2 - psd.width / 2, top = view.y + size.height / view.zoom / 2 - psd.height / 2;
   const objects = await place(psd.layers.map((l) => ({ pixels: l.pixels, name: l.name, x: left + l.x, y: top + l.y, width: l.pixels.width, height: l.pixels.height, opacity: l.opacity, visible: l.visible, blend: l.blend })));
   if (!objects) return;
+  // Type layers become text that can be edited. The layer's own font is not carried, so the box is given room.
+  const typed = psd.layers.flatMap((l, i) => (l.text && !l.mask ? [{ l, id: objects[i].id }] : []));
+  if (typed.length) state().commit((p) => ({ ...p, objects: { ...p.objects, ...Object.fromEntries(typed.map(({ l, id }) => {
+    const t = l.text!, was = p.objects[id], rows = t.content.split('\n').length;
+    const width = Math.ceil(l.pixels.width * 1.15) + 8;
+    const x = t.align === 'center' ? was.x - (width - was.width) / 2 : t.align === 'right' ? was.x - (width - was.width) : was.x;
+    return [id, createObj('text', { id, name: was.name, x, y: was.y - t.size * 0.25, width, height: Math.max(was.height, Math.ceil(rows * t.size * 1.2)), opacity: was.opacity, visible: was.visible, blend: was.blend, fill: t.color, text: textStyle({ content: t.content, size: t.size, align: t.align, lineHeight: 1.2 }) })];
+  })) } }));
   // Masks stay editable in Retouch.
   for (const [i, l] of psd.layers.entries())
     if (l.mask) await saveLayers(objects[i].id, [{ id: 'l0', name: l.name, visible: true, opacity: 1, blend: 'normal', pixels: l.pixels, mask: l.mask }], l.pixels.width, l.pixels.height);
