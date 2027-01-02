@@ -1,3 +1,4 @@
+import { importFrames } from './frameImport';
 import { MENU_TOOLS, MODE_NAMES, MODE_TOOL, firstMode, inMenu, inRail, type Mode } from '../model/modes';
 import { arrange, columnsFor, moveOnto, step } from '../model/toolbar';
 import { PrintDialog } from './PrintDialog';
@@ -288,6 +289,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
   const [zoomMenu, setZoomMenu] = useState<Point | null>(null);
   const filePick = useRef<HTMLInputElement>(null);
   const attachPick = useRef<HTMLInputElement>(null);
+  const framePick = useRef<HTMLInputElement>(null);
   const pdfPick = useRef<HTMLInputElement>(null);
   const svgPick = useRef<HTMLInputElement>(null);
   const [allTools, setAllTools] = useState(false);
@@ -612,6 +614,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('View', 'Light theme', () => setTheme('light'));
     add('View', 'Dark theme', () => setTheme('dark'));
     add('Page', 'New page', () => addPage());
+    add('Create', 'Import a GIF or video as frames', () => framePick.current?.click(), undefined, 'animation movie clip');
     add('Create', 'Import a PDF', () => pdfPick.current?.click(), undefined, 'document pages annotate');
     add('Create', 'Attach a file, audio or video', () => attachPick.current?.click(), undefined, 'embed upload media');
     add('Create', 'Add comment', comment, undefined, 'note review pin feedback');
@@ -897,6 +900,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       <input ref={drawioPick} type="file" hidden aria-label="draw.io file" accept=".drawio,.xml,.excalidraw,.excalidrawlib" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDrawio(f); e.target.value = ''; }} />
       {smart === 'text' && <TextDiagramDialog onClose={() => setSmart(null)} />}
       {smart === 'colours' && <ColourIdeasDialog onClose={() => setSmart(null)} />}
+      <input ref={framePick} type="file" hidden accept="image/gif,video/*" aria-label="GIF or video file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; toast('Reading the frames…'); void importFrames(f).then((r) => { toast(r.total > r.imported ? `Brought in the first ${r.imported} of ${r.total} frames.` : `Brought in ${r.imported} frames as pages.`); fitAll(); }).catch(fail); }} />
       <input ref={pdfPick} type="file" hidden accept=".pdf" aria-label="Import a PDF file" onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       <input ref={svgPick} type="file" hidden accept=".svg" aria-label="Import an SVG as shapes" onChange={async (e) => {
         const file = e.target.files?.[0];

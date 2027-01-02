@@ -24,3 +24,10 @@ export function tween(from: Page, to: Page, count: number): Page[] {
     return { ...from, id: uid(), name: `${from.name} + ${i + 1}`, hold: undefined, comments: undefined, objects };
   });
 }
+
+/** The moments of a video to take as frames: `fps` a second, thinned so there are never more than `max`. */
+export function sampleTimes(duration: number, fps = 8, max = 60): number[] {
+  const count = Number.isFinite(duration) ? Math.max(1, Math.min(max, Math.ceil(duration * fps))) : 1;
+  const step = Number.isFinite(duration) && duration * fps > max ? duration / max : 1 / fps;
+  return Array.from({ length: count }, (_, i) => i * step);
+}
