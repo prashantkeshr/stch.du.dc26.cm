@@ -5,6 +5,7 @@ Pick a colour from the screen|स्क्रीन से रंग उठा�
 More colours|और रंग
 Angle|कोण
 Lock proportions|अनुपात बाँधें
+The cropped-away paint was dropped so the layer could grow. Undo brings it back.|परत बढ़ाने के लिए काटा गया रंग हटा दिया गया। Undo से वह वापस आ जाएगा।
 Clip to the layer below|नीचे की परत तक सीमित करें
 Arrange|सजाएँ
 Align left|बाएँ मिलाएँ

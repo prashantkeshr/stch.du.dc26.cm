@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createObj } from '../src/model/factory';
-import { blendRegion, grow, padsFor, paintSize, smudgeRegion, stamps, toPixel } from '../src/model/paint';
+import { blendRegion, cropFrame, grow, padsFor, paintSize, smudgeRegion, stamps, toPixel } from '../src/model/paint';
 
 const img = (width: number, height: number, at: (x: number) => number[]) => {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -61,5 +61,32 @@ describe('layers that grow', () => {
         expect(after.y).toBeCloseTo(before.y, 6);
       }
     }
+  });
+});
+
+describe('smudge and blend with a picture tip', () => {
+  // a tip that only paints along its middle row
+  const line = { width: 9, height: 9, alpha: Uint8Array.from({ length: 81 }, (_, i) => (Math.floor(i / 9) === 4 ? 255 : 0)) };
+  const two = () => img(20, 9, (x) => (x < 10 ? [200, 0, 0, 255] : [0, 0, 200, 255]));
+  const at = (p: { data: Uint8ClampedArray }, x: number, y: number) => [...p.data.slice((y * 20 + x) * 4, (y * 20 + x) * 4 + 4)];
+  it('blends only where the tip paints', () => {
+    const p = two();
+    blendRegion(p, 10, 4, 4, 1, line);
+    expect(at(p, 10, 4)[0]).toBeGreaterThan(0);
+    expect(at(p, 10, 2)).toEqual([0, 0, 200, 255]);
+  });
+  it('smudges only where the tip paints', () => {
+    const p = two();
+    smudgeRegion(p, 11, 4, 4, 3, 0, 1, line);
+    expect(at(p, 11, 4)[0]).toBeGreaterThan(0);
+    expect(at(p, 11, 2)).toEqual([0, 0, 200, 255]);
+  });
+});
+
+describe('cropped layers', () => {
+  it('gives the part of the picture that shows, in whole pixels', () => {
+    const o = createObj('image', { width: 200, height: 100 });
+    expect(cropFrame(o, { width: 400, height: 200 })).toEqual({ x: 0, y: 0, width: 400, height: 200 });
+    expect(cropFrame({ ...o, crop: { x: 0.25, y: 0.5, w: 0.5, h: 0.333 } }, { width: 400, height: 200 })).toEqual({ x: 100, y: 100, width: 200, height: 67 });
   });
 });

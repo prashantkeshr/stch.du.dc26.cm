@@ -3,7 +3,8 @@
 import { curve, mixPigment, type Media } from '../model/brushEngine';
 import { createObj, uid } from '../model/factory';
 import { boundsOf } from '../model/tree';
-import { blendRegion, grow, MAX_GROWN, padsFor, paintSize, smudgeRegion, stamps, toPixel } from '../model/paint';
+import { blendRegion, cropFrame, grow, MAX_GROWN, padsFor, paintSize, smudgeRegion, stamps, toPixel } from '../model/paint';
+import { savedTips } from '../model/brushes';
 import { BRUSHES, type Brush } from '../model/stroke';
 import type { Doc, Obj, Page, Point } from '../model/types';
 import { drawObj, drawPage } from '../render/renderer';
@@ -38,9 +39,10 @@ function target(page: Page, at: Point, mayGrow: boolean): Obj | undefined {
   if (chosen) {
     if (inside(chosen, at)) return chosen;
     const meta = s().doc.assets[chosen.assetId!];
-    if (mayGrow && !chosen.crop && meta) {
-      const q = toPixel(chosen, meta, at);
-      if (padsFor(meta, { x: q.x, y: q.y, width: 1, height: 1 })) return chosen;
+    if (mayGrow && meta?.width && meta.height) {
+      const natural = { width: meta.width, height: meta.height };
+      const q = toPixel(chosen, natural, at), frame = cropFrame(chosen, natural);
+      if (padsFor(frame, { x: q.x - frame.x, y: q.y - frame.y, width: 1, height: 1 })) return chosen;
     }
   }
   return [...page.order].reverse().map((id) => page.objects[id]).find((o) => usable(o) && inside(o, at));
@@ -135,7 +137,9 @@ export function paintDrag(start: Ptr): Drag | null {
   const pressed = (p: Ptr) => (prefs.paintPressure && p.stylus ? Math.min(1, Math.max(0.05, p.pressure * 1.6)) : 1);
   const color = mode === 'brush' ? s().pen.color : '#000000';
 
-  const kind = smear ? 'round' : prefs.paintBrush ?? 'round';
+  // Smudge and blend take the round brush or a picture tip; the pencil brushes are for laying down paint.
+  const kind = smear && !prefs.paintBrush?.startsWith('tip:') ? 'round' : prefs.paintBrush ?? 'round';
+  const smearTip = smear && kind !== 'round' ? savedTips().find((t) => t.name === kind.slice(4))?.stamp : undefined;
   const media: Media = mode === 'brush' || (mode === 'erase' && prefs.paintMedia === 'pixel') ? prefs.paintMedia ?? 'plain' : 'plain';
   const shaped = media !== 'pixel' && BRUSHES.some(([b]) => b === kind) ? (kind as Brush) : null;
   const engine = engineFor(media, mode === 'brush' ? prefs.paintEngine : {});
@@ -166,8 +170,8 @@ export function paintDrag(start: Ptr): Drag | null {
     if (w < 1 || h < 1) return;
     const patch = ctx.getImageData(x, y, w, h);
     const solid = prefs.paintLock ? patch.data.slice() : null;
-    if (mode === 'smudge') smudgeRegion(patch, at.x - x, at.y - y, r, moved.x, moved.y, strength);
-    else blendRegion(patch, at.x - x, at.y - y, r, strength);
+    if (mode === 'smudge') smudgeRegion(patch, at.x - x, at.y - y, r, moved.x, moved.y, strength, smearTip);
+    else blendRegion(patch, at.x - x, at.y - y, r, strength, smearTip);
     if (solid) for (let i = 3; i < solid.length; i += 4) patch.data[i] = solid[i];
     ctx.putImageData(patch, x, y);
   };
@@ -227,21 +231,32 @@ export function paintDrag(start: Ptr): Drag | null {
     if (keepsWhole && mode !== 'hide') put(whole!, wholeStart!, op, alpha);
   };
 
+  /** Redraws every working picture at a new size, moved by (dx, dy). */
+  const reframe = (width: number, height: number, dx: number, dy: number) => {
+    size = { width, height };
+    const moved = (c: HTMLCanvasElement) => { const n = canvasOf(width, height); ctxOf(n).drawImage(c, dx, dy); return n; };
+    live = moved(live);
+    base = moved(base);
+    stroke.grow(width, height, dx, dy);
+    cacheImage(id, live);
+    if (whole) { whole = moved(whole); wholeStart = moved(wholeStart!); cacheImage(wholeId!, whole); }
+  };
   /** Makes room when the brush reaches past the edge. Returns how far everything moved. */
   const roomFor = (at: Point, r: number): Point => {
-    if (mode !== 'brush' || layer.crop) return { x: 0, y: 0 };
-    const pads = padsFor(size, { x: at.x - r, y: at.y - r, width: r * 2, height: r * 2 });
+    if (mode !== 'brush') return { x: 0, y: 0 };
+    const frame = cropFrame(layer, size);
+    const pads = padsFor(frame, { x: at.x - frame.x - r, y: at.y - frame.y - r, width: r * 2, height: r * 2 });
     if (!pads || !(pads.l || pads.t || pads.r || pads.b)) return { x: 0, y: 0 };
+    // A cropped layer first becomes just the part that shows; growing the crop would bring back what was cut.
+    if (layer.crop) {
+      reframe(frame.width, frame.height, -frame.x, -frame.y);
+      layer = { ...layer, crop: undefined };
+      toast('The cropped-away paint was dropped so the layer could grow. Undo brings it back.');
+    }
     layer = grow(layer, size, pads);
-    size = { width: size.width + pads.l + pads.r, height: size.height + pads.t + pads.b };
-    const bigger = (c: HTMLCanvasElement) => { const n = canvasOf(size.width, size.height); ctxOf(n).drawImage(c, pads.l, pads.t); return n; };
-    live = bigger(live);
-    base = bigger(base);
-    stroke.grow(size.width, size.height, pads.l, pads.t);
-    cacheImage(id, live);
-    if (whole) { whole = bigger(whole); wholeStart = bigger(wholeStart!); cacheImage(wholeId!, whole); }
+    reframe(size.width + pads.l + pads.r, size.height + pads.t + pads.b, pads.l, pads.t);
     show();
-    return { x: pads.l, y: pads.t };
+    return { x: pads.l - frame.x, y: pads.t - frame.y };
   };
   const shown = (): Obj => ({ ...layer, assetId: id, ...(wholeId ? { meta: { ...layer.meta, hidden: wholeId } } : {}) });
   const show = () => s().preview((page) => (page.objects[layer.id] ? cmd.patch(page, [layer.id], () => shown()) : cmd.addObj(page, shown())));

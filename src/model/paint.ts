@@ -2,6 +2,7 @@
 import { center, rotate } from './geometry';
 import type { Obj, Point } from './types';
 import type { Pixels } from './retouch';
+import type { Stamp } from './brushes';
 
 export const MAX_PAINT = 2048;
 
@@ -18,6 +19,13 @@ export function toPixel(o: Obj, size: { width: number; height: number }, world: 
   if (o.flipY) v = 1 - v;
   const k = o.crop ?? { x: 0, y: 0, w: 1, h: 1 };
   return { x: (k.x + u * k.w) * size.width, y: (k.y + v * k.h) * size.height };
+}
+
+/** The part of the layer's picture that shows, in whole pixels. */
+export function cropFrame(o: Obj, size: { width: number; height: number }): { x: number; y: number; width: number; height: number } {
+  const k = o.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+  const x = Math.round(k.x * size.width), y = Math.round(k.y * size.height);
+  return { x, y, width: Math.max(1, Math.min(size.width - x, Math.round(k.w * size.width))), height: Math.max(1, Math.min(size.height - y, Math.round(k.h * size.height))) };
 }
 
 /** Evenly spaced brush touches from one point to the next; `rest` is the distance already covered since the last. */
@@ -41,13 +49,20 @@ function premultiplied(data: Uint8ClampedArray): Float32Array {
   return out;
 }
 
-/** Mixes every pixel under the brush towards what `sample` returns for it. */
-function mix(img: Pixels, x: number, y: number, r: number, strength: number, sample: (before: Float32Array, px: number, py: number, out: number[]) => void) {
+/** Mixes every pixel under the brush, round or a picture tip, towards what `sample` returns for it. */
+function mix(img: Pixels, x: number, y: number, r: number, strength: number, sample: (before: Float32Array, px: number, py: number, out: number[]) => void, tip?: Stamp) {
   const { width: w, height: h, data } = img;
   const before = premultiplied(data), want = [0, 0, 0, 0];
+  // A tip is fitted so that its longer side spans the brush.
+  const scale = tip ? (r * 2) / Math.max(tip.width, tip.height) : 1;
+  const cover = (px: number, py: number) => {
+    if (!tip) return Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * 0.5)));
+    const u = Math.floor((px - x) / scale + tip.width / 2), v = Math.floor((py - y) / scale + tip.height / 2);
+    return u < 0 || v < 0 || u >= tip.width || v >= tip.height ? 0 : tip.alpha[v * tip.width + u] / 255;
+  };
   for (let py = Math.max(0, Math.floor(y - r)); py <= Math.min(h - 1, Math.ceil(y + r)); py++)
     for (let px = Math.max(0, Math.floor(x - r)); px <= Math.min(w - 1, Math.ceil(x + r)); px++) {
-      const k = Math.min(1, Math.max(0, (r - Math.hypot(px - x, py - y)) / Math.max(1, r * 0.5))) * strength;
+      const k = cover(px, py) * strength;
       if (!k) continue;
       const i = (py * w + px) * 4;
       sample(before, px, py, want);
@@ -58,15 +73,15 @@ function mix(img: Pixels, x: number, y: number, r: number, strength: number, sam
     }
 }
 
-export function smudgeRegion(img: Pixels, x: number, y: number, r: number, dx: number, dy: number, strength: number) {
+export function smudgeRegion(img: Pixels, x: number, y: number, r: number, dx: number, dy: number, strength: number, tip?: Stamp) {
   const { width: w, height: h } = img;
   mix(img, x, y, r, strength * 0.9, (before, px, py, out) => {
     const a = Math.min(w - 1, Math.max(0, Math.round(px - dx))), b = Math.min(h - 1, Math.max(0, Math.round(py - dy)));
     for (let c = 0; c < 4; c++) out[c] = before[(b * w + a) * 4 + c];
-  });
+  }, tip);
 }
 
-export function blendRegion(img: Pixels, x: number, y: number, r: number, strength: number) {
+export function blendRegion(img: Pixels, x: number, y: number, r: number, strength: number, tip?: Stamp) {
   const { width: w, height: h } = img, step = Math.max(1, Math.round(r / 6));
   mix(img, x, y, r, strength, (before, px, py, out) => {
     out.fill(0);
@@ -79,7 +94,7 @@ export function blendRegion(img: Pixels, x: number, y: number, r: number, streng
         for (let c = 0; c < 4; c++) out[c] += before[(b * w + a) * 4 + c];
       }
     for (let c = 0; c < 4; c++) out[c] /= n;
-  });
+  }, tip);
 }
 
 /** The most a layer may grow to on a side. */

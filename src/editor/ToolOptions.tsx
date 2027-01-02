@@ -32,6 +32,7 @@ export function ToolOptions() {
   const setPrefs = useEditor((s) => s.setPrefs);
   const [tuning, setTuning] = useState(false);
   const [more, setMore] = useState(false);
+  const smear = prefs.paintMode === 'smudge' || prefs.paintMode === 'blend';
   const mergeable = useEditor((s) => (s.selection.length === 1 && paintBelow(s.page(), s.selection[0]) ? s.selection[0] : null));
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
   const opacity = pen.opacity ?? 1;
@@ -77,16 +78,14 @@ export function ToolOptions() {
               </select>
             </label>
           )}
-          {!['smudge', 'blend'].includes(prefs.paintMode ?? 'brush') && (
-            <label className="opt-range">
-              <span>Brush</span>
-              <select aria-label="Paint brush" value={prefs.paintBrush ?? 'round'} onChange={(e) => setPrefs({ paintBrush: e.target.value })}>
-                <option value="round">Soft round</option>
-                {BRUSHES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
-                {savedTips().map((t) => <option key={t.name} value={`tip:${t.name}`}>{t.name}</option>)}
-              </select>
-            </label>
-          )}
+          <label className="opt-range">
+            <span>Brush</span>
+            <select aria-label="Paint brush" value={smear && !prefs.paintBrush?.startsWith('tip:') ? 'round' : prefs.paintBrush ?? 'round'} onChange={(e) => setPrefs({ paintBrush: e.target.value })}>
+              <option value="round">Soft round</option>
+              {!smear && BRUSHES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+              {savedTips().map((t) => <option key={t.name} value={`tip:${t.name}`}>{t.name}</option>)}
+            </select>
+          </label>
           <Range label="Strength" min={5} max={100} value={prefs.paintStrength ?? 100} onChange={(paintStrength) => setPrefs({ paintStrength })} />
           <Range label="Hardness" min={0} max={100} value={prefs.paintHardness ?? 60} onChange={(paintHardness) => setPrefs({ paintHardness })} />
           <label className="check"><input type="checkbox" checked={!!prefs.paintLock} onChange={(e) => setPrefs({ paintLock: e.target.checked })} /> Lock transparent</label>
