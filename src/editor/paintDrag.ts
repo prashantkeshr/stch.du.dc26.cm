@@ -1,6 +1,6 @@
 // Painting on a paint layer: an ordinary picture object whose pixels the brush changes. Each stroke makes a
 // new picture, so undo, saving, sharing and export need nothing of their own.
-import { savedTips } from '../model/brushes';
+import { curve, mixPigment, type Media } from '../model/brushEngine';
 import { createObj, uid } from '../model/factory';
 import { boundsOf } from '../model/tree';
 import { blendRegion, grow, MAX_GROWN, padsFor, paintSize, smudgeRegion, stamps, toPixel } from '../model/paint';
@@ -12,6 +12,7 @@ import { db } from '../storage/db';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { fail, toast } from '../ui/controls';
+import { brushStroke, canvasOf, engineFor } from './brushStroke';
 import type { Drag, Ptr } from './interaction';
 
 const s = () => useEditor.getState();
@@ -19,7 +20,6 @@ export const isPaint = (o: Obj | undefined) => !!o && o.type === 'image' && o.me
 /** The picture kept of a layer before parts of it were hidden. */
 const hiddenOf = (o: Obj) => (typeof o.meta?.hidden === 'string' ? o.meta.hidden : undefined);
 
-const canvasOf = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
 const copyOf = (source: CanvasImageSource | null, width: number, height: number) => {
   const c = canvasOf(width, height);
   if (source) c.getContext('2d')!.drawImage(source, 0, 0, width, height);
@@ -85,16 +85,6 @@ function colourAt(page: Page, at: Point): string {
   return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function tinted(name: string, color: string): HTMLCanvasElement | null {
-  const tip = savedTips().find((t) => t.name === name)?.stamp;
-  if (!tip) return null;
-  const c = canvasOf(tip.width, tip.height), ctx = c.getContext('2d')!, img = ctx.createImageData(tip.width, tip.height);
-  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  tip.alpha.forEach((a, i) => img.data.set([...rgb, a], i * 4));
-  ctx.putImageData(img, 0, 0);
-  return c;
-}
-
 export function paintDrag(start: Ptr): Drag | null {
   if (start.alt) {
     const pick = (p: Ptr) => s().setPen({ color: colourAt(s().page(), p.world) });
@@ -130,7 +120,6 @@ export function paintDrag(start: Ptr): Drag | null {
   let whole = hadHidden ? copyOf(behind, size.width, size.height) : mode === 'hide' ? copyOf(live, size.width, size.height) : null;
   const wholeBefore = whole ? copyOf(whole, size.width, size.height) : null;
   let wholeStart = wholeBefore;
-  let stroke = canvasOf(size.width, size.height);
 
   const id = `paint-${uid()}`;
   const keepsWhole = whole && (mode === 'brush' || mode === 'erase' || (mode === 'hide' && !hadHidden));
@@ -148,28 +137,25 @@ export function paintDrag(start: Ptr): Drag | null {
 
   const kind = smear ? 'round' : prefs.paintBrush ?? 'round';
   const shaped = BRUSHES.some(([b]) => b === kind) ? (kind as Brush) : null;
-  const tip = kind.startsWith('tip:') ? tinted(kind.slice(4), color) : null;
+  const media: Media = mode === 'brush' ? prefs.paintMedia ?? 'plain' : 'plain';
+  const engine = engineFor(media, mode === 'brush' ? prefs.paintEngine : {});
+  const stroke = brushStroke({ ...size, color, media, engine, hardness, tip: kind.startsWith('tip:') ? kind.slice(4) : '', solid: mode === 'reveal' });
   const trail: { x: number; y: number; p: number }[] = [];
-  let force = 0;
+  let force = 0, count = 0;
+  // Wet oil takes up the colour it is dragged through.
+  let carried = color;
+  const pickUp = (at: Point) => {
+    const x = Math.round(at.x), y = Math.round(at.y);
+    if (x < 0 || y < 0 || x >= size.width || y >= size.height) return;
+    const [r, g, b, a] = ctxOf(base).getImageData(x, y, 1, 1).data;
+    if (a > 60) carried = mixPigment(carried, `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`, 0.12);
+    carried = mixPigment(carried, color, 0.04);
+  };
 
   const ctxOf = (c: HTMLCanvasElement) => c.getContext('2d', read) as CanvasRenderingContext2D;
-  const dabRound = (at: Point, r: number, alpha: number) => {
-    const pen = stroke.getContext('2d')!;
-    pen.globalAlpha = alpha;
-    // Showing again is solid as far as hiding reached, with its soft edge outside that, so no rim is left.
-    const core = mode === 'reveal' ? r : r * hardness, edge = mode === 'reveal' ? r * 1.3 : r;
-    const g = pen.createRadialGradient(at.x, at.y, core, at.x, at.y, edge);
-    g.addColorStop(0, color);
-    g.addColorStop(1, `${color}00`);
-    pen.fillStyle = g;
-    pen.beginPath();
-    pen.arc(at.x, at.y, edge, 0, Math.PI * 2);
-    pen.fill();
-  };
-  const dabTip = (at: Point, r: number, alpha: number) => {
-    const pen = stroke.getContext('2d')!, k = (r * 2) / Math.max(tip!.width, tip!.height);
-    pen.globalAlpha = alpha;
-    pen.drawImage(tip!, at.x - (tip!.width * k) / 2, at.y - (tip!.height * k) / 2, tip!.width * k, tip!.height * k);
+  const touch = (at: Point, r: number, p: Ptr) => {
+    if (media === 'oil') pickUp(at);
+    stroke.dab(at.x, at.y, r, p.stylus ? p.pressure : 0.5, media === 'oil' ? carried : undefined);
   };
   const smearAt = (at: Point, r: number, moved: Point) => {
     // Smudge and blend read and write only the patch under the brush.
@@ -187,7 +173,7 @@ export function paintDrag(start: Ptr): Drag | null {
   };
   /** The pencil brushes are drawn by the same code as pencil strokes, over the whole stroke so far. */
   const drawShaped = () => {
-    const pen = stroke.getContext('2d')!;
+    const pen = stroke.raw.getContext('2d')!;
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.clearRect(0, 0, size.width, size.height);
     const o0 = toPixel(layer, size, { x: 0, y: 0 }), ox = toPixel(layer, size, { x: 1, y: 0 }), oy = toPixel(layer, size, { x: 0, y: 1 });
@@ -212,17 +198,20 @@ export function paintDrag(start: Ptr): Drag | null {
     ctx.drawImage(from, 0, 0);
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = op;
-    ctx.drawImage(stroke, 0, 0);
+    ctx.drawImage(laid ?? stroke.result(), 0, 0);
     ctx.restore();
   };
+  let laid: HTMLCanvasElement | null = null;
   const compose = () => {
     if (smear) return;
-    const alpha = strength * (shaped && trail.length ? force / trail.length : 1);
+    laid = stroke.result();
+    // Pressure on strength: pencil brushes take the average over the stroke, and so does the opacity curve.
+    const alpha = strength * (count && (shaped || engine.opacityCurve !== 'off' || prefs.paintPressure) ? force / count : 1);
     if (mode === 'reveal') {
       // Only the part of the whole picture under the stroke comes back.
       const part = copyOf(whole, size.width, size.height), ctx = part.getContext('2d')!;
       ctx.globalCompositeOperation = 'destination-in';
-      ctx.drawImage(stroke, 0, 0);
+      ctx.drawImage(laid, 0, 0);
       // Take that much of the layer away and add the same amount of the whole one, so no edge shows.
       put(live, base, 'destination-out', alpha);
       const out = ctxOf(live);
@@ -233,7 +222,7 @@ export function paintDrag(start: Ptr): Drag | null {
       out.restore();
       return;
     }
-    const op = mode === 'erase' || mode === 'hide' ? 'destination-out' : prefs.paintLock ? 'source-atop' : 'source-over';
+    const op = mode === 'erase' || mode === 'hide' ? 'destination-out' : prefs.paintLock ? 'source-atop' : media === 'watercolor' ? 'multiply' : 'source-over';
     put(live, base, op, alpha);
     if (keepsWhole && mode !== 'hide') put(whole!, wholeStart!, op, alpha);
   };
@@ -248,7 +237,7 @@ export function paintDrag(start: Ptr): Drag | null {
     const bigger = (c: HTMLCanvasElement) => { const n = canvasOf(size.width, size.height); ctxOf(n).drawImage(c, pads.l, pads.t); return n; };
     live = bigger(live);
     base = bigger(base);
-    stroke = bigger(stroke);
+    stroke.grow(size.width, size.height, pads.l, pads.t);
     cacheImage(id, live);
     if (whole) { whole = bigger(whole); wholeStart = bigger(wholeStart!); cacheImage(wholeId!, whole); }
     show();
@@ -261,14 +250,17 @@ export function paintDrag(start: Ptr): Drag | null {
   show();
   let last = toPixel(layer, size, start.world), rest = 0;
 
-  const note = (p: Ptr) => { trail.push({ ...p.world, p: p.pressure }); force += pressed(p); };
+  const note = (p: Ptr) => {
+    trail.push({ ...p.world, p: p.pressure });
+    force += pressed(p) * (p.stylus ? curve(engine.opacityCurve, p.pressure) : 1);
+    count++;
+  };
   const first = () => {
     const r = radius(start), moved = roomFor(last, r);
     last = { x: last.x + moved.x, y: last.y + moved.y };
     note(start);
     if (shaped) drawShaped();
-    else if (tip) dabTip(last, r, pressed(start));
-    else if (!smear) dabRound(last, r, pressed(start));
+    else if (!smear) touch(last, r, start);
     compose();
   };
   first();
@@ -278,18 +270,18 @@ export function paintDrag(start: Ptr): Drag | null {
     const moved = roomFor(toPixel(layer, size, p.world), r);
     last = { x: last.x + moved.x, y: last.y + moved.y };
     const to = toPixel(layer, size, p.world);
+    note(p);
     if (shaped) {
-      note(p);
       drawShaped();
       last = to;
     } else {
-      const spacing = Math.max(1, r * (smear ? 0.35 : tip ? 0.3 : 0.2));
+      const spacing = Math.max(1, r * (smear ? 0.35 : (engine.spacing / 100) * (kind.startsWith('tip:') ? 1.5 : 1)));
       const next = stamps(last, to, spacing, rest);
       if (smear) {
         // Smudge measures each step from the touch before, so it only advances when one is made.
         for (const at of next.points) { smearAt(at, r, { x: at.x - last.x, y: at.y - last.y }); last = at; }
       } else {
-        for (const at of next.points) (tip ? dabTip : dabRound)(at, r, pressed(p));
+        for (const at of next.points) touch(at, r, p);
         last = to;
         rest = next.rest;
       }

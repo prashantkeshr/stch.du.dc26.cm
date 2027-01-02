@@ -1,7 +1,8 @@
 import { run } from '../work/run';
 // A picture editor with layers: paint, repair, warp and select. The original stays in undo.
 import { useEffect, useRef, useState } from 'react';
-import { parseAbr, savedTips, shrink, stampFromRgba, TIP_KEY, type Named } from '../model/brushes';
+import { savedTips } from '../model/brushes';
+import { addTips as storeTips } from './tips';
 import { createObj } from '../model/factory';
 import { CurveEditor } from './CurveEditor';
 import { BLENDS, NO_ADJUSTMENT, composite, newMask, type Area, type Blend, type Layer } from '../model/layers';
@@ -42,20 +43,6 @@ const PRESETS: Preset[] = [
   { name: 'Grain', size: 32, hardness: 60, opacity: 80, tip: 'grain' },
 ];
 const PRESET_KEY = 'dsketch:brushes';
-/** Tips read from a picture or a Photoshop brush file, made small enough to keep. */
-async function readTips(file: File): Promise<Named[]> {
-  const name = file.name.replace(/\.\w+$/, '').slice(0, 30);
-  if (file.size > 30_000_000) throw new Error('That file is too big for a brush.');
-  if (/\.abr$/i.test(file.name)) return parseAbr(new Uint8Array(await file.arrayBuffer())).map((s, i) => ({ name: `${name} ${i + 1}`, stamp: shrink(s, 128) }));
-  const bitmap = await createImageBitmap(file);
-  const k = Math.min(1, 128 / Math.max(bitmap.width, bitmap.height));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(bitmap.width * k));
-  c.height = Math.max(1, Math.round(bitmap.height * k));
-  const ctx = c.getContext('2d')!;
-  ctx.drawImage(bitmap, 0, 0, c.width, c.height);
-  return [{ name, stamp: stampFromRgba(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height) }];
-}
 function savedPresets(): Preset[] {
   try {
     const raw = JSON.parse(localStorage.getItem(PRESET_KEY) ?? '[]');
@@ -91,12 +78,10 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
   const [scatter, setScatter] = useState(0);
   const addTips = async (file: File) => {
     try {
-      const next = [...tips, ...(await readTips(file))].slice(-12);
-      setTips(next);
-      setPicture(next.length - 1);
-      try {
-        localStorage.setItem(TIP_KEY, JSON.stringify(next.map((t) => ({ name: t.name, w: t.stamp.width, h: t.stamp.height, a: btoa(Array.from(t.stamp.alpha, (v) => String.fromCharCode(v)).join('')) }))));
-      } catch { toast('The new tip works now, but there is no room to keep it for next time.'); }
+      const { all, kept } = await storeTips(file);
+      setTips(all);
+      setPicture(all.length - 1);
+      if (!kept) toast('The new tip works now, but there is no room to keep it for next time.');
     } catch (e) { fail(e); }
   };
   const [feather, setFeather] = useState(0);
@@ -437,7 +422,7 @@ export function Retouch({ id, onClose }: { id: string; onClose: () => void }) {
                 <summary className="btn">More brush options{wet || scatter ? ' •' : ''}</summary>
                 <div>
               <button type="button" className="btn" onClick={keepPreset}>Save brush</button>
-              <label className="btn">Import tip<input type="file" className="sr-only" aria-label="Import brush tip" accept=".abr,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addTips(f); e.target.value = ''; }} /></label>
+              <label className="btn">Import tip<input type="file" className="sr-only" aria-label="Import brush tip" accept=".abr,.brush,.brushset,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addTips(f); e.target.value = ''; }} /></label>
               {slider('Scatter', scatter, 0, 100, setScatter)}
               {tool === 'paint' && slider('Wetness', wet, 0, 100, setWet)}
                 </div>

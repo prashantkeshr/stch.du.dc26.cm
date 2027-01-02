@@ -3,7 +3,11 @@ import { viewCenter } from './Canvas';
 import { Eraser, Trash2 } from 'lucide-react';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MEDIA, type Media } from '../model/brushEngine';
 import { savedTips } from '../model/brushes';
+import { BrushSettings } from './BrushSettings';
 import { BRUSHES } from '../model/stroke';
 import { fail, toast } from '../ui/controls';
 import { mergeDown, paintBelow } from './paintDrag';
@@ -26,6 +30,7 @@ export function ToolOptions() {
   const prefs = useEditor((s) => s.prefs);
   const setPen = useEditor((s) => s.setPen);
   const setPrefs = useEditor((s) => s.setPrefs);
+  const [tuning, setTuning] = useState(false);
   const mergeable = useEditor((s) => (s.selection.length === 1 && paintBelow(s.page(), s.selection[0]) ? s.selection[0] : null));
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
   const opacity = pen.opacity ?? 1;
@@ -60,6 +65,14 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any paint colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
+          {(prefs.paintMode ?? 'brush') === 'brush' && (
+            <label className="opt-range">
+              <span>Medium</span>
+              <select aria-label="Paint medium" value={prefs.paintMedia ?? 'plain'} onChange={(e) => setPrefs({ paintMedia: e.target.value as Media })}>
+                {MEDIA.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+              </select>
+            </label>
+          )}
           {!['smudge', 'blend'].includes(prefs.paintMode ?? 'brush') && (
             <label className="opt-range">
               <span>Brush</span>
@@ -75,6 +88,9 @@ export function ToolOptions() {
           <Range label="Hardness" min={0} max={100} value={prefs.paintHardness ?? 60} onChange={(paintHardness) => setPrefs({ paintHardness })} />
           <label className="check"><input type="checkbox" checked={!!prefs.paintLock} onChange={(e) => setPrefs({ paintLock: e.target.checked })} /> Lock transparent</label>
           <label className="check"><input type="checkbox" checked={!!prefs.paintPressure} onChange={(e) => setPrefs({ paintPressure: e.target.checked })} /> Pressure changes strength</label>
+          <button type="button" className="btn" onClick={() => setTuning(true)}>Brush settings</button>
+          {/* outside the canvas area, whose own canvas styles would reach the preview */}
+          {tuning && createPortal(<BrushSettings onClose={() => setTuning(false)} />, document.body)}
           {mergeable && <button type="button" className="btn" onClick={() => mergeDown(mergeable).catch(fail)}>Merge down</button>}
           <button type="button" className="btn" aria-pressed={!!prefs.paintNew} onClick={() => setPrefs({ paintNew: !prefs.paintNew })}>New layer</button>
         </>
