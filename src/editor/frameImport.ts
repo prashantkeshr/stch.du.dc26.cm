@@ -6,7 +6,10 @@ import { storeImage } from '../storage/assets';
 import { useEditor } from '../store/editor';
 import * as cmd from '../store/commands';
 
-const MAX_FRAMES = 60;
+/** Half a minute of video at eight frames a second. */
+const MAX_FRAMES = 240;
+/** What a GIF's frames may take up unpacked, so a large one keeps fewer of them. */
+const GIF_MEMORY = 150e6;
 const MAX_FILE = 200 * 1024 * 1024;
 const SIDE = 1280;
 
@@ -14,7 +17,10 @@ type Take = (source: CanvasImageSource, width: number, height: number) => Promis
 
 async function gifFrames(file: File, take: Take): Promise<number> {
   const pictures: ImageData[] = [];
-  const { total } = decodeGif(new Uint8Array(await file.arrayBuffer()), MAX_FRAMES, (rgba, width, height) => pictures.push(new ImageData(rgba.slice(), width, height)));
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const area = (bytes[6] | (bytes[7] << 8)) * (bytes[8] | (bytes[9] << 8));
+  const most = Math.min(MAX_FRAMES, Math.max(60, Math.floor(GIF_MEMORY / (area * 4 || 1))));
+  const { total } = decodeGif(bytes, most, (rgba, width, height) => pictures.push(new ImageData(rgba.slice(), width, height)));
   const canvas = document.createElement('canvas');
   for (const picture of pictures) {
     canvas.width = picture.width;

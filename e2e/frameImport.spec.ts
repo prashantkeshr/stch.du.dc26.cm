@@ -21,3 +21,9 @@ test('a video becomes pages too', async ({ page }) => {
   await page.getByLabel('GIF or video file').setInputFiles('e2e/fixtures/clip.webm');
   await expect.poll(() => tabs(page).count()).toBeGreaterThanOrEqual(5);
 });
+
+test('a long GIF keeps more than sixty frames', async ({ page }) => {
+  const frames = Array.from({ length: 70 }, (_, i) => new Uint8ClampedArray(Array.from({ length: 64 }, () => [(i % 8) * 32, 0, 0, 255]).flat()));
+  await page.getByLabel('GIF or video file').setInputFiles({ name: 'long.gif', mimeType: 'image/gif', buffer: Buffer.from(encodeGif(frames, 8, 8, 100)) });
+  await expect(tabs(page)).toHaveCount(70, { timeout: 30_000 });
+});
