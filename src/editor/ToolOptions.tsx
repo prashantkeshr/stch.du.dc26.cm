@@ -2,6 +2,7 @@
 import { viewCenter } from './Canvas';
 import { Brush, Eraser, Highlighter, PaintBucket, Pencil, Trash2 } from 'lucide-react';
 import { ToolRound } from './ToolRound';
+import { createObj } from '../model/factory';
 import * as cmd from '../store/commands';
 import { useEditor } from '../store/editor';
 import { useState } from 'react';
@@ -41,6 +42,7 @@ export function ToolOptions() {
   const smear = prefs.paintMode === 'smudge' || prefs.paintMode === 'blend';
   const mergeable = useEditor((s) => (s.selection.length === 1 && paintBelow(s.page(), s.selection[0]) ? s.selection[0] : null));
   const folded = useEditor((s) => s.panelFolded);
+  const edgeOut = useEditor((s) => Object.values(s.page().objects).some((o) => o.shape === 'ruler'));
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
   if (folded && tool !== 'cutter') {
     const [Icon, name] = LOOK[tool];
@@ -55,6 +57,17 @@ export function ToolOptions() {
     const at = [[[0, -0.15]], [[-0.45, -0.15], [0.45, -0.15]], [[-0.45, -0.2], [0.45, -0.2], [0, 0.45]]][count - 1];
     return at?.map(([x, y]) => ({ x: c.x + x * w, y: c.y + y * h }));
   };
+
+  const rulers = () => { const p = useEditor.getState().page(); return p.order.filter((i) => p.objects[i].shape === 'ruler'); };
+  const straightEdge = () => {
+    const s = useEditor.getState(), out = rulers();
+    if (out.length) return s.commit((p) => cmd.remove(p, out));
+    const c = viewCenter(), width = Math.round(Math.min(600, Math.max(160, (s.size.width / s.view.zoom) * 0.75))), height = 56;
+    const ruler = createObj('rect', { name: 'Ruler', shape: 'ruler', fill: '#fdf0c2', x: Math.round(c.x - width / 2), y: Math.round(c.y - height / 2), width, height });
+    s.commit((p) => cmd.addObj(p, ruler));
+    toast('Draw along the top edge. Drag the ruler itself to move it.');
+  };
+  const turnEdge = (by: number) => useEditor.getState().commit((p) => rulers().reduce((page, id) => cmd.patch(page, [id], (o) => ({ rotation: (o.rotation + by + 360) % 360 })), p));
 
   const clear = () => {
     const s = useEditor.getState();
@@ -151,6 +164,11 @@ export function ToolOptions() {
           <details className="aids">
             <summary className="btn" aria-label="Drawing aids">Aids{prefs.lockShape || prefs.seamless || prefs.vps?.length || prefs.iso || prefs.onion ? ' •' : ''}</summary>
             <div>
+          <button type="button" className="btn" aria-pressed={edgeOut} title="A ruler to draw along. Drag its body to move it." onClick={straightEdge}>Straight edge</button>
+          {edgeOut && <>
+            <button type="button" className="btn" onClick={() => turnEdge(-15)}>Turn edge left</button>
+            <button type="button" className="btn" onClick={() => turnEdge(15)}>Turn edge right</button>
+          </>}
           <button type="button" className="btn" aria-pressed={!!prefs.onion} title="Shows the page before this one faintly, to draw the next frame of an animation" onClick={() => setPrefs({ onion: !prefs.onion })}>Onion skin</button>
           <button type="button" className="btn" aria-pressed={!!prefs.lockShape} title="Strokes stay inside the shape they start on" onClick={() => setPrefs({ lockShape: !prefs.lockShape })}>Stay inside shape</button>
           <button type="button" className="btn" aria-pressed={!!prefs.seamless} title="Inside a frame, what runs off one side comes back on the other" onClick={() => setPrefs({ seamless: !prefs.seamless })}>Repeating tile</button>

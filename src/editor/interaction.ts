@@ -13,7 +13,7 @@ import { bendPoint, midpoint } from '../model/connect';
 // Pointer handling for the canvas. All geometry is in world units; `zoom` converts pixel tolerances.
 import { intersects, boxFromPoints, center, contains, containsBox, corners, hitObj, inPolygon, lineGeometry, rotate, simplify } from '../model/geometry';
 import { columnEdges } from '../model/guides';
-import { ruled } from '../model/offset';
+import { ruled, rulerBody } from '../model/offset';
 import { createObj, textStyle, uid } from '../model/factory';
 import { ancestors, boundsOf, hitTest, selectionBounds, topLevel } from '../model/tree';
 import type { Box, ConnEnd, Obj, Page, Point } from '../model/types';
@@ -426,7 +426,19 @@ function createDrag(tool: Tool, start: Ptr): Drag {
   };
 }
 
+/** Carries a ruler along under the pen. */
+function rulerDrag(ruler: Obj, start: Ptr): Drag {
+  s().begin();
+  const page = s().page();
+  return {
+    move: (p) => s().preview(() => cmd.move(page, [ruler.id], p.world.x - start.world.x, p.world.y - start.world.y)),
+    up: () => s().end(),
+  };
+}
+
 function drawDrag(tool: 'pencil' | 'highlighter', start: Ptr): Drag {
+  const held = rulerBody(start.world, s().page().order.map((i) => s().page().objects[i]), 14 / s().view.zoom);
+  if (held) return rulerDrag(held, start);
   s().begin();
   const page = s().page();
   const { pen, view } = s();

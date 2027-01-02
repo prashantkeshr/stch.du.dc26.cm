@@ -52,3 +52,13 @@ export function ruled(p: Point, objects: Obj[], reach = 14): Point {
   }
   return p;
 }
+
+/** The ruler whose body a point is on, clear of the edge that guides strokes, so dragging there moves it. */
+export function rulerBody(p: Point, objects: Obj[], reach = 14): Obj | undefined {
+  return objects.find((o) => {
+    if (o.shape !== 'ruler' || !o.visible || o.locked) return false;
+    const a = (o.rotation * Math.PI) / 180, x = p.x - (o.x + o.width / 2), y = p.y - (o.y + o.height / 2);
+    const u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a);
+    return Math.abs(u) <= o.width / 2 && v <= o.height / 2 && v > Math.min(reach - o.height / 2, o.height / 4);
+  });
+}
