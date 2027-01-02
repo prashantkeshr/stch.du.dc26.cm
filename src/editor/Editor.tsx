@@ -77,6 +77,7 @@ import { SolidDialog } from './SolidDialog';
 import { FigureDialog } from './FigureDialog';
 import { MeshDialog, WarpTextDialog } from './ArtDialogs';
 import { BoardCheck } from './BoardCheck';
+import { HEIC_FILE, heicPicture } from './heic';
 import { BrandDialog, ChartDialog } from './StudioDialogs';
 // Loaded when first opened: it carries the whole icon set.
 const IconDialog = lazy(() => import('./IconDialog'));
@@ -340,7 +341,10 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
       // Pictures are placed; anything else is attached as a card.
       try {
         if (/\.dxf$/i.test(f.name)) await addDxf(f, here);
-        else if (f.type === 'application/pdf' || /\.(pdf|ai)$/i.test(f.name)) {
+        else if (HEIC_FILE.test(f.name) || /^image\/hei[cf]/.test(f.type)) {
+          toast('Opening the HEIC photo…');
+          await insertImage(await heicPicture(f), f.name, here);
+        } else if (f.type === 'application/pdf' || /\.(pdf|ai)$/i.test(f.name)) {
           // Illustrator files can be read when they carry a PDF inside.
           if (/\.ai$/i.test(f.name) && (await f.slice(0, 5).text()) !== '%PDF-') throw new Error('This Illustrator file has no PDF inside. In Illustrator, save it with “Create PDF Compatible File” ticked.');
           const r = await importPdf(f, here, (done, total) => toast(`Importing page ${done} of ${total}…`));
@@ -754,7 +758,7 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
               })}
             </div>
           ))}
-        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/avif,.dxf,.ai,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw"
+        <input ref={filePick} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/avif,.dxf,.ai,image/gif,image/svg+xml,.tif,.tiff,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw,.heic,.heif"
           onChange={(e) => { void addFiles([...(e.target.files ?? [])], viewCenter()); e.target.value = ''; }} />
       </nav>
 
