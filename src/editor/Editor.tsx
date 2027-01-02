@@ -633,7 +633,8 @@ export function Editor({ rev, onExit, theme, setTheme }: { rev: number; onExit: 
     add('Edit', 'Actions', () => setShowActions(true), undefined, 'record macro repeat');
     for (const [name, by] of [['Turn view left', -15], ['Turn view right', 15]] as const)
       add('View', name, () => useEditor.getState().setPrefs({ turn: ((useEditor.getState().prefs.turn ?? 0) + by) % 360 }), undefined, 'rotate canvas');
-    add('View', 'Level the view', () => useEditor.getState().setPrefs({ turn: 0 }), undefined, 'rotate canvas straight');
+    add('View', 'Flip the view', () => useEditor.getState().setPrefs({ flip: !useEditor.getState().prefs.flip }), undefined, 'mirror horizontal check');
+    add('View', 'Level the view', () => useEditor.getState().setPrefs({ turn: 0, flip: false }), undefined, 'rotate canvas straight');
     add('Edit', 'Join into a network', joinSelection, undefined, 'vector network connect shared points');
     add('View', 'Pen and touch', () => setPenSetup(true), undefined, 'stylus tablet writing pad pressure eraser fingers');
     add('View', 'Undo history', () => setShowSteps(true), undefined, 'undo steps go back');

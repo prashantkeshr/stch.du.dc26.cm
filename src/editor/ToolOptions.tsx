@@ -139,12 +139,13 @@ export function ToolOptions() {
           <button type="button" className="btn" aria-pressed={!!prefs.lockShape} title="Strokes stay inside the shape they start on" onClick={() => setPrefs({ lockShape: !prefs.lockShape })}>Stay inside shape</button>
           <button type="button" className="btn" aria-pressed={!!prefs.seamless} title="Inside a frame, what runs off one side comes back on the other" onClick={() => setPrefs({ seamless: !prefs.seamless })}>Repeating tile</button>
           <label className="field"><span>Perspective</span>
-            <select value={prefs.iso ? 'iso' : prefs.vps?.length ?? 0} onChange={(e) => setPrefs({ iso: e.target.value === 'iso', vps: vanishing(Number(e.target.value)) })}>
+            <select value={prefs.fisheye ? 'fish' : prefs.iso ? 'iso' : prefs.vps?.length ?? 0} onChange={(e) => setPrefs({ iso: e.target.value === 'iso', fisheye: e.target.value === 'fish', vps: vanishing(Number(e.target.value) || 0) })}>
               <option value={0}>Off</option>
               <option value={1}>1 point</option>
               <option value={2}>2 points</option>
               <option value={3}>3 points</option>
               <option value="iso">Isometric</option>
+              <option value="fish">Fisheye</option>
             </select>
           </label>
             </div>

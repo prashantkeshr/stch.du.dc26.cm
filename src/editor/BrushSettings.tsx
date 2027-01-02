@@ -1,7 +1,7 @@
 // The paint brush's settings, with a test stroke that redraws as they change.
 import { useEffect, useRef, useState } from 'react';
 import { savedTips } from '../model/brushes';
-import { CURVES, type Curve, type Engine } from '../model/brushEngine';
+import { CURVES, mixPigment, type Curve, type Engine } from '../model/brushEngine';
 import { useEditor } from '../store/editor';
 import { Dialog, fail, toast } from '../ui/controls';
 import { brushStroke, engineFor } from './brushStroke';
@@ -20,6 +20,9 @@ export function BrushSettings({ onClose }: { onClose: () => void }) {
   const view = useRef<HTMLCanvasElement>(null);
   const [tips, setTips] = useState(savedTips);
   const [name, setName] = useState('');
+  const [pair, setPair] = useState([pen.color.slice(0, 7), '#f5dc14']);
+  const [share, setShare] = useState(50);
+  const mixed = mixPigment(pair[0], pair[1], share / 100);
   const own = prefs.paintEngine ?? {};
   const media = prefs.paintMedia ?? 'plain';
   const engine = engineFor(media, own);
@@ -78,6 +81,14 @@ export function BrushSettings({ onClose }: { onClose: () => void }) {
           setName('');
         }}>Save brush</button>
         <button type="button" className="btn" onClick={() => setPrefs({ paintEngine: {} })}>Reset settings</button>
+      </div>
+      <div className="btn-row" role="group" aria-label="Colour mixer">
+        <span>Colour mixer</span>
+        <input type="color" aria-label="First colour to mix" value={pair[0]} onChange={(e) => setPair([e.target.value, pair[1]])} />
+        <input type="color" aria-label="Second colour to mix" value={pair[1]} onChange={(e) => setPair([pair[0], e.target.value])} />
+        <input type="range" aria-label="Share of the second colour" min={0} max={100} value={share} onChange={(e) => setShare(Number(e.target.value))} />
+        <span role="img" aria-label={`Mixed colour ${mixed}`} style={{ background: mixed, width: 28, height: 28, borderRadius: 6 }} />
+        <button type="button" className="btn" onClick={() => useEditor.getState().setPen({ color: mixed })}>Paint with this</button>
       </div>
       {!!prefs.paintPresets?.length && (
         <div className="btn-row" role="group" aria-label="Saved brushes">

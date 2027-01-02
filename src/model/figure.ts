@@ -27,27 +27,55 @@ function limb(name: string, a: Point, b: Point, ra: number, rb: number): Obj {
 }
 
 /** A figure about `height` tall, seven and a half heads, with its hips at `at`. */
-export function figureObjects(p: Pose, at: Point, height: number): Obj[] {
+/** The direction of `to` from `a`, in the degrees a pose uses. */
+export const reach = (a: Point, to: Point) => Math.round((Math.atan2(to.x - a.x, to.y - a.y) * 180) / Math.PI);
+const wrap = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
+
+export interface Bone { key: keyof Pose; from: Point; to: Point }
+/** What a joint's setting becomes when its far end is dragged to `point`. */
+export function dragBone(p: Pose, bone: Bone, point: Point, turn: number): Pose {
+  const angle = reach(bone.from, { x: bone.from.x + (point.x - bone.from.x) / Math.max(0.2, Math.cos((turn * Math.PI) / 180)), y: point.y });
+  return { ...p, [bone.key]: wrap(bone.key === 'lean' ? 180 - angle : bone.key === 'neck' ? 180 - p.lean - angle : angle) };
+}
+
+/** `turn` swings the figure away from the viewer: joints close up while limbs keep their thickness. */
+export function figureObjects(p: Pose, at: Point, height: number, turn = 0): Obj[] {
+  return build(p, at, height, turn).parts;
+}
+export function figureBones(p: Pose, at: Point, height: number, turn = 0): Bone[] {
+  return build(p, at, height, turn).bones;
+}
+
+function build(p: Pose, at: Point, height: number, turned: number): { parts: Obj[]; bones: Bone[] } {
   const h = height / 7.5;
   const hips = at, chest = from(hips, 180 - p.lean, h * 2.1), shoulderAt = from(hips, 180 - p.lean, h * 1.95);
   const side = (c: Point, way: number, by: number) => from(c, way * 90 - p.lean * way, by);
-  const parts: Obj[] = [];
+  const parts: Obj[] = [], bones: Bone[] = [];
+  const squash = (q: Point) => ({ x: at.x + (q.x - at.x) * Math.cos((turned * Math.PI) / 180), y: q.y });
+  const join = (name: string, a: Point, b: Point, ra: number, rb: number) => limb(name, squash(a), squash(b), ra, rb);
+  const bone = (key: keyof Pose, a: Point, b: Point) => bones.push({ key, from: squash(a), to: squash(b) });
   const arm = (name: string, way: number, upper: number, lower: number) => {
     const s = side(shoulderAt, way, h * 0.75), e = from(s, upper, h * 1.35), w = from(e, lower, h * 1.15);
-    parts.push(limb(`${name} upper arm`, s, e, h * 0.2, h * 0.15), limb(`${name} forearm`, e, w, h * 0.15, h * 0.1), limb(`${name} hand`, w, from(w, lower, h * 0.55), h * 0.12, h * 0.07));
+    bone(way < 0 ? 'lUpper' : 'rUpper', s, e);
+    bone(way < 0 ? 'lLower' : 'rLower', e, w);
+    parts.push(join(`${name} upper arm`, s, e, h * 0.2, h * 0.15), join(`${name} forearm`, e, w, h * 0.15, h * 0.1), join(`${name} hand`, w, from(w, lower, h * 0.55), h * 0.12, h * 0.07));
   };
   const leg = (name: string, way: number, thigh: number, shin: number) => {
     const s = side(hips, way, h * 0.38), k = from(s, thigh, h * 1.85), f = from(k, shin, h * 1.7);
-    parts.push(limb(`${name} thigh`, s, k, h * 0.3, h * 0.2), limb(`${name} shin`, k, f, h * 0.2, h * 0.1), limb(`${name} foot`, f, from(f, way * 80, h * 0.55), h * 0.11, h * 0.09));
+    bone(way < 0 ? 'lThigh' : 'rThigh', s, k);
+    bone(way < 0 ? 'lShin' : 'rShin', k, f);
+    parts.push(join(`${name} thigh`, s, k, h * 0.3, h * 0.2), join(`${name} shin`, k, f, h * 0.2, h * 0.1), join(`${name} foot`, f, from(f, way * 80, h * 0.55), h * 0.11, h * 0.09));
   };
   arm('Left', -1, p.lUpper, p.lLower);
   leg('Left', -1, p.lThigh, p.lShin);
-  parts.push(limb('Chest', from(hips, 180 - p.lean, h * 1.05), chest, h * 0.38, h * 0.62), limb('Hips', hips, from(hips, 180 - p.lean, h * 0.75), h * 0.48, h * 0.34));
+  parts.push(join('Chest', from(hips, 180 - p.lean, h * 1.05), chest, h * 0.38, h * 0.62), join('Hips', hips, from(hips, 180 - p.lean, h * 0.75), h * 0.48, h * 0.34));
   leg('Right', 1, p.rThigh, p.rShin);
   const neckTop = from(chest, 180 - p.lean - p.neck, h * 0.75);
-  parts.push(limb('Neck', chest, neckTop, h * 0.17, h * 0.15), limb('Head', from(neckTop, 180 - p.lean - p.neck, h * 0.05), from(neckTop, 180 - p.lean - p.neck, h * 0.55), h * 0.34, h * 0.44));
+  parts.push(join('Neck', chest, neckTop, h * 0.17, h * 0.15), join('Head', from(neckTop, 180 - p.lean - p.neck, h * 0.05), from(neckTop, 180 - p.lean - p.neck, h * 0.55), h * 0.34, h * 0.44));
   arm('Right', 1, p.rUpper, p.rLower);
-  return parts;
+  bone('lean', hips, chest);
+  bone('neck', chest, from(neckTop, 180 - p.lean - p.neck, h * 0.55));
+  return { parts, bones };
 }
 
 /** A head construction: ball, centre line, brow, eye and nose lines and the jaw, seen from an angle. */

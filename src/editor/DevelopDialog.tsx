@@ -61,6 +61,7 @@ const LOOKS: [string, Partial<Develop>][] = [
 ];
 
 const SAVED = 'dsketch:looks';
+const MAP = ['#1d184a', '#c0164a', '#ffe1c8'];
 function savedLooks(): [string, Partial<Develop>][] {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(SAVED) ?? '[]');
@@ -123,7 +124,7 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
   const slider = ([key, name, min, max, step]: [NumberKey, string, number, number, number]) => (
     <label className="slider" key={key}>
       <span>{name} {settings[key]}</span>
-      <input type="range" aria-label={name} min={min} max={max} step={step} value={settings[key]} onChange={(e) => setSettings({ ...settings, [key]: Number(e.target.value) })} />
+      <input type="range" aria-label={name} min={min} max={max} step={step} value={settings[key]} onChange={(e) => setSettings({ ...settings, [key]: Number(e.target.value), ...(key === 'mapAmount' && !settings.gradient ? { gradient: MAP } : {}) })} />
     </label>
   );
   const keep = () => {
@@ -189,6 +190,13 @@ export function DevelopDialog({ id, onClose }: { id: string; onClose: () => void
       {tab === 'colour' && (
         <>
           <div className="develop-grid">{BALANCE.map(slider)}</div>
+          <div className="btn-row" role="group" aria-label="Gradient map">
+            <span>Gradient map</span>
+            {['Shadows', 'Middle tones', 'Highlights'].map((n, i) => (
+              <input key={n} type="color" aria-label={`${n} colour`} value={(settings.gradient ?? MAP)[i]} onChange={(e) => setSettings({ ...settings, gradient: (settings.gradient ?? MAP).map((c, j) => (j === i ? e.target.value : c)), mapAmount: settings.mapAmount || 100 })} />
+            ))}
+          </div>
+          {slider(['mapAmount', 'Gradient map strength', 0, 100, 1])}
           <div className="btn-row">
             <label className="btn">Load a .cube colour file
               <input type="file" hidden accept=".cube" aria-label="Load a .cube colour file" onChange={async (e) => {

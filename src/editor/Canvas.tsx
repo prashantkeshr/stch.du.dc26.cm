@@ -1,3 +1,4 @@
+import { fisheyeLines } from '../model/fisheye';
 import { Attachments } from './Attachments';
 import { Pins } from './Session';
 import { cellBoxes, setCell } from '../model/table';
@@ -359,6 +360,18 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     }
     ctx.restore();
   }
+  if (useEditor.getState().prefs.fisheye) {
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(192,22,74,.28)';
+    ctx.beginPath();
+    for (const line of fisheyeLines(420, 9)) line.forEach((p, i) => { const q = sc(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    const o = sc({ x: 0, y: 0 });
+    ctx.moveTo(o.x + 420 * k, o.y);
+    ctx.arc(o.x, o.y, 420 * k, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   if (useEditor.getState().prefs.iso) {
     const { width, height } = useEditor.getState().size;
     const gap = 40 * k, lean = Math.tan(Math.PI / 6), o = sc({ x: 0, y: 0 });
@@ -397,7 +410,7 @@ function paintOverlay(canvas: HTMLCanvasElement) {
     ])]) poly([a, b], false);
   }
   paintAids(ctx, page, view, size);
-  if (prefs.rulers && !prefs.turn) paintRulers(ctx);
+  if (prefs.rulers && !prefs.turn && !prefs.flip) paintRulers(ctx);
 }
 
 /** Column grids and ruler guides are drawing aids: they never appear in an export. */
@@ -466,6 +479,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
   const [cursor, setCursor] = useState('');
   const tool = useEditor((s) => s.tool);
   const turn = useEditor((s) => s.prefs.turn ?? 0);
+  const flip = useEditor((s) => !!s.prefs.flip);
   useEffect(() => setCursor(''), [tool]);
 
   // Layout effect: input and the initial view must be ready before the canvas is first seen.
@@ -526,11 +540,12 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
     let twist: { from: number; turn: number; on: boolean } | null = null;
     const angle = () => { const [a, b] = [...raw.values()]; return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI; };
     const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
-      const r = el.getBoundingClientRect(), a = -((useEditor.getState().prefs.turn ?? 0) * Math.PI) / 180;
-      if (!a) return { x: e.clientX - r.left, y: e.clientY - r.top };
+      const { turn: turned = 0, flip: mirrored } = useEditor.getState().prefs;
+      const r = el.getBoundingClientRect(), a = -(turned * Math.PI) / 180, side = mirrored ? -1 : 1;
+      if (!a && !mirrored) return { x: e.clientX - r.left, y: e.clientY - r.top };
       // Undo the turn about the middle, which a turn leaves where it was.
       const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      return { x: x * Math.cos(a) - y * Math.sin(a) + el.clientWidth / 2, y: x * Math.sin(a) + y * Math.cos(a) + el.clientHeight / 2 };
+      return { x: side * (x * Math.cos(a) - y * Math.sin(a)) + el.clientWidth / 2, y: x * Math.sin(a) + y * Math.cos(a) + el.clientHeight / 2 };
     };
     const world = (p: Point) => {
       const { view } = useEditor.getState();
@@ -743,7 +758,7 @@ export function Canvas({ onMenu, onFiles }: { onMenu: (p: Point) => void; onFile
   }, [onMenu, onFiles]);
 
   return (
-    <div ref={host} className="canvas-host" data-turned={turn || undefined} style={{ cursor: cursor || toolCursor(tool), transform: turn ? `rotate(${turn}deg)` : undefined }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
+    <div ref={host} className="canvas-host" data-turned={turn || undefined} style={{ cursor: cursor || toolCursor(tool), transform: turn || flip ? `rotate(${turn}deg) scaleX(${flip ? -1 : 1})` : undefined }} role="application" aria-label="Drawing canvas" id="canvas" tabIndex={0} aria-describedby="canvas-help">
       <p id="canvas-help" className="sr-only">Tab or full stop selects the next object, comma the one before. Arrows move it, Alt with arrows resizes it, Alt with comma or full stop turns it, Enter types in it.</p>
       <canvas ref={scene} />
       <canvas ref={over} />

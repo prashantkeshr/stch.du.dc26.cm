@@ -12,11 +12,13 @@ export interface Develop { exposure: number; shadows: number; midtones: number; 
   curves: Partial<Record<Channel, CurvePoint[]>>; effect: string; effectAmount: number;
   vibrance: number; clarity: number;
   /** colour table from a .cube file, and how strongly it applies */
-  lut?: Lut; lutAmount: number }
-export type NumberKey = Exclude<keyof Develop, 'curves' | 'effect' | 'lut'>;
+  lut?: Lut; lutAmount: number;
+  /** colours for shadows, middles and highlights, and how strongly they replace the picture's own */
+  gradient?: string[]; mapAmount: number }
+export type NumberKey = Exclude<keyof Develop, 'curves' | 'effect' | 'lut' | 'gradient'>;
 
 export const NEUTRAL: Develop = { exposure: 0, shadows: 0, midtones: 0, highlights: 0, temperature: 0, tint: 0, sharpen: 0, soften: 0, grain: 0, black: 0, white: 255, gamma: 1, vignette: 0, duotone: 0,
-  balanceR: 0, balanceG: 0, balanceB: 0, pickHue: 0, pickShift: 0, pickSat: 0, pickLight: 0, curves: {}, effect: '', effectAmount: 100, vibrance: 0, clarity: 0, lutAmount: 100 };
+  balanceR: 0, balanceG: 0, balanceB: 0, pickHue: 0, pickShift: 0, pickSat: 0, pickLight: 0, curves: {}, effect: '', effectAmount: 100, vibrance: 0, clarity: 0, lutAmount: 100, mapAmount: 0 };
 
 export const CONTROLS: [NumberKey, string, number, number, number][] = [
   // key, name, min, max, step
@@ -131,6 +133,14 @@ export function develop(data: Uint8ClampedArray, w: number, h: number, d: Develo
       for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - k) + (dark[c] + (light[c] - dark[c]) * v) * k;
     }
   }
+  if (d.mapAmount && d.gradient) {
+    const stops = d.gradient.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))), k = d.mapAmount / 100;
+    for (let i = 0; i < data.length; i += 4) {
+      const v = ((data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255) * 2;
+      const a = stops[v < 1 ? 0 : 1], b = stops[v < 1 ? 1 : 2], t = v < 1 ? v : v - 1;
+      for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - k) + (a[c] + (b[c] - a[c]) * t) * k;
+    }
+  }
   if (d.vignette) {
     const cx = (w - 1) / 2, cy = (h - 1) / 2, far = Math.hypot(cx, cy) || 1;
     for (let i = 0; i < data.length; i += 4) {
@@ -161,6 +171,7 @@ export function cleanLook(raw: unknown): Partial<Develop> {
       .map(([c, p]) => [c, (p as any[]).filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)).map((q) => ({ x: q.x, y: q.y }))]);
     if (curves.length) out.curves = Object.fromEntries(curves);
   }
+  if (Array.isArray(r.gradient) && r.gradient.length === 3 && r.gradient.every((c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) out.gradient = r.gradient;
   const lut = cleanLut(r.lut);
   if (lut) out.lut = lut;
   return out as Partial<Develop>;
