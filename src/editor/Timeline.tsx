@@ -116,7 +116,7 @@ export function Timeline({ view, busy, setBusy }: { view: React.RefObject<HTMLCa
       <div className="looks" role="group" aria-label="Timeline">
         {pages.map((p, i) => <Frame key={p.id} page={p} n={i + 1} on={i === at} />)}
       </div>
-      <div className="btn-row">
+      <div className="btn-row wrap-row">
         <button type="button" className="btn" onClick={() => {
           const copy = { ...pages[at], id: uid(), name: `Page ${pages.length + 1}`, comments: undefined };
           insert([copy], copy.id);
@@ -126,7 +126,7 @@ export function Timeline({ view, busy, setBusy }: { view: React.RefObject<HTMLCa
           change((list) => list.map((p, i) => (i === at ? { ...p, hold: hold > 1 ? hold : undefined } : p)));
         }} /></label>
       </div>
-      <div className="btn-row">
+      <div className="btn-row wrap-row">
         <label>In-between frames <input type="number" aria-label="In-between frames" min={1} max={24} value={count} onChange={(e) => setCount(Math.min(24, Math.max(1, Math.round(Number(e.target.value)) || 1)))} /></label>
         <button type="button" className="btn" disabled={at >= pages.length - 1} onClick={() => {
           const next = pages[at + 1];
@@ -134,7 +134,7 @@ export function Timeline({ view, busy, setBusy }: { view: React.RefObject<HTMLCa
           insert(tween(pages[at], next, count), pages[at].id);
         }}>Fill to the next frame</button>
       </div>
-      <div className="btn-row">
+      <div className="btn-row wrap-row">
         <label>Frames a second <input type="number" aria-label="Frames a second" min={1} max={30} value={fps} onChange={(e) => setFps(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} /></label>
         <button type="button" className="btn" disabled={!!busy || pages.length < 2} onClick={() => void play(null)}>Play frames</button>
         <button type="button" className="btn" disabled={!!busy || pages.length < 2} onClick={() => void play('gif')}>Save frames as GIF</button>

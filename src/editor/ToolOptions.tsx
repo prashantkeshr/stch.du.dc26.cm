@@ -31,6 +31,7 @@ export function ToolOptions() {
   const setPen = useEditor((s) => s.setPen);
   const setPrefs = useEditor((s) => s.setPrefs);
   const [tuning, setTuning] = useState(false);
+  const [more, setMore] = useState(false);
   const mergeable = useEditor((s) => (s.selection.length === 1 && paintBelow(s.page(), s.selection[0]) ? s.selection[0] : null));
   if (tool !== 'pencil' && tool !== 'highlighter' && tool !== 'eraser' && tool !== 'bucket' && tool !== 'cutter' && tool !== 'paint') return null;
   const opacity = pen.opacity ?? 1;
@@ -65,6 +66,9 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any paint colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
+          <Range label="Size" min={2} max={200} value={prefs.paintSize ?? 24} onChange={(paintSize) => setPrefs({ paintSize })} />
+          <button type="button" className="btn paint-toggle" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer options' : 'More options'}</button>
+          <div className={`paint-more${more ? ' open' : ''}`}>
           {['brush', 'erase'].includes(prefs.paintMode ?? 'brush') && (
             <label className="opt-range">
               <span>Medium</span>
@@ -83,7 +87,6 @@ export function ToolOptions() {
               </select>
             </label>
           )}
-          <Range label="Size" min={2} max={200} value={prefs.paintSize ?? 24} onChange={(paintSize) => setPrefs({ paintSize })} />
           <Range label="Strength" min={5} max={100} value={prefs.paintStrength ?? 100} onChange={(paintStrength) => setPrefs({ paintStrength })} />
           <Range label="Hardness" min={0} max={100} value={prefs.paintHardness ?? 60} onChange={(paintHardness) => setPrefs({ paintHardness })} />
           <label className="check"><input type="checkbox" checked={!!prefs.paintLock} onChange={(e) => setPrefs({ paintLock: e.target.checked })} /> Lock transparent</label>
@@ -93,6 +96,7 @@ export function ToolOptions() {
           {tuning && createPortal(<BrushSettings onClose={() => setTuning(false)} />, document.body)}
           {mergeable && <button type="button" className="btn" onClick={() => mergeDown(mergeable).catch(fail)}>Merge down</button>}
           <button type="button" className="btn" aria-pressed={!!prefs.paintNew} onClick={() => setPrefs({ paintNew: !prefs.paintNew })}>New layer</button>
+          </div>
         </>
       ) : tool === 'bucket' ? (
         <div className="swatches" role="group" aria-label="Fill colour">

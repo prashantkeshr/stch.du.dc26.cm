@@ -712,6 +712,8 @@ Product|उत्पाद
 Lesson|पाठ
 T-shirt|टी-शर्ट
 Mug|मग
+More options|और विकल्प
+Fewer options|कम विकल्प
 objects|वस्तुएँ`;
 
 export const HINDI_PANELS: Record<string, string> = Object.fromEntries(LINES.split('\n').map((line) => line.split('|') as [string, string]));

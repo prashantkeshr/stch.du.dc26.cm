@@ -45,7 +45,7 @@ export function BrushSettings({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Brush settings" onClose={onClose} wide>
       <canvas ref={view} className="brush-test" width={520} height={130} aria-label="Test stroke" style={{ width: '100%', background: '#ffffff', borderRadius: 8 }} />
-      <div className="grid-2">
+      <div className="grid-2 brush-grid">
         {SLIDERS.map(([k, label, min, max]) => (
           <label key={k} className="field"><span>{label}</span><input type="range" aria-label={label} min={min} max={max} value={engine[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} /></label>
         ))}
@@ -73,7 +73,7 @@ export function BrushSettings({ onClose }: { onClose: () => void }) {
           }).catch(fail);
         }} />
       </label>
-      <div className="btn-row">
+      <div className="btn-row wrap-row">
         <input aria-label="Brush name" placeholder="Brush name" value={name} onChange={(e) => setName(e.target.value)} />
         <button type="button" className="btn" disabled={!name.trim()} onClick={() => {
           const saved = { name: name.trim().slice(0, 30), media, brush, size: prefs.paintSize ?? 24, hardness: prefs.paintHardness ?? 60, engine: own };
@@ -82,7 +82,7 @@ export function BrushSettings({ onClose }: { onClose: () => void }) {
         }}>Save brush</button>
         <button type="button" className="btn" onClick={() => setPrefs({ paintEngine: {} })}>Reset settings</button>
       </div>
-      <div className="btn-row" role="group" aria-label="Colour mixer">
+      <div className="btn-row wrap-row" role="group" aria-label="Colour mixer">
         <span>Colour mixer</span>
         <input type="color" aria-label="First colour to mix" value={pair[0]} onChange={(e) => setPair([e.target.value, pair[1]])} />
         <input type="color" aria-label="Second colour to mix" value={pair[1]} onChange={(e) => setPair([pair[0], e.target.value])} />

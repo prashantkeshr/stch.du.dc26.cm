@@ -682,3 +682,26 @@ dialog:has(.print-body) { width: min(780px, calc(100vw - 24px)); }
 .toolbar, .tool-options, .topbar, .dock, .inspector, .minimap, .mode-chip { transition: opacity 0.18s ease; }
 .editor.drawing :is(.toolbar, .topbar, .dock, .inspector) { opacity: 0.2; }
 .editor.drawing :is(.tool-options, .minimap, .mode-chip) { opacity: 0; pointer-events: none; }
+
+/* Phones: the paint options fold away so there is room left to paint. */
+.paint-more { display: contents; }
+.tool-options .paint-toggle { display: none; }
+@media (max-width: 700px), (max-height: 500px) {
+  .tool-options .paint-toggle { display: inline-flex; }
+  .paint-more:not(.open) { display: none; }
+  .tool-options { max-height: calc(100% - 70px); overflow-y: auto; }
+  .tool-options .seg { flex-wrap: wrap; justify-content: center; }
+}
+.wrap-row { gap: 6px; align-items: center; }
+.field input[type='file'] { min-width: 0; }
+/* Nothing has been drawn for a replay yet, so no room is kept for it. */
+.replay-view:not([width]) { display: none; }
+@media (max-width: 600px) {
+  .brush-grid { grid-template-columns: 1fr; }
+  .brush-grid .field > span { min-width: 120px; }
+}
+/* Six choices on a narrow phone sit as two even rows. */
+@media (max-width: 420px) {
+  .tool-options .seg:has(button:nth-child(6)) { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .tool-options .seg:has(button:nth-child(6)) button { justify-content: center; }
+}

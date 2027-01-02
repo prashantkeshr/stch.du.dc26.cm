@@ -36,3 +36,22 @@ for (const [name, width, height] of [['upright', 360, 640], ['sideways', 844, 39
     await expect(page.getByLabel('Picture', { exact: true })).toBeInViewport({ ratio: 0.9 });
     await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeInViewport({ ratio: 1 });
   });
+
+for (const [name, width, height] of [['upright', 360, 640], ['sideways', 844, 390]] as const)
+  test(`phone ${name}: paint options fold away and leave room to paint`, async ({ page }) => {
+    await open(page, width, height);
+    await page.getByRole('button', { name: /Infinite canvas/ }).click();
+    await page.getByLabel('Drawing canvas').waitFor();
+    await page.keyboard.press('i');
+    const options = page.getByRole('toolbar', { name: 'Tool options' });
+    await expect(options.getByRole('button', { name: 'Show again' })).toBeInViewport({ ratio: 1 });
+    await expect(options.getByRole('combobox', { name: 'Paint medium' })).toBeHidden();
+    expect((await options.boundingBox())!.height).toBeLessThan(height * (width < 700 ? 0.4 : 0.55));
+    await options.getByRole('button', { name: 'More options' }).click();
+    await expect(options.getByRole('combobox', { name: 'Paint medium' })).toBeVisible();
+    await options.getByRole('button', { name: 'Brush settings' }).click();
+    const dialog = page.getByRole('dialog');
+    const flow = (await dialog.getByRole('slider', { name: 'Flow' }).boundingBox())!;
+    expect(flow.width).toBeGreaterThan(100);
+    expect(await dialog.evaluate((d) => [...d.querySelectorAll('input, select, button')].filter((e) => e.getBoundingClientRect().right > d.getBoundingClientRect().right + 1).length)).toBe(0);
+  });

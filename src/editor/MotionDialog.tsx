@@ -80,7 +80,7 @@ export function MotionDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Replay, video and recording" onClose={onClose} wide>
-      <canvas ref={view} className="develop-view" role="img" aria-label="Replay" />
+      <canvas ref={view} className="develop-view replay-view" role="img" aria-label="Replay" />
       <div className="btn-row">
         <button type="button" className="btn primary" disabled={!!busy} onClick={() => void play(false)}>Play</button>
         <button type="button" className="btn" disabled={!!busy || typeof MediaRecorder === 'undefined'} onClick={() => void play(true)}>Save as video (WebM)</button>
