@@ -155,16 +155,25 @@ const TIPS = [
   ['Saved on this device', 'Work saves by itself in this browser. Download the project from the main menu to keep a copy elsewhere.'],
 ];
 
+// A finger cannot hover or press keys, and on a phone the tools sit at the bottom.
+const TOUCH_TIPS = [
+  ['Pick a tool', 'Tap a tool, then drag on the canvas. Press and hold the canvas for more actions.'],
+  ['Build diagrams quickly', 'Select a shape and tap a + beside it to add the next one, already connected.'],
+  ['Find anything', 'Tap the search button at the top and type what you want to do.'],
+  TIPS[3],
+];
+
 export function Tips({ onClose }: { onClose: () => void }) {
   const [i, setI] = useState(0);
-  const [title, body] = TIPS[i];
-  const last = i === TIPS.length - 1;
+  const [tips] = useState(() => (matchMedia('(pointer: coarse)').matches ? TOUCH_TIPS : TIPS));
+  const [title, body] = tips[i];
+  const last = i === tips.length - 1;
   return (
     <section className="tour" aria-label="Tips">
       <h3>{title}</h3>
       <p>{body}</p>
       <div className="tour-actions">
-        <span>{i + 1} of {TIPS.length}</span>
+        <span>{i + 1} of {tips.length}</span>
         {!last && <button type="button" className="btn" onClick={onClose}>Skip</button>}
         <button type="button" className="btn primary" onClick={() => (last ? onClose() : setI(i + 1))}>{last ? 'Done' : 'Next'}</button>
       </div>

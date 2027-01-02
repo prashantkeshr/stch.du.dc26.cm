@@ -55,3 +55,38 @@ for (const [name, width, height] of [['upright', 360, 640], ['sideways', 844, 39
     expect(flow.width).toBeGreaterThan(100);
     expect(await dialog.evaluate((d) => [...d.querySelectorAll('input, select, button')].filter((e) => e.getBoundingClientRect().right > d.getBoundingClientRect().right + 1).length)).toBe(0);
   });
+
+test('on touch the tips speak of tapping, not hovering or key presses', async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem('dsketch:tour'));
+  await open(page, 390, 844);
+  await page.getByRole('button', { name: /Infinite canvas/ }).click();
+  const tips = page.getByRole('region', { name: 'Tips' });
+  for (let i = 0; i < 4; i++) {
+    await expect(tips).not.toContainText(/hover|Ctrl|along the edge/i);
+    if (i < 3) await tips.getByRole('button', { name: 'Next' }).click();
+  }
+});
+
+test('on touch the menu shows no keyboard shortcuts', async ({ page }) => {
+  await open(page, 390, 844);
+  await page.getByRole('button', { name: /Infinite canvas/ }).click();
+  await page.getByRole('button', { name: /main menu|^menu$/i }).first().click();
+  await expect(page.getByText('Save version', { exact: true })).toBeVisible();
+  await expect(page.locator('button kbd:visible')).toHaveCount(0);
+});
+
+test('on touch rulers start off, even for someone with saved settings, and stay on once chosen', async ({ page }) => {
+  // settings kept from before rulers were off on touch
+  await page.addInitScript(() => { if (!localStorage.getItem('dsketch:prefs')) localStorage.setItem('dsketch:prefs', JSON.stringify({ grid: true, snap: true, rulers: true, minimap: true })); });
+  await open(page, 390, 844);
+  await page.getByRole('button', { name: /Infinite canvas/ }).click();
+  const panel = () => page.getByRole('button', { name: /inspector|properties|panel/i }).first().click();
+  const rulers = page.getByRole('checkbox', { name: 'Rulers' });
+  await panel();
+  await expect(rulers).not.toBeChecked();
+  await rulers.check();
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await panel();
+  await expect(rulers).toBeChecked();
+});

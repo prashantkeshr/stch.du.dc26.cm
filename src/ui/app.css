@@ -241,6 +241,8 @@ dialog.palette { width: min(520px, calc(100vw - 24px)); margin: 12vh auto auto; 
 .palette li span { flex: 1; }
 .palette li small { color: var(--muted); font-size: 11px; }
 .palette .hint { padding: 0 16px 14px; }
+/* Shortcut labels in menus and search mean nothing without a keyboard; the shortcuts window keeps them. */
+@media (pointer: coarse) { button kbd { display: none; } }
 @media (pointer: coarse) { .empty-hint .keys { display: none; } .empty-hint .touch { display: block; } .quick-add { width: 30px; height: 30px; } }
 
 .lib-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); color: inherit; font: inherit; }

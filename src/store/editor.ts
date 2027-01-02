@@ -33,7 +33,7 @@ export type Tool =
   | 'text' | 'pen' | 'sticky' | 'connector' | 'pencil' | 'highlighter' | 'eraser' | 'bucket' | 'laser' | 'cutter' | 'paint';
 
 export interface View { x: number; y: number; zoom: number }
-export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; cutShape?: 'free' | 'rect' | 'ellipse'; cutMode?: 'erase' | 'lift' | 'keep'; /** strokes stay inside the shape they start on */ lockShape?: boolean; /** strokes running off a frame come back on the other side */ seamless?: boolean; /** vanishing points of the perspective guides */ vps?: { x: number; y: number }[]; /** strokes run along isometric directions */ iso?: boolean; /** the page before shows faintly, for drawing frames */ onion?: boolean; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean; /** degrees the view is turned */ turn?: number; /** the view shows mirrored, to check a drawing */ flip?: boolean; fisheye?: boolean; /** what the paint brush does */ paintMode?: 'brush' | 'erase' | 'smudge' | 'blend' | 'hide' | 'reveal'; paintBrush?: string; paintMedia?: import('../model/brushEngine').Media; paintEngine?: Partial<import('../model/brushEngine').Engine>; paintPresets?: { name: string; media: import('../model/brushEngine').Media; brush: string; size: number; hardness: number; engine: Partial<import('../model/brushEngine').Engine> }[]; /** paint only where there already is paint */ paintLock?: boolean; /** pen pressure changes strength too */ paintPressure?: boolean; paintSize?: number; paintStrength?: number; paintHardness?: number; /** the next stroke starts its own layer */ paintNew?: boolean; /** shapes as thin lines only */ outline?: boolean; /** as it will look at one pixel per unit */ pixels?: boolean }
+export interface Prefs { grid: boolean; snap: boolean; rulers: boolean; minimap: boolean; erasePart?: boolean; eraserSize?: number; cutShape?: 'free' | 'rect' | 'ellipse'; cutMode?: 'erase' | 'lift' | 'keep'; /** strokes stay inside the shape they start on */ lockShape?: boolean; /** strokes running off a frame come back on the other side */ seamless?: boolean; /** vanishing points of the perspective guides */ vps?: { x: number; y: number }[]; /** strokes run along isometric directions */ iso?: boolean; /** the person has turned rulers on or off themselves */ rulersSet?: boolean; /** the page before shows faintly, for drawing frames */ onion?: boolean; gridStyle?: 'lines' | 'dots'; darkShade?: 'charcoal' | 'black'; /** private idea gathering: sticky notes show no words */ hideNotes?: boolean; /** a zigzag over drawings deletes them */ scribbleErase?: boolean; /** degrees the view is turned */ turn?: number; /** the view shows mirrored, to check a drawing */ flip?: boolean; fisheye?: boolean; /** what the paint brush does */ paintMode?: 'brush' | 'erase' | 'smudge' | 'blend' | 'hide' | 'reveal'; paintBrush?: string; paintMedia?: import('../model/brushEngine').Media; paintEngine?: Partial<import('../model/brushEngine').Engine>; paintPresets?: { name: string; media: import('../model/brushEngine').Media; brush: string; size: number; hardness: number; engine: Partial<import('../model/brushEngine').Engine> }[]; /** paint only where there already is paint */ paintLock?: boolean; /** pen pressure changes strength too */ paintPressure?: boolean; paintSize?: number; paintStrength?: number; paintHardness?: number; /** the next stroke starts its own layer */ paintNew?: boolean; /** shapes as thin lines only */ outline?: boolean; /** as it will look at one pixel per unit */ pixels?: boolean }
 export interface Pen { color: string; width: number; smoothing: number; opacity?: number; brush: Brush; assist: 'off' | 'suggest' | 'auto';
   nib?: import('../model/nib').Nib;
   symmetry?: Symmetry; /** where the mirror lines cross */ axis?: { x: number; y: number };
@@ -46,6 +46,13 @@ const HISTORY = 200;
 interface Step { doc: Doc; selection: string[] }
 const load = <T,>(key: string, d: T): T => {
   try { return { ...d, ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return d; }
+};
+
+/** Rulers crowd a touch screen, so there they stay off until asked for. */
+const startingPrefs = (): Prefs => {
+  const prefs = load<Prefs>('dsketch:prefs', { grid: true, snap: true, rulers: true, minimap: true });
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return touch && !prefs.rulersSet ? { ...prefs, rulers: false } : prefs;
 };
 
 interface State {
@@ -120,7 +127,7 @@ export const useEditor = create<State>((set, get) => ({
   tool: 'select',
   view: { x: 0, y: 0, zoom: 1 },
   size: { width: 1, height: 1 },
-  prefs: load<Prefs>('dsketch:prefs', { grid: true, snap: true, rulers: true, minimap: true }),
+  prefs: startingPrefs(),
   pen: load<Pen>('dsketch:pen', { color: '#1c1d21', width: 3, smoothing: 0.5, brush: 'pen', assist: 'suggest' }),
   editing: null,
   cell: null,
@@ -175,7 +182,7 @@ export const useEditor = create<State>((set, get) => ({
     set({ view });
   },
   setPrefs: (p) => {
-    const prefs = { ...get().prefs, ...p };
+    const prefs = { ...get().prefs, ...p, ...('rulers' in p ? { rulersSet: true } : {}) };
     localStorage.setItem('dsketch:prefs', JSON.stringify(prefs));
     set({ prefs });
   },
