@@ -14,6 +14,9 @@ export function inHindi(text: string): string {
     const valued = /^(.*\S)(\s+-?[\d.]+\s*(%|°|px)?)$/.exec(core);
     if (valued) out = word(valued[1]) + valued[2];
     if (valued && word(valued[1]) === valued[1]) out = core;
+    // or one in brackets, as on "Show more (12)"
+    const bracketed = /^(.*\S)( \(\d+\))$/.exec(core);
+    if (bracketed && word(bracketed[1]) !== bracketed[1]) out = word(bracketed[1]) + bracketed[2];
     // or a count, such as "3 objects"
     const counted = /^(\d+) (objects?)$/.exec(core);
     if (counted) out = `${counted[1]} ${word(counted[2])}`;

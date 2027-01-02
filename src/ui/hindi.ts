@@ -715,6 +715,55 @@ T-shirt|टी-शर्ट
 Mug|मग
 More options|और विकल्प
 Fewer options|कम विकल्प
-objects|वस्तुएँ`;
+objects|वस्तुएँ
+Recent|हाल के
+My work|मेरा काम
+Show fewer|कम दिखाएँ
+Gradient on|रंग-ढाल चालू
+Rainbow and gradient inks|इंद्रधनुषी और रंग-ढाल स्याही
+Own mix|अपना मिश्रण
+Use mix|मिश्रण लगाएँ
+Spread|फैलाव
+Colour spread|रंगों का फैलाव
+Plain colour|सादा रंग
+Mix colour|मिश्रण का रंग
+Dotted beads|मोती-बिंदु
+Outlined|रूपरेखा वाला
+Glitter|चमकी
+Rainbow|इंद्रधनुष
+Pastel|हल्के रंग
+Sunset|सूर्यास्त
+Ocean|सागर
+Forest|वन
+Fire|अग्नि
+Candy|टॉफ़ी
+Galaxy|आकाशगंगा
+Aurora|ध्रुवीय ज्योति
+Tropical|उष्णकटिबंधी
+Neon party|नियॉन उत्सव
+Peacock|मोर
+Gold|सोना
+Silver|चाँदी
+Show pencil options|पेंसिल के विकल्प दिखाएँ
+Show highlighter options|हाइलाइटर के विकल्प दिखाएँ
+Show eraser options|रबर के विकल्प दिखाएँ
+Show fill options|भराव के विकल्प दिखाएँ
+Show paint options|रंगाई के विकल्प दिखाएँ
+Show pencil options. Drag to move it.|पेंसिल के विकल्प दिखाएँ। हटाने के लिए खींचें।
+Show highlighter options. Drag to move it.|हाइलाइटर के विकल्प दिखाएँ। हटाने के लिए खींचें।
+Show eraser options. Drag to move it.|रबर के विकल्प दिखाएँ। हटाने के लिए खींचें।
+Show fill options. Drag to move it.|भराव के विकल्प दिखाएँ। हटाने के लिए खींचें।
+Show paint options. Drag to move it.|रंगाई के विकल्प दिखाएँ। हटाने के लिए खींचें।
+Straight edge|सीधी पटरी
+Turn edge left|पटरी बाएँ घुमाएँ
+Turn edge right|पटरी दाएँ घुमाएँ
+Draw along the top edge. Drag the ruler itself to move it.|ऊपरी किनारे के साथ खींचें। पटरी हटाने के लिए उसे ही खींचें।
+Colours from this picture|इस चित्र के रंग
+Picture colours|चित्र के रंग
+Wrap words around things on top|ऊपर रखी चीज़ों के चारों ओर शब्द मोड़ें
+Import a GIF or video as frames|GIF या वीडियो को फ़्रेम के रूप में लाएँ
+Reading the frames…|फ़्रेम पढ़े जा रहे हैं…
+Import a DXF drawing|DXF नक्शा लाएँ
+Level the view|दृश्य सीधा करें`;
 
 export const HINDI_PANELS: Record<string, string> = Object.fromEntries(LINES.split('\n').map((line) => line.split('|') as [string, string]));
