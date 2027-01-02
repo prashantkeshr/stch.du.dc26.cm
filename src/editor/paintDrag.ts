@@ -1,5 +1,6 @@
 // Painting on a paint layer: an ordinary picture object whose pixels the brush changes. Each stroke makes a
 // new picture, so undo, saving, sharing and export need nothing of their own.
+import { colourAlong } from '../model/gradientInk';
 import { curve, mixPigment, type Media } from '../model/brushEngine';
 import { createObj, uid } from '../model/factory';
 import { boundsOf } from '../model/tree';
@@ -136,6 +137,7 @@ export function paintDrag(start: Ptr): Drag | null {
   const hardness = Math.min(0.98, (prefs.paintHardness ?? 60) / 100);
   const pressed = (p: Ptr) => (prefs.paintPressure && p.stylus ? Math.min(1, Math.max(0.05, p.pressure * 1.6)) : 1);
   const color = mode === 'brush' ? s().pen.color : '#000000';
+  const mix = mode === 'brush' ? s().pen.ink : undefined, spread = s().pen.inkSpread ?? 260;
 
   // Smudge and blend take the round brush or a picture tip; the pencil brushes are for laying down paint.
   const kind = smear && !prefs.paintBrush?.startsWith('tip:') ? 'round' : prefs.paintBrush ?? 'round';
@@ -146,6 +148,13 @@ export function paintDrag(start: Ptr): Drag | null {
   const stroke = brushStroke({ ...size, color, media, engine, hardness, tip: kind.startsWith('tip:') ? kind.slice(4) : '', solid: mode === 'reveal', origin: toPixel(layer, size, { x: 0, y: 0 }) });
   const trail: { x: number; y: number; p: number }[] = [];
   let force = 0, count = 0;
+  /** A gradient is fixed to the board, so a place on the layer is turned back into a place on the board. */
+  const onBoard = (at: Point): Point => {
+    const o = toPixel(layer, size, { x: 0, y: 0 }), x = toPixel(layer, size, { x: 1, y: 0 }), y = toPixel(layer, size, { x: 0, y: 1 });
+    const a = x.x - o.x, b = x.y - o.y, c = y.x - o.x, d = y.y - o.y, det = a * d - b * c || 1;
+    return { x: ((at.x - o.x) * d - (at.y - o.y) * c) / det, y: ((at.y - o.y) * a - (at.x - o.x) * b) / det };
+  };
+  const colourFor = (at: Point) => (mix ? colourAlong(mix, spread, onBoard(at)) : color);
   // Wet oil takes up the colour it is dragged through.
   let carried = color;
   const pickUp = (at: Point) => {
@@ -153,13 +162,13 @@ export function paintDrag(start: Ptr): Drag | null {
     if (x < 0 || y < 0 || x >= size.width || y >= size.height) return;
     const [r, g, b, a] = ctxOf(base).getImageData(x, y, 1, 1).data;
     if (a > 60) carried = mixPigment(carried, `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`, 0.12);
-    carried = mixPigment(carried, color, 0.04);
+    carried = mixPigment(carried, colourFor(at), 0.04);
   };
 
   const ctxOf = (c: HTMLCanvasElement) => c.getContext('2d', read) as CanvasRenderingContext2D;
   const touch = (at: Point, r: number, p: Ptr) => {
     if (media === 'oil') pickUp(at);
-    stroke.dab(at.x, at.y, r, p.stylus ? p.pressure : 0.5, media === 'oil' ? carried : undefined);
+    stroke.dab(at.x, at.y, r, p.stylus ? p.pressure : 0.5, media === 'oil' ? carried : mix ? colourFor(at) : undefined);
   };
   const smearAt = (at: Point, r: number, moved: Point) => {
     // Smudge and blend read and write only the patch under the brush.
@@ -187,7 +196,10 @@ export function paintDrag(start: Ptr): Drag | null {
     const line = createObj('path', {
       x, y, width: w, height: h, stroke: { color, width, dash: 'solid' }, brush: shaped!,
       points: trail.map((p) => [(p.x - x) / w, (p.y - y) / h, p.p]),
-      ...(s().pen.nib && (shaped === 'pen' || shaped === 'calligraphy') ? { meta: { nib: s().pen.nib } } : {}),
+      meta: {
+        ...(s().pen.nib && (shaped === 'pen' || shaped === 'calligraphy') ? { nib: s().pen.nib } : {}),
+        ...(mix ? { ink: { colors: mix, len: spread, phase: 0 } } : {}),
+      },
     });
     drawObj(pen, { objects: { [line.id]: line }, order: [line.id] } as unknown as Page, line.id, { image: () => null });
     pen.setTransform(1, 0, 0, 1, 0, 0);

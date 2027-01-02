@@ -35,6 +35,14 @@ export function inkOf(o: Pick<Obj, 'stroke' | 'meta'>): Ink | null {
   return { colors, len: Number.isFinite(len) ? Math.min(2000, Math.max(20, len)) : 260, phase: Number.isFinite(phase) ? phase : 0 };
 }
 
+/** The single colour a mix has at a place, for brushes that lay paint down dab by dab. Rounded to a few shades, which keeps tips quick to tint. */
+export function colourAlong(colors: string[], len: number, at: Point): string {
+  const t = ((((along(at) % len) + len) % len) / len) * colors.length;
+  const i = Math.floor(t) % colors.length, part = Math.round((t - Math.floor(t)) * 24) / 24;
+  const a = colors[i], b = colors[(i + 1) % colors.length];
+  return `#${[1, 3, 5].map((k) => Math.round(parseInt(a.slice(k, k + 2), 16) * (1 - part) + parseInt(b.slice(k, k + 2), 16) * part).toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** A straight gradient with enough repeats to cover `box`. */
 export function inkGradient(ink: Ink, start: Point, box: { x: number; y: number; width: number; height: number }) {
   const reach = [along(box), along({ x: box.x + box.width, y: box.y }), along({ x: box.x, y: box.y + box.height }), along({ x: box.x + box.width, y: box.y + box.height })];

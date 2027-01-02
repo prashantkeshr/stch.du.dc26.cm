@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INKS, inkGradient, inkOf, inkPhase } from '../src/model/gradientInk';
+import { INKS, inkGradient, inkOf, inkPhase , colourAlong } from '../src/model/gradientInk';
 import { strokeLayers } from '../src/model/stroke';
 import { startTool } from '../src/model/modes';
 
@@ -42,5 +42,17 @@ describe('the tool in hand when a board opens', () => {
     expect(startTool('all', true)).toBe('pencil');
     expect(startTool('all', false)).toBeNull();
     expect(startTool('studio', true)).toBeNull();
+  });
+});
+
+describe('the colour at a place along a mix', () => {
+  it('runs from one colour to the next and round again', () => {
+    const at = (x: number) => colourAlong(['#000000', '#ffffff'], 200, { x, y: 0 });
+    const across = 200 / (1 / Math.hypot(1, 0.35)); // one full mix, measured sideways
+    expect(at(0)).toBe('#000000');
+    expect(at(across / 4)).toBe('#808080');
+    expect(at(across / 2)).toBe('#ffffff');
+    expect(at(across)).toBe('#000000');
+    expect(at(-across / 2)).toBe('#ffffff');
   });
 });

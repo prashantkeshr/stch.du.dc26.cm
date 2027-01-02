@@ -93,6 +93,7 @@ export function ToolOptions() {
               <input type="color" className="swatch custom" aria-label="Any paint colour" value={pen.color} onChange={(e) => setPen({ color: e.target.value })} />
             </div>
           )}
+          {(prefs.paintMode ?? 'brush') === 'brush' && <InkPicker />}
           <Range label="Size" min={2} max={200} value={prefs.paintSize ?? 24} onChange={(paintSize) => setPrefs({ paintSize })} />
           <button type="button" className="btn paint-toggle" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Fewer options' : 'More options'}</button>
           <div className={`paint-more${more ? ' open' : ''}`}>
